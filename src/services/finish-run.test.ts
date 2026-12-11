@@ -176,7 +176,7 @@ describe("finishRun の差分と失敗", () => {
         `${RUN}/snapshot/before/mod.c`
       ])
       const parsed = parseSarif(text(files, `${RUN}/results.sarif`) ?? "")
-      expect(parsed.ok && parsed.run.diff?.pairs).toStrictEqual([
+      expect(parsed.ok && parsed.run.kind === "diff" && parsed.run.diff.pairs).toStrictEqual([
         { path: "add.c", status: "added", before: null, after: 0 },
         { path: "del.c", status: "deleted", before: 1, after: null },
         { path: "mod.c", status: "modified", before: 2, after: 3 }

@@ -5,7 +5,6 @@ export const RESULTS_FILE = "results.sarif"
 export type ReviewKind = "file" | "folder" | "diff"
 export type Level = "error" | "warning" | "note"
 export type DiffSide = "before" | "after"
-export type DiffStatus = "added" | "deleted" | "modified"
 
 export interface Region {
   readonly startLine: number
@@ -37,11 +36,18 @@ export interface Finding {
   readonly region: Region
 }
 
-export interface DiffPair {
-  readonly path: string
-  readonly status: DiffStatus
-  readonly before: number | null
-  readonly after: number | null
+export type DiffPair =
+  | { readonly path: string; readonly status: "added"; readonly before: null; readonly after: number }
+  | { readonly path: string; readonly status: "deleted"; readonly before: number; readonly after: null }
+  | { readonly path: string; readonly status: "modified"; readonly before: number; readonly after: number }
+
+export type DiffStatus = DiffPair["status"]
+
+export const diffPair = (path: string, status: DiffStatus, before: number | null, after: number | null): DiffPair | undefined => {
+  if (status === "added" && before === null && after !== null) return { path, status, before, after }
+  if (status === "deleted" && before !== null && after === null) return { path, status, before, after }
+  if (status === "modified" && before !== null && after !== null) return { path, status, before, after }
+  return undefined
 }
 
 export interface DiffInfo {
@@ -50,8 +56,7 @@ export interface DiffInfo {
   readonly pairs: ReadonlyArray<DiffPair>
 }
 
-export interface ReviewRun {
-  readonly kind: ReviewKind
+interface RunRecord {
   readonly tool: { readonly name: string; readonly version: string }
   readonly startTime: string
   readonly endTime: string
@@ -60,8 +65,11 @@ export interface ReviewRun {
   readonly criteria: ReadonlyArray<Criterion>
   readonly artifacts: ReadonlyArray<Artifact>
   readonly findings: ReadonlyArray<Finding>
-  readonly diff?: DiffInfo
 }
+
+export type ReviewRun =
+  | (RunRecord & { readonly kind: "file" | "folder" })
+  | (RunRecord & { readonly kind: "diff"; readonly diff: DiffInfo })
 
 const SCHEMA_URI = "https://json.schemastore.org/sarif-2.1.0.json"
 
@@ -73,8 +81,8 @@ const regionJson = (region: Region): Record<string, number> => {
   return json
 }
 
-const diffJson = (diff: DiffInfo | undefined): Record<string, unknown> =>
-  diff === undefined ? {} : { before: { path: diff.before }, after: { path: diff.after }, pairs: diff.pairs }
+const diffJson = (run: ReviewRun): Record<string, unknown> =>
+  run.kind === "diff" ? { before: { path: run.diff.before }, after: { path: run.diff.after }, pairs: run.diff.pairs } : {}
 
 export const toSarif = (run: ReviewRun) => ({
   $schema: SCHEMA_URI,
@@ -116,7 +124,7 @@ export const toSarif = (run: ReviewRun) => ({
         ]
       })),
       properties: {
-        reviewRun: { formatVersion: FORMAT_VERSION, kind: run.kind, targets: run.targets, ...diffJson(run.diff) }
+        reviewRun: { formatVersion: FORMAT_VERSION, kind: run.kind, targets: run.targets, ...diffJson(run) }
       }
     }
   ]

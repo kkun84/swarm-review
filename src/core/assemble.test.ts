@@ -28,20 +28,21 @@ interface Plan {
 }
 
 const toPlan = (raw: RawDiff): Plan => {
-  const entries = raw.files
-    .map((file, at) => ({
-      path: `f${at}.c`,
-      before: file.before || !file.after,
-      after: file.after,
-      findingsBefore: file.findingsBefore,
-      findingsAfter: file.findingsAfter
-    }))
-    .flatMap((file) =>
-      [
-        { path: file.path, side: "before" as const, count: file.findingsBefore, present: file.before },
-        { path: file.path, side: "after" as const, count: file.findingsAfter, present: file.after }
-      ].filter((side) => side.present)
-    )
+  const changes = raw.files.map((file, at) => ({
+    path: `f${at}.c`,
+    before: file.before || !file.after,
+    after: file.after,
+    findingsBefore: file.findingsBefore,
+    findingsAfter: file.findingsAfter
+  }))
+  const entries = changes.flatMap((file) =>
+    [
+      { path: file.path, side: "before" as const, count: file.findingsBefore, present: file.before },
+      { path: file.path, side: "after" as const, count: file.findingsAfter, present: file.after }
+    ].filter((side) => side.present)
+  )
+  const indexOf = (path: string, side: "before" | "after"): number =>
+    entries.findIndex((entry) => entry.path === path && entry.side === side)
   const manifest: Manifest = {
     runId: "20261211T081300Z-0001",
     kind: "diff",
@@ -58,10 +59,13 @@ const toPlan = (raw: RawDiff): Plan => {
     diff: {
       before: "v1",
       after: "v2",
-      pairs: raw.files.map((file, at) => ({
-        path: `f${at}.c`,
-        status: file.after && (file.before || !file.after) ? (file.before ? "modified" : "added") : file.after ? "added" : "deleted"
-      }))
+      pairs: changes.map((file) =>
+        file.after
+          ? file.before
+            ? { path: file.path, status: "modified", before: indexOf(file.path, "before"), after: indexOf(file.path, "after") }
+            : { path: file.path, status: "added", before: null, after: indexOf(file.path, "after") }
+          : { path: file.path, status: "deleted", before: indexOf(file.path, "before"), after: null }
+      )
     }
   }
   const findings = entries.flatMap((entry, fileIndex) =>
@@ -186,6 +190,7 @@ describe("assemble", () => {
       endTime: "2026-12-11T08:20:00.000Z",
       criteria: [{ id: "naming", name: "命名", snapshot: "criteria/naming.md", completed: false }]
     })
-    expect(run.diff).toBeUndefined()
+    expect(run.kind).toBe("folder")
+    expect("diff" in run).toBe(false)
   })
 })

@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest"
+import { isObject } from "./json-reader.ts"
 import { parseManifest, renderManifest, type Manifest } from "./manifest.ts"
+
+const json = (value: Manifest): Readonly<Record<string, unknown>> => {
+  const parsed: unknown = JSON.parse(renderManifest(value))
+  return isObject(parsed) ? parsed : {}
+}
+
+const parse = (value: unknown) => parseManifest(JSON.stringify(value))
 
 describe("manifest", () => {
   const manifest: Manifest = {
@@ -10,17 +18,44 @@ describe("manifest", () => {
     tool: { name: "swarm-review", version: "0.1.0" },
     criteria: [{ id: "naming", name: "", snapshot: "criteria/naming.md", findings: ".work/findings/naming.json" }],
     files: [{ path: "a.c", snapshot: "snapshot/before/a.c", encoding: "utf-8", side: "before" }],
-    diff: { before: "v1", after: "v2", pairs: [{ path: "a.c", status: "deleted" }] }
+    diff: { before: "v1", after: "v2", pairs: [{ path: "a.c", status: "deleted", before: 0, after: null }] }
   }
+  const { diff: _diff, ...record } = manifest
+  const folder: Manifest = { ...record, kind: "folder", files: [{ path: "a.c", snapshot: "snapshot/a.c", encoding: "utf-8" }] }
 
   it("書いた作業状態を読み戻せる", () => {
     expect(parseManifest(renderManifest(manifest))).toStrictEqual({ ok: true, manifest })
-    const { diff: _diff, ...folder } = manifest
-    const files = [{ path: "a.c", snapshot: "snapshot/a.c", encoding: "utf-8" }]
-    expect(parseManifest(renderManifest({ ...folder, kind: "folder", files }))).toStrictEqual({
-      ok: true,
-      manifest: { ...folder, kind: "folder", files }
+    expect(parseManifest(renderManifest(folder))).toStrictEqual({ ok: true, manifest: folder })
+  })
+
+  it("差分の対応はパスと状態だけを書き、読む時にfilesの添字へ解決する", () => {
+    expect(json(manifest)["diff"]).toStrictEqual({ before: "v1", after: "v2", pairs: [{ path: "a.c", status: "deleted" }] })
+  })
+
+  it("レビューの種類と合わない作業状態を拒む", () => {
+    expect(parse({ ...json(folder), diff: json(manifest)["diff"] })).toStrictEqual({
+      ok: false,
+      reason: "diff: 差分のレビューでだけ書けます"
     })
+    expect(parse({ ...json(folder), files: [{ path: "a.c", snapshot: "snapshot/a.c", encoding: "utf-8", side: "before" }] })).toStrictEqual(
+      {
+        ok: false,
+        reason: "files[0].side: 差分のレビューでだけ書けます"
+      }
+    )
+    expect(parse({ ...json(manifest), files: [{ path: "a.c", snapshot: "snapshot/before/a.c", encoding: "utf-8" }] })).toStrictEqual({
+      ok: false,
+      reason: "files[0].side: 差分のレビューでは必要です"
+    })
+    expect(parse({ ...json(manifest), diff: undefined })).toStrictEqual({ ok: false, reason: "diff: オブジェクトではありません" })
+  })
+
+  it.each([
+    ["modified", "statusがmodifiedなのに、filesの変更前と変更後のファイルと合いません"],
+    ["added", "statusがaddedなのに、filesの変更前と変更後のファイルと合いません"]
+  ])("差分の状態(%s)がfilesの変更前と変更後と合わなければ拒む", (status, reason) => {
+    const broken = { ...json(manifest), diff: { before: "v1", after: "v2", pairs: [{ path: "a.c", status }] } }
+    expect(parse(broken)).toStrictEqual({ ok: false, reason: `diff.pairs[0]: ${reason}` })
   })
 
   it("壊れた作業状態は場所を挙げて拒む", () => {

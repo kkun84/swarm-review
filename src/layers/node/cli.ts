@@ -100,7 +100,7 @@ const begin = ({ values, positionals }: Parsed, layer: ReturnType<typeof nodeFil
     })),
     files: result.manifest.files.map((file) => ({
       path: file.path,
-      ...(file.side === undefined ? {} : { side: file.side }),
+      ...("side" in file ? { side: file.side } : {}),
       snapshot: `${result.runDirectory}/${file.snapshot}`
     })),
     skipped: result.skipped

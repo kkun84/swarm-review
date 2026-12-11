@@ -43,7 +43,7 @@ const openArtifact = async (run: ReviewRun, target: OpenTarget, at: number): Pro
 }
 
 const openPair = async (run: ReviewRun, target: OpenTarget, at: number): Promise<boolean> => {
-  const pair = run.diff?.pairs[at]
+  const pair = run.kind === "diff" ? run.diff.pairs[at] : undefined
   if (pair === undefined) {
     return false
   }

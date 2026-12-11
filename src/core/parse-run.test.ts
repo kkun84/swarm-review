@@ -79,7 +79,7 @@ oracleProperty({
       law: "round trip",
       history: { constructed: "差分" },
       corrupt: (trace, run) => {
-        const { diff: _diff, ...withoutDiff } = run
+        const withoutDiff = run.kind === "diff" ? { ...run, diff: { ...run.diff, pairs: [] } } : run
         return trace.map((entry) => (entry.checkpoint === "parsed" ? { ...entry, value: { ok: true, run: withoutDiff } } : entry))
       }
     }
@@ -365,7 +365,11 @@ describe("parseSarif の差分の検証", () => {
       findings: []
     })
     const parsed = parseSarif(renderSarif(diff))
-    expect(parsed.ok && parsed.run.diff?.pairs.map((pair) => [pair.status, pair.before === null, pair.after === null])).toStrictEqual([
+    expect(
+      parsed.ok &&
+        parsed.run.kind === "diff" &&
+        parsed.run.diff.pairs.map((pair) => [pair.status, pair.before === null, pair.after === null])
+    ).toStrictEqual([
       ["added", true, false],
       ["deleted", false, true]
     ])

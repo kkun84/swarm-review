@@ -24,7 +24,15 @@ const diff: Manifest = {
     { path: "m.c", snapshot: "snapshot/before/m.c", encoding: "utf-8", side: "before" },
     { path: "m.c", snapshot: "snapshot/after/m.c", encoding: "utf-8", side: "after" },
     { path: "new.c", snapshot: "snapshot/after/new.c", encoding: "utf-8", side: "after" }
-  ]
+  ],
+  diff: {
+    before: "v1",
+    after: "v2",
+    pairs: [
+      { path: "m.c", status: "modified", before: 0, after: 1 },
+      { path: "new.c", status: "added", before: null, after: 2 }
+    ]
+  }
 }
 
 const parse = (manifest: Manifest, findings: ReadonlyArray<unknown>, declared = "naming") =>

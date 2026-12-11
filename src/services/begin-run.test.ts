@@ -134,16 +134,17 @@ describe("beginRun の実行IDと観点の場所", () => {
       yield* TestClock.setTime(START)
       const result = yield* beginRun(options({ kind: "diff", targets: ["v1", "v2"] }))
 
-      expect(result.manifest.diff).toStrictEqual({
+      const manifest = result.manifest
+      expect(manifest.kind === "diff" && manifest.diff).toStrictEqual({
         before: "v1",
         after: "v2",
         pairs: [
-          { path: "add.c", status: "added" },
-          { path: "del.c", status: "deleted" },
-          { path: "mod.c", status: "modified" }
+          { path: "add.c", status: "added", before: null, after: 0 },
+          { path: "del.c", status: "deleted", before: 1, after: null },
+          { path: "mod.c", status: "modified", before: 2, after: 3 }
         ]
       })
-      expect(result.manifest.files.map((file) => [file.path, file.side, file.snapshot])).toStrictEqual([
+      expect(manifest.kind === "diff" && manifest.files.map((file) => [file.path, file.side, file.snapshot])).toStrictEqual([
         ["add.c", "after", "snapshot/after/add.c"],
         ["del.c", "before", "snapshot/before/del.c"],
         ["mod.c", "before", "snapshot/before/mod.c"],
@@ -168,7 +169,8 @@ describe("beginRun の実行IDと観点の場所", () => {
           })
         )
       )
-      expect(result.manifest.diff?.pairs.map((pair) => pair.path)).toStrictEqual(["add.c", "del.c", "mod.c"])
+      const manifest = result.manifest
+      expect(manifest.kind === "diff" && manifest.diff.pairs.map((pair) => pair.path)).toStrictEqual(["add.c", "del.c", "mod.c"])
       expect(result.manifest.files.some((file) => file.path === "i.png" || file.path === "half.dat")).toBe(false)
       expect(result.skipped).toStrictEqual([
         { path: "v1/i.png", reason: "binary" },
