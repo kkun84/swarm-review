@@ -1,9 +1,3 @@
-/**
- * スキルの書き出しスクリプト(`skills/swarm-review/scripts/swarm-review.mjs`)の本体。
- *
- * 結果は標準出力にJSONで書く。読み手はエージェントなので、成功も失敗も同じ形で、
- * 失敗には直し方の分かる文を入れる。
- */
 import { parseArgs } from "node:util"
 import { Cause, Effect, Exit, Match, Option } from "effect"
 import { beginRun } from "../../services/begin-run.ts"
@@ -47,7 +41,6 @@ const run = async <A>(effect: Effect.Effect<A, BeginError | FinishError>, render
   return 1
 }
 
-/** 引数を読んでコマンドを実行し、終了コードを返す。 */
 export const main = (argv: ReadonlyArray<string>, cwd: string, version: string): Promise<number> => {
   const [command, ...rest] = argv
   const { values, positionals } = parseArgs({

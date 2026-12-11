@@ -205,9 +205,10 @@ VS Codeの実行ファイルは、環境変数`VSCODE_EXECUTABLE`があればそ
 - oxfmtで整形する
 - fallowで、層の境界、禁止した呼び出し、未使用のコード、循環参照、重複を検査する
 - rumdlでMarkdownを検査する
-- 自作のlintを3つ持つ
+- 自作のlintを4つ持つ
   - `ja-space`は、和文と英数字の間の半角空白を検出し、直す
   - `no-suppress`は、lintや型検査、ミューテーションテストを黙らせるコメントを禁止する
+  - `no-comments`は、TypeScriptとJavaScriptのソースのコメントを全て禁止する
   - `pnpm-policy`は、供給網対策のpnpmの設定が消えたり緩められたりしていないかを検査する
 
 ## 開発環境

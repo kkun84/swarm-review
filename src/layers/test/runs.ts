@@ -1,10 +1,6 @@
-/**
- * テスト用の実行。テストからだけ読み込む。
- */
 import * as fc from "fast-check"
 import type { Region, ReviewKind, ReviewRun } from "../../core/review-run.ts"
 
-/** 実行の素。`toRun`で、添字の合った`ReviewRun`にする。 */
 export interface RawRun {
   readonly kind: ReviewKind
   readonly successful: boolean
@@ -22,7 +18,6 @@ export interface RawRun {
   }>
 }
 
-// 縮約の時に値から元を辿れるように、組み合わせの素は値の候補から選ぶ。
 const PATHS = ["src/app/main.c", "src/app/util.c", "src/lib/a b.ts", "README.md", "日本語/ファイル.txt", "deep/x/y/z.py"]
 const MESSAGES = ["変数名が役割を表していない。", "**太字**と`code`を含む", "emoji 🙂 と結合文字 é", "改行を\n含む"]
 
@@ -93,7 +88,6 @@ export const toRun = (raw: RawRun): ReviewRun => {
   }
 }
 
-/** 決まった値の実行。単体テストの出発点にする。 */
 export const sampleRun: ReviewRun = toRun({
   kind: "folder",
   successful: true,

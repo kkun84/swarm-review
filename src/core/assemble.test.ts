@@ -6,7 +6,6 @@ import { assemble } from "./assemble.ts"
 import type { FindingDraft } from "./findings.ts"
 import type { Manifest } from "./manifest.ts"
 
-/** 差分レビューの作業状態の素。ファイルごとに、どちら側があるかと指摘の数を持つ。 */
 interface RawDiff {
   readonly files: ReadonlyArray<{
     readonly before: boolean
@@ -77,7 +76,6 @@ const toPlan = (raw: RawDiff): Plan => {
   return { manifest, findings }
 }
 
-/** 独立した模型。パスごとに、どちらかの側に指摘があれば、そのパスの全ての側を残す。 */
 const keptModel = ({ manifest, findings }: Plan): ReadonlyArray<boolean> => {
   const pathsWithFindings = new Set(findings.map((finding) => manifest.files[finding.fileIndex]?.path))
   return manifest.files.map((file) => pathsWithFindings.has(file.path))

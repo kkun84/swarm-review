@@ -1,11 +1,3 @@
-// 雛形から作ったリポジトリの名前を、自分の拡張機能のものに置き換える。
-//
-// 使い方:
-//   node scripts/init.ts --name my-extension --publisher me --prefix myExtension \
-//     --display-name "My Extension" --display-name-ja "私の拡張機能" --repository me/my-extension
-//
-// 置き換えるのは、拡張機能のID、コマンドと設定の接頭辞、表示名、サービスの名前空間。
-// README.mdとdocs/は、自分の拡張機能に合わせて手で書き直す。
 import { readFileSync, writeFileSync } from "node:fs"
 import { join, resolve } from "node:path"
 import { parseArgs } from "node:util"
@@ -20,7 +12,6 @@ export interface Names {
   readonly repository: string
 }
 
-/** 雛形の名前を置き換える。長い語から先に置き換え、短い語が長い語の一部を壊さないようにする。 */
 export const rename = (text: string, names: Names): string =>
   [
     ["https://github.com/kkun84/vscode-ext-template", `https://github.com/${names.repository}`],

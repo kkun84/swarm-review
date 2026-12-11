@@ -1,29 +1,3 @@
-// 基準のrefとの差分をミューテーションテストし、テストを弱めた変更があれば終了コード1で終わる。
-// pre-push（pnpm mutation:diff）とCIのPRで同じものを動かす。判定はmutation-report.tsにある。
-//
-// 使い方: node scripts/mutation-diff.ts [基準のref] [--skip-without-base]
-// - 基準のrefの既定はorigin/main
-// - 差分の実行には、いつも--kill-matrixを付ける。前の「検出した」を使い回さず実行し直させるためで、
-//   何も検出しない新しいテスト（newTestNoKills）も見つかる
-// - --skip-without-baseを付けると、基準のrefが無いとき（雛形から作った直後のcloneなど）とGitの外では
-//   何もしない。手元のpre-pushだけで付ける。CIで基準が無いのは設定の誤りなので、失敗にする
-// 知らない指定は、終了コード2で止める。
-//
-// 比べる相手は、前回の実行の結果ではなく、毎回その場で作る。前回の結果に頼ると、ブランチを切り替えた
-// だけで無関係な変更が止まり、環境のファイルが1文字変わっただけで判定が黙って外れるため。
-// まず、基準のrefとHEADの分岐点のコミットを、一時ディレクトリにgit worktreeで取り出す。mutatorの環境ハッシュを
-// 今と揃えるため、package.jsonなどの環境のファイルを今の作業ツリーから写し、依存を入れて、全件を実行する。
-// その結果（.mutatorのsnapshot）を今の作業ツリーの.mutatorに入れ、分岐点からの差分を実行して判定する。
-// 基準を作れなかった（分岐点のテストが今の依存で落ちるなど）ときは、理由を出して失敗にする。
-//
-// 基準も今の設定で作るので、設定を狭めた変更は差分に現れない。そこで、分岐点の設定で集めていたテスト
-// ファイルと、対象だったソースファイルのうち、今もあるのに今の設定から外れたものを失敗にする。
-// mutatorの設定、tsconfig*.json、Vitestの設定とsetupFilesのどれかが分岐点と違うときは、基準のworktreeで
-// それらを分岐点の物に戻し、今の設定の基準でKilledでないミュータントを分岐点の設定のまま実行する。そこで
-// Killedなら、設定で比べる対象から外れたもの。検出していたテストが変わっていれば、今の作業ツリーの写しを
-// 分岐点の設定に戻して実行し直し、今は検出されなければ失敗にする。
-//
-// 判定が出した注釈は最後にまとめて出し、集計の行を1回だけ出す。終了コードは、エラーの注釈の有無で決める。
 import { spawnSync } from "node:child_process"
 import {
   copyFileSync,
@@ -44,8 +18,6 @@ import {
 import { tmpdir } from "node:os"
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path"
 import { loadConfig } from "@mizchi/mutator"
-// 実行せずにミュータントを数える関数は、パッケージの入口から出ていない。mutatorの版は固定しているので、
-// 版を上げて形が変わればpnpm typecheckと自己検査（mutation-diff-selftest.ts）が落ちる。
 import { parseCli, resolveValues } from "../node_modules/@mizchi/mutator/dist/options.js"
 import { listMutants } from "../node_modules/@mizchi/mutator/dist/run.js"
 import { Schema } from "effect"
@@ -84,14 +56,10 @@ const root = resolve(import.meta.dirname, "..")
 const reportPath = ".mutator/report/mutation.json"
 const mutatorCli = (directory: string): string => join(directory, "node_modules/@mizchi/mutator/dist/cli.js")
 const vitestCli = (directory: string): string => join(directory, "node_modules/vitest/vitest.mjs")
-// 分岐点の設定ファイルを、基準のworktreeの中で今の設定に入れ替える前に写しておく場所。
 const BASE_CONFIG_DIR = ".mutation-base-config"
 
-// 割り込まれたら、一時的なworktreeを消してから終わる。Ctrl+Cは子のプロセスにも届くので、子がシグナルで
-// 止まったことで知る。シグナルを受け取る関数を置くのは、Node.jsがその場で終わらないようにするため。
 class Interrupted extends Error {}
 
-// SIGHUP、SIGINT、SIGTERMで終わったときの終了コード。
 const SIGNAL_EXITS: ReadonlySet<number> = new Set([129, 130, 143])
 
 for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
@@ -105,19 +73,15 @@ interface Result {
   readonly output: string
 }
 
-// 出力は受け取って返す。表示するかは呼ぶ側が決める。
 const run = (command: string, args: ReadonlyArray<string>, cwd: string): Result => {
   const result = spawnSync(command, args, {
     cwd,
     encoding: "utf8",
     stdio: ["ignore", "pipe", "pipe"],
     maxBuffer: 64 * 1024 * 1024,
-    // mutatorがGitHub Actionsの注釈を出すと、「等価ならmutator accept」の案内が判定の注釈と並ぶ。
-    // 注釈はmutation-report.tsで出し直すので、mutatorには出させない。
     env: { ...process.env, GITHUB_ACTIONS: "" },
     shell: command === "pnpm" && process.platform === "win32"
   })
-  // mutatorはシグナルを受けると、自分で後片付けをして128+シグナル番号で終わる。
   if (result.signal !== null || (result.status !== null && SIGNAL_EXITS.has(result.status))) {
     throw new Interrupted(result.signal ?? String(result.status))
   }
@@ -126,7 +90,6 @@ const run = (command: string, args: ReadonlyArray<string>, cwd: string): Result 
 
 const git = (...args: ReadonlyArray<string>): Result => run("git", args, root)
 
-// pnpm runから呼ばれたときは、同じpnpmを使う。
 const pnpm = (args: ReadonlyArray<string>, cwd: string): Result => {
   const execPath = process.env["npm_execpath"]
   return execPath !== undefined && /\.[cm]?js$/u.test(execPath) ? run(process.execPath, [execPath, ...args], cwd) : run("pnpm", args, cwd)
@@ -138,7 +101,6 @@ const say = (line: string): void => {
   process.stdout.write(`${line}\n`)
 }
 
-// 区切りは、Windowsでも/にそろえる。gitの出力やmutatorのテストのidと比べるため。
 const fromRoot = (file: string, directory = root): string => relative(directory, resolve(directory, file)).split(sep).join("/")
 
 const insideRoot = (file: string): boolean => !file.startsWith("..") && !isAbsolute(file)
@@ -153,8 +115,6 @@ const VitestFiles = Schema.Struct({
   )
 })
 
-// Vitestの設定ファイルと、それが読むsetupFilesとglobalSetupも、mutatorの環境ハッシュに入る
-//（mutator-vitestのconfigFiles）。`directory`からの相対パスで返す。その外のものは、基準でも同じなので要らない。
 const vitestFiles = async (
   directory = root
 ): Promise<{ readonly configFile: ReadonlyArray<string>; readonly setupFiles: ReadonlyArray<string> }> => {
@@ -171,7 +131,6 @@ const TestList = Schema.Array(Schema.Struct({ file: Schema.String }))
 
 class BaselineFailure extends Error {}
 
-/** Vitestが集めるテストファイル（根からのパス）。`config`を渡すと、その設定で今の作業ツリーから集める。 */
 const collectedTests = (directory: string, temporary: string, config?: string): ReadonlyArray<string> => {
   const output = join(temporary, `tests-${config === undefined ? "now" : "base"}.json`)
   const listed = run(
@@ -196,8 +155,6 @@ const collectedTests = (directory: string, temporary: string, config?: string): 
   return Schema.decodeUnknownSync(TestList)(JSON.parse(readFileSync(output, "utf8"))).map((entry) => fromRoot(entry.file))
 }
 
-// mutatorが対象にするソースファイルを、今の作業ツリーから集める。node_modules/@mizchi/mutator/src/setup.tsの
-// resolveSetupと同じ既定と除外を使う。
 const DEFAULT_INCLUDE = ["src/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}"]
 const DEFAULT_EXCLUDE = ["**/node_modules/**", "**/*.d.ts", "**/*.{test,spec}.*", "**/__tests__/**"]
 
@@ -224,20 +181,17 @@ const loadReport = (path: string): { readonly report?: MutationReport; readonly 
   }
 }
 
-/** 基準を作る。作れなければBaselineFailureを投げる。分岐点の設定で集めたテストと対象のソースを返す。 */
 const buildBaseline = async (base: string, worktree: string, temporary: string, setupFiles: ReadonlyArray<string>): Promise<Scope> => {
   const added = git("worktree", "add", "--detach", worktree, base)
   if (!added.ok) {
     say(tail(added.output))
     throw new BaselineFailure(`基準のコミット${base}を一時ディレクトリに取り出せませんでした。上のgitの出力を確かめてください。`)
   }
-  // 分岐点のVitestとmutatorの設定を、今のものに入れ替える前に写しておく。
   const baseConfigs = readdirSync(worktree).filter((file) => /^(?:vitest|mutator)\.config\./u.test(file))
   mkdirSync(join(worktree, BASE_CONFIG_DIR))
   for (const name of baseConfigs) {
     copyFileSync(join(worktree, name), join(worktree, BASE_CONFIG_DIR, name))
   }
-  // 環境のファイルを、基準のものから今のものに入れ替える。今だけにあるものは足し、基準だけにあるものは消す。
   for (const name of readdirSync(worktree).filter((file) => isEnvironmentFile(file))) {
     rmSync(join(worktree, name))
   }
@@ -248,8 +202,6 @@ const buildBaseline = async (base: string, worktree: string, temporary: string, 
     mkdirSync(dirname(join(worktree, file)), { recursive: true })
     copyFileSync(join(root, file), join(worktree, file))
   }
-  // --ignore-scriptsで、prepareがこのリポジトリのGitのフックを書き換えないようにする。
-  // node_modulesは今のものをsymlinkで使い回さない。mutatorの--sinceが、未追跡のsymlinkを読んで失敗するため。
   const installed = pnpm(["install", "--frozen-lockfile", "--offline", "--ignore-scripts"], worktree)
   if (!installed.ok) {
     say(tail(installed.output))
@@ -257,12 +209,10 @@ const buildBaseline = async (base: string, worktree: string, temporary: string, 
       `基準のコミット${base}に、今の依存を入れられませんでした。今の作業ツリーでpnpm installを実行してから、もう一度実行してください。`
     )
   }
-  // 分岐点のVitestの設定が無ければ、Vitestの既定で集める。
   const baseVitest = baseConfigs.find((name) => name.startsWith("vitest.")) ?? "vitest.config.mjs"
   if (!baseConfigs.includes(baseVitest)) {
     writeFileSync(join(worktree, BASE_CONFIG_DIR, baseVitest), "export default {}\n")
   }
-  // mutatorが探すのと同じ順で、最初に見つかった設定を使う。無ければ、mutatorの既定で数える。
   const baseMutator = MUTATOR_CONFIG_FILES.find((name) => baseConfigs.includes(name)) ?? "mutator.config.json"
   const baseMutatorConfig = join(worktree, BASE_CONFIG_DIR, baseMutator)
   if (!baseConfigs.includes(baseMutator)) {
@@ -281,7 +231,6 @@ const buildBaseline = async (base: string, worktree: string, temporary: string, 
       `基準のコミット${base}のテストが、今の依存と設定では通りませんでした（上の出力）。多くは、依存の更新でテストが壊れたときに起きます。今の作業ツリーでpnpm testが通るように直してください。今のテストが通るのに起きるときは、基準のテストが今の依存や設定（setupFilesなど）に合っていません。依存や設定の変更と、それに合わせたテストの直しを分け、新旧どちらでも通る直しを先にmainに入れてください。`
     )
   }
-  // 実行しなかったミュータントが残ると、その分だけ比べる相手が欠け、テストを弱めても見逃す。
   const baseReport = loadReport(join(worktree, reportPath))
   if (baseReport.report === undefined) {
     throw new BaselineFailure(`基準のコミット${base}の全件の結果を読めませんでした。${baseReport.error ?? "レポートがありません。"}`)
@@ -296,10 +245,6 @@ const buildBaseline = async (base: string, worktree: string, temporary: string, 
   return scope
 }
 
-/**
- * `keys`のミュータントだけを、--kill-matrixで`directory`の作業ツリーで実行し、レポートを`reportDir`に書く。
- * 失敗するか、レポートを読めなければ、mutatorの出力を表示してreportを返さない。
- */
 const runOnly = (
   directory: string,
   keys: ReadonlyArray<string>,
@@ -318,7 +263,6 @@ const runOnly = (
   return loaded
 }
 
-/** 基準のコミットのミュータントを、実行せずに数える。`directory`の作業ツリーの設定で数える。 */
 const listKeys = async (directory: string): Promise<ReadonlyArray<{ readonly key: string; readonly file: string }>> => {
   const resolved = await resolveValues(parseCli([]), directory)
   const real = realpathSync.native(directory)
@@ -327,12 +271,10 @@ const listKeys = async (directory: string): Promise<ReadonlyArray<{ readonly key
     .map((mutant) => ({ key: mutant.key, file: fromRoot(mutant.file, real) }))
 }
 
-// 分岐点の設定のファイル（根からのパス）と、その中身。分岐点に無ければundefined。
 type Settings = ReadonlyMap<string, string | undefined>
 
 const readIfExists = (path: string): string | undefined => (existsSync(path) ? readFileSync(path, "utf8") : undefined)
 
-/** `settings`のファイルを、`directory`の中で分岐点の物に戻す。分岐点に無ければ消す。 */
 const restoreSettings = (directory: string, settings: Settings): void => {
   for (const [file, content] of settings) {
     const path = join(directory, file)
@@ -346,18 +288,11 @@ const restoreSettings = (directory: string, settings: Settings): void => {
 }
 
 interface Original {
-  // 基準のコミットのミュータントのうち、今の設定の基準でKilledでないもの（今の設定で消えたものを含む）。
   readonly candidates: ReadonlyArray<{ readonly key: string; readonly file: string }>
-  // candidatesを、基準のコミットで分岐点の設定のまま実行したレポート。
   readonly report: MutationReport
   readonly settings: Settings
 }
 
-/**
- * mutatorの設定、tsconfig*.json、Vitestの設定とsetupFilesのどれかが分岐点と違えば、基準のworktreeでそれらを
- * 分岐点の物に戻し、今の設定の基準でKilledでないミュータントを、分岐点の設定のまま実行する。どれも同じなら
- * undefinedを返す。設定のキーを並べて調べず、結果の集合で比べる。型検査の設定でCompileErrorになったものも拾う。
- */
 const measureOriginal = async (
   base: string,
   worktree: string,
@@ -377,7 +312,6 @@ const measureOriginal = async (
   ]
   const settings = new Map([...new Set(names)].map((file) => [file, atBase(file)] as const))
   restoreSettings(worktree, settings)
-  // 分岐点のVitestの設定が読むsetupFilesは、worktreeでは分岐点の物のまま。今と違えば数え直す。
   for (const file of (await vitestFiles(worktree)).setupFiles) {
     if (!settings.has(file)) {
       settings.set(file, atBase(file))
@@ -412,10 +346,6 @@ const measureOriginal = async (
   return { candidates, report: loaded.report, settings }
 }
 
-/**
- * 今の作業ツリーの写しを一時ディレクトリに作り、設定を分岐点の物に戻して、`keys`を--only --kill-matrixで
- * 実行する。写すのは、追跡しているファイルと、無視していない未追跡のファイル。実行できなければ、reportを返さない。
- */
 const recheckNow = async (keys: ReadonlyArray<string>, temporary: string, settings: Settings): Promise<Recheck> => {
   const directory = join(temporary, "now")
   const files = git("ls-files", "-z", "--cached", "--others", "--exclude-standard")
@@ -447,10 +377,6 @@ const recheckNow = async (keys: ReadonlyArray<string>, temporary: string, settin
   return loaded.report === undefined ? { listed } : { listed, report: loaded.report }
 }
 
-// 基準の全件の結果のうち、次の実行が比べる相手として読むsnapshotだけを写す。
-// mutatorは.mutator/scopes/<対象の範囲>.jsonと.mutator/snapshot.jsonを読む（src/snapshot-store.ts）。
-// 中断から再開するための.resume.sqliteと、レポートは写さない。基準のレポートとsnapshotは、
-// もう一度の実行（recheck）で使うので、一時ディレクトリに残す。
 const adoptBaseline = (worktree: string, temporary: string): void => {
   for (const [from, to] of [
     [".mutator/report/mutation.json", "base-report.json"],
@@ -479,10 +405,6 @@ const unreadable = (path: string, detail: string): ReadonlyArray<string> => [rev
 
 const SNAPSHOTS = "基準か今の.mutator/snapshot.json"
 
-/**
- * 差分の実行で選ばれず、前の「検出した」が残ったミュータントを実行し直す（理由はmutation-report.tsの
- * unselectedCandidates）。.mutatorを退けてから--only --kill-matrixで実行し、終わったら戻す。
- */
 const checkUnselected = (current: MutationReport, temporary: string, touched: (test: string) => boolean): ReadonlyArray<string> => {
   const baseReport = loadReport(join(temporary, "base-report.json"))
   if (baseReport.report === undefined) {
@@ -520,7 +442,6 @@ const checkUnselected = (current: MutationReport, temporary: string, touched: (t
   }
 }
 
-/** 基準から変わったテストかを返す関数。snapshotを読めなければ、理由の文字列を返す。 */
 const readTouched = (
   temporary: string,
   current: MutationReport | undefined,
@@ -561,14 +482,11 @@ const judge = async (
       ]
     }
   }
-  // 分岐点の設定から外れたもののうち、今もあるもの。消したファイルは、テストを弱めた変更として検出する。
   const droppedTests = reviewDroppedTests(
     missingFrom(scope.baseTests, collectedTests(root, temporary)).filter((file) => existsSync(join(root, file)))
   )
   const droppedFiles = missingFrom(scope.baseSources, await mutatedSources(root))
   const droppedSources = reviewDroppedSources(droppedFiles)
-  // コミットしていない変更と、まだ追跡していないファイルも含める。mutatorの--sinceと同じ範囲にする。
-  // 名前を変えたファイルは、前と後の両方の名前を入れる。
   const changed = [
     ...git("diff", "--no-renames", "--name-only", base).output.split("\n"),
     ...git("ls-files", "--others", "--exclude-standard").output.split("\n")
@@ -583,8 +501,6 @@ const judge = async (
       : typeof touched === "string"
         ? unreadable(SNAPSHOTS, touched)
         : checkUnselected(loaded.report, temporary, touched)
-  // 対象から外したファイルのものは、上のdroppedSourcesで失敗にするので重ねない。
-  // snapshotを読めなければ、上のunselectedが失敗にする。
   const removedFiles = new Set(droppedFiles)
   let droppedMutants: ReadonlyArray<string> = []
   if (original !== undefined && typeof touched !== "string") {
@@ -608,14 +524,10 @@ const judge = async (
   }
 }
 
-// 同じ作業ツリーで2つ同時に動かすと、.mutatorを取り合ってmutatorが落ちる。Gitの管理ディレクトリに
-// 自分のプロセス番号と一時ディレクトリを書いたロックを置き、先に動いているものが生きていれば止める。
-// 強制終了で残ったロックは、書いたプロセスがもう無ければ、残った一時ディレクトリとworktreeを消して取り直す。
 const LockInfo = Schema.Struct({ pid: Schema.Finite, temporary: Schema.optionalKey(Schema.String) })
 
 type LockInfo = typeof LockInfo.Type
 
-// 書きかけのロックを他が読まないように、別の名前で書いてから、linkで作る。linkは、ロックが既にあれば失敗する。
 const createLock = (path: string, info: LockInfo): boolean => {
   const draft = `${path}.${process.pid}.tmp`
   writeFileSync(draft, JSON.stringify(info))
@@ -629,7 +541,6 @@ const createLock = (path: string, info: LockInfo): boolean => {
   }
 }
 
-// 自分のロックに一時ディレクトリを書き足す。renameで置き換えるので、読む側は書きかけを見ない。
 const updateLock = (path: string, info: LockInfo): void => {
   const draft = `${path}.${process.pid}.tmp`
   writeFileSync(draft, JSON.stringify(info))
@@ -649,14 +560,10 @@ const isAlive = (pid: number): boolean => {
     process.kill(pid, 0)
     return true
   } catch (error) {
-    // EPERMは、他のユーザーのプロセスとして生きている。
     return error instanceof Error && "code" in error && error.code === "EPERM"
   }
 }
 
-// 強制終了で残った一時ディレクトリと、その中のworktreeの登録を消す。ロックに書いたパスを使う。
-// nix developなどでTMPDIRがシェルごとに変わっても消せるように、今のtmpdir()とは比べない。
-// 作ったものと同じ名前の形の、絶対パスのときだけ消す。
 const removeLeftovers = (temporary: string | undefined): void => {
   if (temporary === undefined || !isAbsolute(temporary) || !/^mutation-base-[^/\\]+$/u.test(basename(temporary))) {
     return
@@ -676,8 +583,6 @@ const acquireLock = (): Lock => {
   if (createLock(path, { pid: process.pid })) {
     return { path, held: true }
   }
-  // 古いロックを2つが同時に見つけても、取り直すのは1つだけにする。mkdirは、既にあれば失敗する。
-  // 取り直しの途中で強制終了されると、このディレクトリが残る。そのときは、止まった文言のパスを消してもらう。
   const reclaim = `${path}.reclaim`
   try {
     mkdirSync(reclaim)
@@ -685,7 +590,6 @@ const acquireLock = (): Lock => {
     return { path: reclaim, held: false }
   }
   try {
-    // 取り直しの役を得た後で読み直す。先に取り直した他のプロセスの、新しいロックを消さないため。
     const info = readLock(path)
     if (existsSync(path) && (info === undefined || isAlive(info.pid))) {
       return { path, held: false }
@@ -723,7 +627,6 @@ const withBaseline = async (ref: string, lock: string): Promise<Outcome> => {
     }
   }
   const base = mergeBase.output.trim()
-  // 前回に強制終了されて残った登録を消す。
   git("worktree", "prune")
   const temporary = mkdtempSync(join(tmpdir(), "mutation-base-"))
   updateLock(lock, { pid: process.pid, temporary })
@@ -751,7 +654,6 @@ const withBaseline = async (ref: string, lock: string): Promise<Outcome> => {
   }
 }
 
-// 判定が出した行を出し、最後に集計の行を1回だけ出す。終了コードは、エラーの注釈の有無で決める。
 const finish = (outcome: Outcome): number => {
   const summary = summarize(outcome.lines, outcome.counts)
   say([...outcome.lines, summary.line].join("\n"))

@@ -1,7 +1,3 @@
-/**
- * 相対パスの一覧を、フォルダの階層にする。履歴ツリーの表示に使う。
- */
-
 export interface FolderNode<A> {
   readonly kind: "folder"
   readonly name: string
@@ -29,7 +25,6 @@ const freeze = <A>(folder: MutableFolder<A>): ReadonlyArray<TreeNode<A>> => [
   ...folder.files.toSorted((left, right) => left.name.localeCompare(right.name))
 ]
 
-/** フォルダを先に、それぞれを名前の順に並べる。同じパスは渡された順に並ぶ。 */
 export const buildTree = <A>(entries: ReadonlyArray<{ readonly path: string; readonly value: A }>): ReadonlyArray<TreeNode<A>> => {
   const root: MutableFolder<A> = { folders: new Map(), files: [] }
   for (const entry of entries) {

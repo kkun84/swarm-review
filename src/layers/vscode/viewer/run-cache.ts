@@ -1,10 +1,6 @@
 import type { RunEntry } from "../../../services/history.ts"
 import type { ReviewRun } from "../../../core/review-run.ts"
 
-/**
- * 最後に読んだ履歴。ツリーとコメントが同じ読み込み結果を使うために持つ。
- * 中身はいつでもファイルから作り直せる。
- */
 export class RunCache {
   private entries: ReadonlyArray<RunEntry> = []
   private readonly listeners = new Set<() => void>()

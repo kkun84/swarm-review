@@ -1,6 +1,3 @@
-/**
- * `results.sarif`を読み、docs/review-run-format.mdの検証規則を当てて`ReviewRun`にする。
- */
 import {
   array,
   boolean,
@@ -44,7 +41,6 @@ const relativeUri = (value: unknown, path: string): string => {
   return isSafeRelativePath(uri) ? uri : fail(path, `実行ディレクトリの中を指す相対パスではありません(${uri})`)
 }
 
-/** `region`を読む。開始が終了より後ろの範囲は受け付けない。 */
 export const readRegion = (value: unknown, path: string): Region => {
   const json = object(value, path)
   const startLine = positiveInteger(json["startLine"], `${path}.startLine`)
@@ -178,7 +174,6 @@ const readRun = (log: JsonObject): ReviewRun => {
   }
 }
 
-/** 形式の版。検証の前に読み、新しい形式なら検証の誤りより先にそれを知らせる。 */
 const formatVersionOf = (log: unknown): unknown => {
   const runs = isObject(log) ? log["runs"] : undefined
   const run: unknown = Array.isArray(runs) ? runs[0] : undefined
@@ -187,7 +182,6 @@ const formatVersionOf = (log: unknown): unknown => {
   return isObject(reviewRun) ? reviewRun["formatVersion"] : undefined
 }
 
-/** `results.sarif`の本文を読む。検証規則に反すれば、理由を返す。 */
 export const parseSarif = (text: string): ParseResult => {
   try {
     const log = parseJson(text, "results.sarif")

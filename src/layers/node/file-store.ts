@@ -5,7 +5,6 @@ import { Effect, Layer } from "effect"
 import { FileAccessFailed } from "../../services/errors.ts"
 import { Entropy, FileStore } from "../../services/ports.ts"
 
-/** 根からの相対パスを、OSのパスにする。 */
 const resolve = (root: string, path: string): string => join(root, ...path.split("/"))
 
 const attempt = <A>(path: string, run: () => Promise<A>): Effect.Effect<A, FileAccessFailed> =>
@@ -13,7 +12,6 @@ const attempt = <A>(path: string, run: () => Promise<A>): Effect.Effect<A, FileA
 
 const isMissing = (error: unknown): boolean => typeof error === "object" && error !== null && "code" in error && error.code === "ENOENT"
 
-/** Node.jsのfsで読み書きする層。`root`はOSの絶対パス。 */
 export const nodeFileStoreLayer = (root: string): Layer.Layer<FileStore | Entropy> =>
   Layer.mergeAll(
     Layer.succeed(FileStore, {

@@ -1,17 +1,12 @@
-/**
- * 作業状態と指摘から、完成した実行(`ReviewRun`)を組み立てる。
- */
 import type { FindingDraft } from "./findings.ts"
 import type { Manifest, ManifestPair } from "./manifest.ts"
 import type { Artifact, DiffPair, Finding, ReviewRun } from "./review-run.ts"
 
 export interface Assembled {
   readonly run: ReviewRun
-  /** 指摘が無いので消すスナップショット。 */
   readonly unusedSnapshots: ReadonlyArray<string>
 }
 
-/** 差分レビューで、片側に指摘があれば両側のスナップショットを残す。 */
 const keptFiles = (manifest: Manifest, findings: ReadonlyArray<FindingDraft>): ReadonlySet<number> => {
   const withFindings = new Set(findings.map((finding) => finding.fileIndex))
   const kept = new Set(withFindings)
@@ -34,7 +29,6 @@ const diffPairs = (pairs: ReadonlyArray<ManifestPair>, files: Manifest["files"])
 
 export interface AssembleInput {
   readonly manifest: Manifest
-  /** 検証済みの指摘と、それに振ったUUID。 */
   readonly findings: ReadonlyArray<FindingDraft & { readonly guid: string }>
   readonly endTime: string
   readonly successful: boolean

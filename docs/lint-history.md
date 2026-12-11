@@ -4,6 +4,7 @@
 
 - [ja-space](../scripts/lint/ja-space/README.md)
 - [no-suppress](../scripts/lint/no-suppress/README.md)
+- [no-comments](../scripts/lint/no-comments/README.md)
 - [pnpm-policy](../scripts/lint/pnpm-policy/README.md)
 
 設定を変えるときは、ここに理由を書き足します。lintに掛かる書き方を別の書き方で避けるのではなく、設定を変えるべきかをここで判断します。

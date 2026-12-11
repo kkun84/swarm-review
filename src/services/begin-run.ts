@@ -11,11 +11,9 @@ import { walk } from "./walk.ts"
 
 export interface BeginOptions {
   readonly kind: ReviewKind
-  /** fileは1つ以上のファイル、folderは1つのフォルダ、diffは変更前と変更後のフォルダ。 */
   readonly targets: ReadonlyArray<string>
   readonly criteriaFolder: string
   readonly historyFolder: string
-  /** UTF-8として読めないテキストファイルの文字コード。 */
   readonly encoding?: string
   readonly tool: { readonly name: string; readonly version: string }
 }
@@ -23,11 +21,9 @@ export interface BeginOptions {
 export interface BeginResult {
   readonly runDirectory: string
   readonly manifest: Manifest
-  /** バイナリなので対象から外したファイル。 */
   readonly skipped: ReadonlyArray<string>
 }
 
-/** 読み込んだ対象ファイル。 */
 interface Source {
   readonly path: string
   readonly snapshot: string
@@ -107,7 +103,6 @@ const diffSources = Effect.fn("diffSources")(function* (targets: ReadonlyArray<s
   return { sources, diff: { before, after, pairs } }
 })
 
-/** 文字コードを決める。UTF-8として読めないファイルは`encoding`の指定が要る。 */
 const encodingsOf = (
   sources: ReadonlyArray<Source>,
   encoding: string | undefined
@@ -119,10 +114,6 @@ const encodingsOf = (
   return Effect.succeed(sources.map((source) => (isUtf8(source.bytes) ? "utf-8" : (encoding ?? "utf-8"))))
 }
 
-/**
- * レビューを始める。実行ディレクトリを作り、対象ファイルと観点ファイルを写し、
- * サブエージェントへの割り振りを書いた作業状態を置く。
- */
 export const beginRun = Effect.fn("beginRun")(function* (options: BeginOptions) {
   const store = yield* FileStore
   const targets = options.targets.map(normalizePath)

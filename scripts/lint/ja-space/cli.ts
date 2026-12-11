@@ -1,6 +1,3 @@
-// 和文と英数字の間の半角空白を検査する。`--fix`で直す。
-// 使い方: node scripts/lint/ja-space/cli.ts [--fix] [paths...]
-// パスを渡さなければリポジトリ全体を検査する。判定はrule.ts、経緯はREADME.mdにある。
 import { readFileSync, writeFileSync } from "node:fs"
 import { relative, resolve } from "node:path"
 import { report, runAsCli } from "../shared/files.ts"

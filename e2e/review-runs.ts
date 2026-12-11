@@ -1,5 +1,3 @@
-// E2Eの準備。スキルの書き出しスクリプトで本物の実行ディレクトリを作り、
-// ワークスペースに置くファイルとして返す。スクリプトはpnpm buildが作る。
 import { execFileSync } from "node:child_process"
 import { mkdtemp, readdir, readFile, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
@@ -8,7 +6,6 @@ import { writeFiles } from "./vscode.ts"
 
 const script = resolve(import.meta.dirname, "../skills/swarm-review/scripts/swarm-review.mjs")
 
-/** beginの出力から実行ディレクトリを読む。 */
 const runDirectoryOf = (output: string): string => {
   const parsed: unknown = JSON.parse(output)
   const directory = typeof parsed === "object" && parsed !== null && "runDirectory" in parsed ? parsed.runDirectory : undefined
@@ -18,7 +15,6 @@ const runDirectoryOf = (output: string): string => {
   return directory
 }
 
-/** フォルダの中のファイルを、OSの絶対パスで再帰的に列挙する。 */
 const listFiles = async (folder: string): Promise<ReadonlyArray<string>> => {
   const entries = await readdir(folder, { withFileTypes: true })
   const nested = await Promise.all(
@@ -29,13 +25,10 @@ const listFiles = async (folder: string): Promise<ReadonlyArray<string>> => {
 
 export interface ReviewInput {
   readonly files: Readonly<Record<string, string>>
-  /** beginの引数(`--kind`以降)。 */
   readonly begin: ReadonlyArray<string>
-  /** 観点のIDから、その観点の指摘の配列。 */
   readonly findings: Readonly<Record<string, ReadonlyArray<unknown>>>
 }
 
-/** 一時的なワークスペースでレビューを始めて終え、できたファイルを全部返す。 */
 export const reviewedWorkspace = async (input: ReviewInput): Promise<Readonly<Record<string, string>>> => {
   const root = await mkdtemp(join(tmpdir(), "e2e-run-"))
   try {

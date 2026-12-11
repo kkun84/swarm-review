@@ -11,7 +11,6 @@ import { Entropy, FileStore } from "./ports.ts"
 
 export interface FinishOptions {
   readonly runDirectory: string
-  /** 指摘ファイルが無い観点があっても、未完了の実行として保存する。 */
   readonly partial: boolean
 }
 
@@ -37,7 +36,6 @@ const readManifest = Effect.fn("readManifest")(function* (runDirectory: string) 
   })
 })
 
-/** 観点ごとの指摘ファイルを読む。無いものと誤りを全部集める。 */
 const readAllFindings = Effect.fn("readAllFindings")(function* (runDirectory: string, manifest: Manifest) {
   const store = yield* FileStore
   const findings: Array<FindingDraft> = []
@@ -59,10 +57,6 @@ const readAllFindings = Effect.fn("readAllFindings")(function* (runDirectory: st
   return { findings, missing, errors }
 })
 
-/**
- * レビューを終える。指摘ファイルを検証してSARIFにまとめ、指摘の無いスナップショットと
- * 作業状態を消し、最後に`results.sarif`を置く。
- */
 export const finishRun = Effect.fn("finishRun")(function* (options: FinishOptions) {
   const store = yield* FileStore
   const runDirectory = normalizePath(options.runDirectory)

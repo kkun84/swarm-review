@@ -8,7 +8,6 @@ export interface OpenTarget {
   readonly directory: string
   readonly artifact?: number | undefined
   readonly pair?: number | undefined
-  /** 移動先の指摘の`guid`。 */
   readonly finding?: string | undefined
 }
 
@@ -37,7 +36,6 @@ const reveal = async (run: ReviewRun, directory: string, guid: string | undefine
   await vscode.window.showTextDocument(editor.document, editor.viewColumn)
 }
 
-/** スナップショットを読み取り専用で開く。差分レビューのファイルは差分ビューで開く。 */
 export const openTarget = async (cache: RunCache, target: OpenTarget): Promise<void> => {
   const run = cache.run(target.directory)
   if (run === undefined) {

@@ -3,7 +3,6 @@ import { Effect, Layer, Schema } from "effect"
 import { Settings } from "../../services/ports.ts"
 import { DEFAULT_HISTORY_FOLDER, HistoryFolder } from "../../services/settings.ts"
 
-/** 設定値をdecodeする。不正なら、拒んだ理由と値を警告としてログに残し、既定値を使う。 */
 const decodeSetting = <A>(key: string, schema: Schema.Codec<A>, fallback: A): Effect.Effect<A> => {
   const raw: unknown = vscode.workspace.getConfiguration("swarmReview").get(key)
   return Schema.decodeUnknownEffect(schema)(raw).pipe(

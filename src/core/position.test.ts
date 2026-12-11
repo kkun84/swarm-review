@@ -4,7 +4,6 @@ import { describe, expect, it } from "vitest"
 import { observeOutcome } from "../layers/test/oracles.ts"
 import { fitRange, rangeToRegion, regionToRange, type EditorRange } from "./position.ts"
 
-/** 範囲の素。`toRange`で、開始が終了より後ろにならない範囲にする。 */
 interface RawRange {
   readonly startLine: number
   readonly lines: number
@@ -78,7 +77,6 @@ interface FitPlan {
   readonly lineLengths: ReadonlyArray<number>
 }
 
-/** 独立した模型。範囲の行が全て文書にあれば列だけを行の長さに収め、無ければ先頭行全体にする。 */
 const fitModel = ({ range, lineLengths }: FitPlan): ReturnType<typeof fitRange> => {
   const inside = range.endLine < lineLengths.length
   if (!inside) {

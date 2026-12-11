@@ -5,7 +5,6 @@ import { runIdTime } from "../../../core/run-id.ts"
 import type { RunEntry } from "../../../services/history.ts"
 import type { RunCache } from "./run-cache.ts"
 
-/** ツリーで開くファイル。差分レビューでは`pair`、それ以外では`artifact`を持つ。 */
 export interface FileTarget {
   readonly directory: string
   readonly artifact?: number
@@ -52,7 +51,6 @@ const kindLabel = (run: ReviewRun): string =>
 
 const pad = (value: number): string => String(value).padStart(2, "0")
 
-/** 開始時刻を地方時で表示する。 */
 const startLabel = (entry: RunEntry): string => {
   const time = entry.status === "complete" ? new Date(entry.run.startTime) : runIdTime(entry.id)
   if (time === undefined || Number.isNaN(time.getTime())) {
@@ -141,7 +139,6 @@ const treeItem = (node: HistoryNode): vscode.TreeItem => {
   return item
 }
 
-/** 履歴ツリーの中身。キャッシュが変わったら作り直す。 */
 export const historyTreeProvider = (cache: RunCache): vscode.TreeDataProvider<HistoryNode> & vscode.Disposable => {
   const changed = new vscode.EventEmitter<void>()
   const subscription = cache.onDidChange(() => {

@@ -1,20 +1,12 @@
-/**
- * サブエージェントが観点ごとに書く指摘のファイル(`.work/findings/<観点>.json`)。
- *
- * サブエージェントが直接SARIFを書くと間違えやすいので、平らなJSONを書かせ、
- * `finish`がこれを検証してSARIFにまとめる。
- */
 import { array, JsonError, nonEmptyString, object, oneOf, optional, parseJson, positiveInteger, type JsonObject } from "./json-reader.ts"
 import type { Manifest, ManifestCriterion, ManifestFile } from "./manifest.ts"
 import { readRegion } from "./parse-run.ts"
 import type { DiffSide, Level, Region } from "./review-run.ts"
 
-/** 検証済みの指摘。`guid`は`finish`が振る。 */
 export interface FindingDraft {
   readonly criterionId: string
   readonly level: Level
   readonly message: string
-  /** `manifest.files`の添字。 */
   readonly fileIndex: number
   readonly region: Region
 }
@@ -23,7 +15,6 @@ export type FindingsResult =
   | { readonly ok: true; readonly findings: ReadonlyArray<FindingDraft> }
   | { readonly ok: false; readonly errors: ReadonlyArray<string> }
 
-/** 候補(`manifest.files`の添字)から、指定の側のファイルを選ぶ。選べなければ誤りの文を返す。 */
 const pickSide = (
   files: ReadonlyArray<ManifestFile>,
   candidates: ReadonlyArray<number>,
@@ -71,7 +62,6 @@ const readFinding = (manifest: Manifest, criterion: ManifestCriterion, value: un
   }
 }
 
-/** 1つの観点の指摘ファイルを読む。誤りは全部集めて返す。 */
 export const parseFindings = (manifest: Manifest, criterion: ManifestCriterion, text: string): FindingsResult => {
   try {
     const json = object(parseJson(text, criterion.findings), criterion.findings)

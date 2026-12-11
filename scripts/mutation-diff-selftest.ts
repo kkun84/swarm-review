@@ -1,21 +1,3 @@
-// mutation-diff.tsを、一時的なGitリポジトリで本物のmutatorと一緒に動かして確かめる。
-// mutatorを上げたときに、判定が黙って外れていないかを見るためのもの。CIのcheck (Linux)で毎回動かす。
-// 約2分かかるので、pnpm checkには入れない。
-//
-// 手順: このリポジトリをcloneし、今の作業ツリーの判定のスクリプトを入れ、小さな見本のコードとテストだけを
-// 対象にした設定でコミットする。そのコミットをorigin/mainとする。次を確かめる。
-// - 何も変えずに動かすと、終了コード0で終わる
-// - 関数の中を確かめるテストを1つ消すと、テストが弱くなったとして終了コード1で終わる
-// - テストの題名だけを変えると、消したか題名を変えたテストとして警告し、終了コード0で終わる
-// - モジュールの直下の正規表現を確かめるアサーションを消すと、終了コード1で終わる。このミュータントは
-//   mutatorの差分の実行に選ばれないので、mutation-diff.tsが実行し直して見つける
-// - 同じことを、テストが呼ぶヘルパーだけを弱めて行っても、終了コード1で終わる
-// - mutatorの設定にsinceかtimeBudgetを足すと、名前を挙げて終了コード1で終わる
-// - excludedMutatorsでミュータントを消すだけなら警告で終了コード0、それを検出していたアサーションも
-//   消すと終了コード1で終わる
-// - excludedMutatorsでミュータントを消し、テストが読み込むソースのコメントを変えるだけなら、終了コード0で終わる
-// - tsconfig.jsonにnoUnusedParametersを足して、ミュータントをCompileErrorにし、それを検出していたテストも
-//   消すと、終了コード1で終わる。基準も今のtsconfig.jsonで作るので、mutatorの比較からは消える
 import { spawnSync } from "node:child_process"
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -82,7 +64,6 @@ it("絶対値を返す", () => {
 })
 `
 
-// テストがヘルパーを通してだけ確かめる見本。ヘルパーはミューテーションテストの対象にしない。
 const word = `const LOWER = /^[a-z]+$/u
 
 export const isLower = (text: string): boolean => LOWER.test(text)
@@ -141,7 +122,6 @@ try {
   writeFileSync(join(repo, "src/core/selftest-word.test.ts"), helperTests)
   writeFileSync(join(repo, "vitest.config.ts"), vitestConfig)
   writeFileSync(join(repo, "mutator.config.json"), mutatorConfig())
-  // 分岐点では、使わない引数を許す。
   const tsconfig = (noUnusedParameters: boolean): string => {
     const text = readFileSync(join(root, "tsconfig.json"), "utf8")
     if (!text.includes('"noUnusedParameters": true')) {
@@ -168,7 +148,6 @@ try {
     repo
   )
   must("git", ["update-ref", "refs/remotes/origin/main", "HEAD"], repo)
-  // --ignore-scriptsで、prepareがフックを入れないようにする。
   pnpm(["install", "--frozen-lockfile", "--offline", "--ignore-scripts"], repo)
 
   const diff = (): { readonly status: number | null; readonly output: string } =>
@@ -183,7 +162,6 @@ try {
   const weakened = { name: "関数の中を確かめるテストを消す", ...diff() }
   writeFileSync(join(repo, "src/core/selftest-sample.test.ts"), tests.replace("上限以下ならそのまま返す", "上限以下なら値を変えない"))
   const renamed = { name: "テストの題名だけを変える", ...diff() }
-  // テストは残し、アサーションだけを消す。テストを消すとmutatorが自分で見つけるので、この形で確かめる。
   const withoutWordAssertions = tests.replace(
     '  expect(isWord("ab1")).toBe(false)\n  expect(isWord("1abc")).toBe(false)\n  expect(isWord("")).toBe(false)\n',
     ""
@@ -201,7 +179,6 @@ try {
   const since = { name: "mutatorの設定にsinceを足す", ...diff() }
   writeFileSync(join(repo, "mutator.config.json"), mutatorConfig({ timeBudget: 6 }))
   const timeBudget = { name: "mutatorの設定にtimeBudgetを足す", ...diff() }
-  // 正規表現のミュータントを種類ごと消す。
   writeFileSync(join(repo, "mutator.config.json"), mutatorConfig({ excludedMutators: ["Regex"] }))
   const excluded = { name: "excludedMutatorsでミュータントを消すだけ", ...diff() }
   writeFileSync(join(repo, "src/core/selftest-sample.test.ts"), withoutWordAssertions)

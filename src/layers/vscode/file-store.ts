@@ -3,9 +3,6 @@ import { Effect, Layer } from "effect"
 import { FileAccessFailed, NoWorkspaceFolder } from "../../services/errors.ts"
 import { Entropy, FileStore } from "../../services/ports.ts"
 
-// ファイル操作はvscode.workspace.fsで行う。Node.jsのfsと違い、web版とリモート接続でも動く。
-
-/** ワークスペースの最初のフォルダ。 */
 const workspaceRoot = Effect.suspend(() => {
   const folder = vscode.workspace.workspaceFolders?.[0]
   return folder === undefined ? Effect.fail(new NoWorkspaceFolder()) : Effect.succeed(folder.uri)
@@ -33,13 +30,11 @@ const exists = (path: string): Effect.Effect<boolean, NoWorkspaceFolder> =>
     )
   )
 
-/** パスがあれば`found`、無ければ`missing`を実行する。 */
 const whenExists = <A, E>(path: string, found: Effect.Effect<A, E>, missing: Effect.Effect<A>): Effect.Effect<A, E | NoWorkspaceFolder> =>
   exists(path).pipe(Effect.flatMap((present) => (present ? found : missing)))
 
 export const FileStoreLive = Layer.succeed(FileStore, {
   read: (path) => attempt(path, (uri) => vscode.workspace.fs.readFile(uri)),
-  // writeFileは親フォルダが無ければ作る。
   write: (path, data) => attempt(path, (uri) => vscode.workspace.fs.writeFile(uri, data)),
   list: (path) =>
     whenExists(
@@ -60,7 +55,6 @@ export const FileStoreLive = Layer.succeed(FileStore, {
     )
 })
 
-// crypto.getRandomValuesは、desktop版の拡張ホストにもweb版の拡張ホストにもある。
 export const EntropyLive = Layer.succeed(Entropy, {
   bytes: (count) => Effect.sync(() => [...globalThis.crypto.getRandomValues(new Uint8Array(count))])
 })

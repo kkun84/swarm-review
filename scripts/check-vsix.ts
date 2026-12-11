@@ -1,5 +1,3 @@
-// .vsix に入るファイルが、許可した一覧のものだけであることを確かめる。
-// E2E用のdriver拡張、ソース、テストが配布物に混ざるのを防ぐ。
 import { fileURLToPath } from "node:url"
 import { listFiles, PackageManager } from "@vscode/vsce"
 

@@ -1,10 +1,3 @@
-/**
- * 外から来たJSONを、場所の分かるエラーで読むための小さな道具。
- *
- * 読めない値は`JsonError`を投げる。呼ぶ側は最上位で1回だけ捕まえて、
- * エラーの文言を利用者に見せる。
- */
-
 export class JsonError extends Error {
   override readonly name = "JsonError"
 }
@@ -23,7 +16,6 @@ export const parseJson = (text: string, path: string): unknown => {
   }
 }
 
-/** 配列でないオブジェクトか。 */
 export const isObject = (value: unknown): value is JsonObject => typeof value === "object" && value !== null && !Array.isArray(value)
 
 export const object = (value: unknown, path: string): JsonObject => (isObject(value) ? value : fail(path, "オブジェクトではありません"))
@@ -40,11 +32,9 @@ export const nonEmptyString = (value: unknown, path: string): string => {
 
 export const boolean = (value: unknown, path: string): boolean => (typeof value === "boolean" ? value : fail(path, "真偽値ではありません"))
 
-/** 1以上の整数。 */
 export const positiveInteger = (value: unknown, path: string): number =>
   typeof value === "number" && Number.isInteger(value) && value >= 1 ? value : fail(path, "1以上の整数ではありません")
 
-/** 0以上の整数。 */
 export const index = (value: unknown, path: string): number =>
   typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : fail(path, "0以上の整数ではありません")
 

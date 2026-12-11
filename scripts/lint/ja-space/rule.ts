@@ -1,62 +1,28 @@
-/**
- * 経緯と設計の判断は./README.mdにある。
- *
- * Japanese typography checker: never put a regular space (U+0020) between
- * Japanese text and an adjacent ASCII word. Spacing is the renderer's job.
- *
- * The module is a pure library: it takes a string and returns violations or a
- * fixed string. It has no I/O. `cli.ts` is the thin CLI shell.
- *
- * Masking is file-type aware:
- * - `markdown`   — skip YAML front matter, fenced/indented code blocks, inline
- *                  code spans and URLs. The backticks of an inline code span
- *                  count as ASCII so `の `code`` is flagged.
- * - `typescript` — check only `//` and block comments. String literals are data
- *                  (test inputs, regexes), so they are skipped; user-facing text
- *                  lives in the l10n and package.nls JSON files instead.
- * - `yaml`       — check only `#` comments.
- * - `shell`      — check only `#` comments.
- * - `html`       — check only text nodes and quoted attribute values.
- * - `plain`      — check everything, skipping URLs.
- */
-
 import { lineColumnAt } from "../shared/text.ts"
 
-/** Japanese class from the typography rule. */
 const JP_CLASS = "\\u3041-\\u3093\\u30A1-\\u30F6\\u30FC\\u4E00-\\u9FFF\\u3000-\\u303F\\uFF01-\\uFF5E"
 
 const JP_CHAR = new RegExp(`^[${JP_CLASS}]$`)
 
-/** First character of an ASCII word. */
 const WORD_START = /^[A-Za-z0-9_]$/
-/** Any character that may continue an ASCII word. */
 const WORD_CHAR = /^[A-Za-z0-9._-]$/
 
 const FILLER = "\u0000"
 const ASCII_BACKTICK = "x"
 
-/** Which masking strategy to apply before detecting. */
 export type MaskMode = "markdown" | "typescript" | "yaml" | "shell" | "html" | "plain"
 
-/** Direction of a violation. */
 export type Direction = "jp-to-ascii" | "ascii-to-jp"
 
-/** A single forbidden space. */
 export interface Violation {
-  /** Index of the U+0020 character in the input. */
   readonly index: number
-  /** 1-based line number. */
   readonly line: number
-  /** 1-based column number. */
   readonly column: number
   readonly direction: Direction
-  /** Character immediately before the space (may be a backtick). */
   readonly before: string
-  /** Character immediately after the space. */
   readonly after: string
 }
 
-/** Options for {@link detectJaSpace} and {@link fixJaSpace}. */
 export interface JaSpaceOptions {
   readonly mode: MaskMode
 }
@@ -69,7 +35,6 @@ const isWordChar = (ch: string | undefined): boolean => ch !== undefined && WORD
 
 const isDigit = (ch: string | undefined): boolean => ch !== undefined && /^[0-9]$/.test(ch)
 
-/** True when an ASCII word ends at index `i` (walk back to a word start). */
 const asciiWordEndsAt = (view: readonly string[], i: number): boolean => {
   if (i < 0 || !isWordChar(view[i])) {
     return false
@@ -81,11 +46,6 @@ const asciiWordEndsAt = (view: readonly string[], i: number): boolean => {
   return isWordStart(view[start])
 }
 
-/**
- * Turn the raw input into a "view" where inactive characters become a filler
- * and matched inline-code backticks become an ASCII letter. Length is preserved
- * so indices map back to the original string.
- */
 const buildView = (input: string, mode: MaskMode): string[] => {
   const chars = Array.from(input)
   const active = chars.map(() => true)
@@ -103,7 +63,6 @@ const buildView = (input: string, mode: MaskMode): string[] => {
   return view
 }
 
-/** Apply the masking strategy for `mode`. */
 const applyModeMask = (chars: string[], active: boolean[], view: string[], mode: MaskMode): void => {
   if (mode === "markdown") {
     maskFrontMatter(chars, active)
@@ -121,7 +80,6 @@ const applyModeMask = (chars: string[], active: boolean[], view: string[], mode:
   }
 }
 
-/** Apply the per-mode allowances (links, issue refs, list markers). */
 const applyModeAllowances = (chars: string[], active: boolean[], mode: MaskMode): void => {
   if (mode === "markdown") {
     maskLinkTailSpace(chars, active)
@@ -132,7 +90,6 @@ const applyModeAllowances = (chars: string[], active: boolean[], mode: MaskMode)
   maskIssueReferenceSpace(chars, active)
 }
 
-/** Find the end (exclusive) of the line containing `from`. */
 const lineEnd = (chars: readonly string[], from: number): number => {
   let i = from
   while (i < chars.length && chars[i] !== "\n") {
@@ -141,7 +98,6 @@ const lineEnd = (chars: readonly string[], from: number): number => {
   return i
 }
 
-/** Skip a leading `---` YAML front matter block, if present. */
 const maskFrontMatter = (chars: string[], active: boolean[]): void => {
   const firstLineEnd = lineEnd(chars, 0)
   const firstLine = chars.slice(0, firstLineEnd).join("").trimEnd()
@@ -187,7 +143,6 @@ const lines = (chars: readonly string[]): LineRange[] => {
 
 const FENCE = /^ {0,3}(`{3,}|~{3,})/
 
-/** Mask fenced code blocks (``` / ~~~), including the fence lines. */
 const maskFencedCode = (chars: string[], active: boolean[]): void => {
   let fenceChar: string | null = null
   let fenceLength = 0
@@ -214,7 +169,6 @@ const maskFencedCode = (chars: string[], active: boolean[]): void => {
   }
 }
 
-/** Mask indented code blocks: 4+ spaces after a blank line, not in a list. */
 const maskIndentedCode = (chars: string[], active: boolean[]): void => {
   const all = lines(chars)
   let inBlock = false
@@ -234,10 +188,6 @@ const maskIndentedCode = (chars: string[], active: boolean[]): void => {
   }
 }
 
-/**
- * Mask inline code span content and mark the delimiters as ASCII. Backtick runs
- * must be closed by a run of the exact same length before a blank line.
- */
 const maskInlineCode = (chars: string[], active: boolean[], view: string[]): void => {
   let i = 0
   while (i < chars.length) {
@@ -267,10 +217,8 @@ const maskInlineCode = (chars: string[], active: boolean[], view: string[]): voi
   }
 }
 
-/** Find the next run of exactly `length` backticks before a blank line. */
 const findBacktickRun = (chars: readonly string[], active: readonly boolean[], from: number, length: number): number => {
   let i = from
-  // The line holding the opener is never blank (it contains the backtick).
   let lineBlank = false
   while (i < chars.length) {
     const ch = chars[i]
@@ -299,13 +247,8 @@ const findBacktickRun = (chars: readonly string[], active: readonly boolean[], f
   return -1
 }
 
-/** True for characters that leave a line blank. */
 const isBlankLineChar = (ch: string | undefined): boolean => ch === " " || ch === "\t" || ch === "\r"
 
-/**
- * Consume a backtick run at `i`, reporting whether it is exactly `length`
- * backticks long and where scanning resumes when it does not match.
- */
 const consumeBacktickRun = (chars: readonly string[], i: number, length: number): { readonly next: number; readonly matched: boolean } => {
   const run = backtickRunLength(chars, i)
   if (run === length) {
@@ -324,7 +267,6 @@ const backtickRunLength = (chars: readonly string[], from: number): number => {
 
 const URL_PATTERN = /\b(?:https?|ftp|mailto):[^\s<>"'`)\]]+/gi
 
-/** Mask URL tokens in every mode. */
 const maskUrls = (chars: string[], active: boolean[]): void => {
   const text = chars.join("")
   for (const match of text.matchAll(URL_PATTERN)) {
@@ -338,7 +280,6 @@ const maskUrls = (chars: string[], active: boolean[]): void => {
   }
 }
 
-/** Allow the single space after `](...)` or `][ref]` (links and images). */
 const maskLinkTailSpace = (chars: string[], active: boolean[]): void => {
   for (let i = 0; i < chars.length - 1; i += 1) {
     if (chars[i] !== "]") {
@@ -374,7 +315,6 @@ const matchParens = (chars: readonly string[], open: number): number => {
   return -1
 }
 
-/** Allow the space after an issue reference such as `#123`. */
 const maskIssueReferenceSpace = (chars: string[], active: boolean[]): void => {
   for (let i = 0; i < chars.length; i += 1) {
     if (chars[i] !== "#") {
@@ -390,7 +330,6 @@ const maskIssueReferenceSpace = (chars: string[], active: boolean[]): void => {
   }
 }
 
-/** Allow the space after a line-leading ordered list marker like `1. `. */
 const maskOrderedListMarkerSpace = (chars: string[], active: boolean[]): void => {
   for (const line of lines(chars)) {
     const match = /^( *\d+\.) /.exec(line.text)
@@ -400,7 +339,6 @@ const maskOrderedListMarkerSpace = (chars: string[], active: boolean[]): void =>
   }
 }
 
-/** Mask everything except `//` / block comments. */
 const maskCodeComments = (chars: string[], active: boolean[]): void => {
   active.fill(false)
   let i = 0
@@ -409,7 +347,6 @@ const maskCodeComments = (chars: string[], active: boolean[]): void => {
   }
 }
 
-/** Mask one comment or string literal starting at `i`; return the next index. */
 const maskCodeToken = (chars: string[], active: boolean[], i: number): number => {
   const ch = chars[i]
   const next = chars[i + 1]
@@ -463,11 +400,6 @@ const maskStringLiteral = (chars: string[], active: boolean[], from: number, quo
   return i
 }
 
-/**
- * Skip a template literal. Its text is data like any string literal, but
- * comments inside `${...}` interpolations are still checked. A `\${` is
- * literal text, not an interpolation.
- */
 const maskTemplateLiteral = (chars: string[], active: boolean[], from: number): number => {
   let i = from + 1
   while (i < chars.length) {
@@ -488,7 +420,6 @@ const maskTemplateLiteral = (chars: string[], active: boolean[], from: number): 
   return i
 }
 
-/** Mask one `${...}` body, returning the index after the matching `}`. */
 const maskTemplateInterpolation = (chars: string[], active: boolean[], from: number): number => {
   let i = from
   let depth = 1
@@ -507,14 +438,11 @@ const maskTemplateInterpolation = (chars: string[], active: boolean[], from: num
       }
       continue
     }
-    // Comments and nested string/template literals are masked by the shared
-    // TypeScript token dispatcher; anything else is skipped one character.
     i = maskCodeToken(chars, active, i)
   }
   return i
 }
 
-/** Mark `count` characters from `from` as active, clamped to `limit`. */
 const markThrough = (active: boolean[], limit: number, from: number, count: number): number => {
   for (let k = from; k < Math.min(from + count, limit); k += 1) {
     active[k] = true
@@ -522,17 +450,14 @@ const markThrough = (active: boolean[], limit: number, from: number, count: numb
   return Math.min(from + count, limit)
 }
 
-/** Mask everything except YAML `#` comments. */
 const maskYamlComments = (chars: string[], active: boolean[]): void => {
   maskHashComments(chars, active, false)
 }
 
-/** Mask everything except shell `#` comments. */
 const maskShellComments = (chars: string[], active: boolean[]): void => {
   maskHashComments(chars, active, true)
 }
 
-/** Mask only `#` comments; `backslash` enables shell-style escapes. */
 const maskHashComments = (chars: string[], active: boolean[], backslash: boolean): void => {
   active.fill(false)
   for (const line of lines(chars)) {
@@ -545,7 +470,6 @@ const maskHashComments = (chars: string[], active: boolean[], backslash: boolean
   }
 }
 
-/** Index of the `#` starting a comment on a line, or -1. */
 const findHashComment = (chars: readonly string[], line: LineRange, backslash: boolean): number => {
   let quote: string | null = null
   for (let i = line.start; i < line.end; i += 1) {
@@ -569,10 +493,6 @@ const findHashComment = (chars: readonly string[], line: LineRange, backslash: b
   return -1
 }
 
-/**
- * True when a `#` at `i` opens a comment (line start or after a space). In
- * shell mode a `#` after an escaped space is literal, not a comment.
- */
 const startsHashComment = (chars: readonly string[], i: number, lineStart: number, backslash: boolean): boolean => {
   if (chars[i] !== "#") {
     return false
@@ -593,7 +513,6 @@ const startsHashComment = (chars: readonly string[], i: number, lineStart: numbe
   return escapes % 2 === 0
 }
 
-/** Mask everything except HTML text nodes and quoted attribute values. */
 const maskHtml = (chars: string[], active: boolean[]): void => {
   active.fill(true)
   let i = 0
@@ -602,7 +521,6 @@ const maskHtml = (chars: string[], active: boolean[]): void => {
   }
 }
 
-/** Mask an HTML comment or tag starting at `i`; return the next index. */
 const maskHtmlFrom = (chars: string[], active: boolean[], from: number): number => {
   if (chars.slice(from, from + 4).join("") === "<!--") {
     const close = findHtmlCommentEnd(chars, from + 4)
@@ -620,7 +538,6 @@ const maskHtmlFrom = (chars: string[], active: boolean[], from: number): number 
   return stop
 }
 
-/** Index of the `-->` closing an HTML comment, or -1 when unclosed. */
 const findHtmlCommentEnd = (chars: readonly string[], from: number): number => {
   for (let i = from; i + 2 < chars.length; i += 1) {
     if (chars[i] === "-" && chars[i + 1] === "-" && chars[i + 2] === ">") {
@@ -630,7 +547,6 @@ const findHtmlCommentEnd = (chars: readonly string[], from: number): number => {
   return -1
 }
 
-/** End index (exclusive) for a run that should stop just after `closeAt`. */
 const htmlRunEnd = (chars: readonly string[], closeAt: number): number => (closeAt < 0 ? chars.length : closeAt + 1)
 
 const htmlTagName = (chars: readonly string[], from: number, to: number): string | undefined => {
@@ -638,7 +554,6 @@ const htmlTagName = (chars: readonly string[], from: number, to: number): string
   return match?.[1]?.toLowerCase()
 }
 
-/** Mask the body of a `<script>` / `<style>` element. */
 const maskRawText = (chars: string[], active: boolean[], name: string, from: number): number => {
   const rest = chars.slice(from).join("")
   const match = new RegExp(`</${name}\\s*>`, "i").exec(rest)
@@ -653,7 +568,6 @@ const deactivate = (active: boolean[], from: number, to: number): void => {
   }
 }
 
-/** Mark quoted attribute values inside a tag as active. */
 const maskAttributes = (chars: string[], active: boolean[], from: number, to: number): void => {
   let i = from
   while (i < to) {
@@ -671,7 +585,6 @@ const maskAttributes = (chars: string[], active: boolean[], from: number, to: nu
   }
 }
 
-/** Detect every forbidden JP/ASCII space in `input`. */
 export const detectJaSpace = (input: string, options: JaSpaceOptions): Violation[] => {
   const view = buildView(input, options.mode)
   const result: Violation[] = []
@@ -703,10 +616,6 @@ export const detectJaSpace = (input: string, options: JaSpaceOptions): Violation
   return result
 }
 
-/**
- * Remove every forbidden JP/ASCII space. The operation is idempotent: removing
- * a space cannot create a new violation.
- */
 export const fixJaSpace = (input: string, options: JaSpaceOptions): { fixed: string; violations: Violation[] } => {
   const violations = detectJaSpace(input, options)
   if (violations.length === 0) {
@@ -719,7 +628,6 @@ export const fixJaSpace = (input: string, options: JaSpaceOptions): { fixed: str
   return { fixed, violations }
 }
 
-/** Map a file extension to its mask mode, or `null` when unsupported. */
 export const modeForExtension = (extension: string): MaskMode | null => {
   switch (extension.toLowerCase()) {
     case ".md":

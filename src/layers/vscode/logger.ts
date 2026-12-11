@@ -2,7 +2,6 @@ import * as vscode from "vscode"
 import { Effect, Layer, Logger } from "effect"
 import type * as LogLevel from "effect/LogLevel"
 
-// Effectのログの段階を、LogOutputChannelのどのメソッドで書くか。
 const methods = {
   Fatal: "error",
   Error: "error",
@@ -14,12 +13,6 @@ const methods = {
   None: "trace"
 } as const satisfies Record<LogLevel.LogLevel, keyof vscode.LogOutputChannel>
 
-/**
- * 出力チャネルを作り、Effectのログをそこへ流す。
- *
- * チャネルは`ManagedRuntime`を破棄すると閉じる。ログの段階の絞り込みは、
- * 利用者がVS Code側でチャネルごとに設定する。
- */
 export const LoggerLive = Layer.unwrap(
   Effect.gen(function* () {
     const channel = yield* Effect.acquireRelease(

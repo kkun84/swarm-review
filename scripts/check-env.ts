@@ -1,9 +1,6 @@
 import { spawnSync } from "node:child_process"
 import { readFileSync } from "node:fs"
 
-// Node.jsの版は.node-versionに、pnpmの版はpackage.jsonのpackageManagerに、hkの版はmise.tomlに書く。
-// NixとWindowsのCIはこの版を入れる決まりにしてある。食い違っていたら、ここで止める。
-// engines.nodeは範囲にしてある。完全に固定すると、Node.jsを自前で用意するDependabotが動かないため。
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null
 const asString = (value: unknown): string => (typeof value === "string" ? value : "")
 
@@ -14,14 +11,12 @@ const packageManager = asString(manifest["packageManager"])
 const expectedPnpm = packageManager.startsWith("pnpm@") ? packageManager.slice("pnpm@".length) : ""
 
 const found = spawnSync("pnpm", ["--version"], { encoding: "utf8", shell: process.platform === "win32" })
-// pnpmが設定の案内などを同じ標準出力に書くことがあるので、版の形をした行だけを拾う。
 const versionLine = /^\d+\.\d+\.\d+$/
 const foundPnpm = found.stdout
   .split("\n")
   .map((line) => line.trim())
   .reduce((last, line) => (versionLine.test(line) ? line : last), "")
 
-// mise.tomlの`hk = "x.y.z"`の行から、hkの版を読む。
 const expectedHk = /^hk\s*=\s*"([^"]+)"/mu.exec(readFileSync(new URL("../mise.toml", import.meta.url), "utf8"))?.[1] ?? ""
 const hk = spawnSync("hk", ["--version"], { encoding: "utf8", shell: process.platform === "win32" })
 const foundHk = /\d+\.\d+\.\d+/u.exec(hk.stdout ?? "")?.[0] ?? ""

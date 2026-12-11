@@ -1,8 +1,3 @@
-// E2Eで本物のエディタを起動する。
-//
-// 準備はすべて起動前のファイルで行う。ユーザー設定はuser-data-dirのsettings.jsonに、
-// 開くファイルは一時的なワークスペースに書く。起動後にVS CodeのAPIで準備する必要が
-// 出てきたら、テスト専用の拡張機能を足す(docs/design.mdの「E2Eの決まり」)。
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { dirname, join, resolve } from "node:path"
@@ -13,9 +8,7 @@ export type ExtensionKind = "desktop" | "web"
 export interface LaunchOptions {
   readonly kind: ExtensionKind
   readonly settings: Readonly<Record<string, unknown>>
-  /** ワークスペースに置くファイル。キーはワークスペースからの相対パス。 */
   readonly files: Readonly<Record<string, string>>
-  /** falseならフォルダを開かずに起動する。 */
   readonly openFolder: boolean
 }
 
@@ -28,7 +21,6 @@ export interface Editor {
 
 const repository = resolve(import.meta.dirname, "..")
 
-// 実行ファイルはglobal-setup.tsが用意する。
 const executable = (): string => {
   const path = process.env["VSCODE_EXECUTABLE"]
   if (path === undefined) {
@@ -37,7 +29,6 @@ const executable = (): string => {
   return path
 }
 
-/** ファイルを書く。キーは`root`からの相対パス。 */
 export const writeFiles = async (root: string, files: Readonly<Record<string, string>>): Promise<void> => {
   for (const [path, content] of Object.entries(files)) {
     await mkdir(dirname(join(root, path)), { recursive: true })
@@ -46,7 +37,6 @@ export const writeFiles = async (root: string, files: Readonly<Record<string, st
 }
 
 export const launch = async (options: LaunchOptions): Promise<Editor> => {
-  // macOSはソケットのパスが約103文字までなので、一時ディレクトリの名前を短くする。
   const profile = await mkdtemp(join(tmpdir(), "e2e-"))
   const workspace = join(profile, "w")
   await writeFiles(profile, {
@@ -61,7 +51,6 @@ export const launch = async (options: LaunchOptions): Promise<Editor> => {
   })
   await writeFiles(workspace, { ".keep": "", ...options.files })
 
-  // 他のツールがELECTRON_RUN_AS_NODEを設定していると、エディタがNode.jsとして起動してしまう。
   const env: Record<string, string> = {}
   for (const [key, value] of Object.entries(process.env)) {
     if (key !== "ELECTRON_RUN_AS_NODE" && value !== undefined) {

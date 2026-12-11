@@ -1,18 +1,6 @@
-/**
- * 経緯と設計の判断は./README.mdにある。
- *
- * Pure library that flags suppression directive comments.
- *
- * It scans real comments only, so string literals and Markdown prose may still
- * name the directives when documenting the ban. The CLI shell is
- * `cli.ts`. The directive needles are assembled from split parts so
- * this file never contains a complete directive token.
- */
-
 import { lineColumnAt } from "../shared/text.ts"
 import { extname } from "node:path"
 
-/** A single suppression finding. */
 export interface Finding {
   readonly file: string
   readonly line: number
@@ -25,12 +13,6 @@ interface Comment {
   readonly index: number
 }
 
-/**
- * The forbidden directive prefixes, assembled from split parts at runtime.
- *
- * A complete token never appears in this source file, so the checker can scan
- * `scripts/**` without flagging itself.
- */
 export const suppressionDirectives = (): readonly string[] => [
   ["oxlint", "disable"].join("-"),
   ["@ts", "expect", "error"].join("-"),
@@ -45,7 +27,6 @@ export const suppressionDirectives = (): readonly string[] => [
   ["Stryker", "disable"].join(" ")
 ]
 
-/** Extensions that may contain comments we scan for directives. */
 const SUPPORTED_EXTENSIONS: ReadonlySet<string> = new Set([
   ".ts",
   ".tsx",
@@ -63,7 +44,6 @@ const SUPPORTED_EXTENSIONS: ReadonlySet<string> = new Set([
   ".jsonc"
 ])
 
-/** True when a path has an extension this checker understands. */
 export const isSupportedSuppressionFile = (path: string): boolean => SUPPORTED_EXTENSIONS.has(extname(path).toLowerCase())
 
 const skipQuoted = (content: string, from: number, quote: string): number => {
@@ -114,7 +94,6 @@ const readCodeComment = (content: string, from: number): ScannedComment | null =
   return null
 }
 
-/** Collect `//` and block comments, skipping string / template literals. */
 const scanCodeComments = (content: string): Comment[] => {
   const comments: Comment[] = []
   let i = 0
@@ -131,7 +110,6 @@ const scanCodeComments = (content: string): Comment[] => {
   return comments
 }
 
-/** Collect block comments only (CSS). */
 const scanBlockComments = (content: string): Comment[] => {
   const comments: Comment[] = []
   let i = 0
@@ -148,7 +126,6 @@ const scanBlockComments = (content: string): Comment[] => {
   return comments
 }
 
-/** Collect `<!-- ... -->` comments (HTML). */
 const scanHtmlComments = (content: string): Comment[] => {
   const comments: Comment[] = []
   let i = 0
@@ -165,7 +142,6 @@ const scanHtmlComments = (content: string): Comment[] => {
   return comments
 }
 
-/** Index of the `#` opening a comment on a line, or -1. */
 const findHash = (line: string): number => {
   let i = 0
   while (i < line.length) {
@@ -182,7 +158,6 @@ const findHash = (line: string): number => {
   return -1
 }
 
-/** Collect `#` comments (YAML / shell), skipping a leading shebang. */
 const scanHashComments = (content: string): Comment[] => {
   const comments: Comment[] = []
   const lines = content.split("\n")
@@ -217,10 +192,6 @@ const commentsFor = (content: string, extension: string): Comment[] => {
   }
 }
 
-/**
- * Find suppression directive comments in `content`. `extension` selects the
- * comment syntax (`.ts`, `.css`, `.html`, `.yml`, `.sh`, ...).
- */
 export const findSuppressions = (content: string, extension: string): Finding[] => {
   const directives = suppressionDirectives()
   const findings: Finding[] = []

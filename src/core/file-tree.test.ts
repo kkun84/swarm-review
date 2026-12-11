@@ -8,14 +8,12 @@ const SEGMENTS = ["src", "app", "lib", "a.c", "b.c", "日本語", "Z.md"]
 
 const paths = fc.array(fc.array(fc.constantFrom(...SEGMENTS), { minLength: 1, maxLength: 3 }), { maxLength: 8 })
 
-/** 木を深さ優先にたどり、ファイルのパスと値を並べる。 */
 const flatten = <A>(nodes: ReadonlyArray<TreeNode<A>>): ReadonlyArray<readonly [string, A]> =>
   nodes.flatMap((node) => (node.kind === "file" ? [[node.path, node.value] as const] : flatten(node.children)))
 
 const sorted = (names: ReadonlyArray<string>): boolean =>
   names.every((name, at) => at === 0 || (names[at - 1] ?? "").localeCompare(name) <= 0)
 
-/** 同じ階層で、フォルダが全てファイルより前にあり、それぞれ名前の順か。 */
 const ordered = <A>(nodes: ReadonlyArray<TreeNode<A>>): boolean => {
   const kinds = nodes.map((node) => node.kind)
   const folders = nodes.filter((node) => node.kind === "folder").map((node) => node.name)

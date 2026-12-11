@@ -32,8 +32,6 @@ import {
 
 const decode = Schema.decodeUnknownSync(MutationReport)
 
-// mutator 0.4.5が実際に書いたレポートの抜粋。テストを1つ弱め、何も確かめないテストを1つ足して、
-// pnpm mutation:diffで作った。判定に使わない項目（sourceなど）とミュータントは省いた。
 const fixture = (name: string): unknown => JSON.parse(readFileSync(new URL(`fixtures/${name}`, import.meta.url), "utf8"))
 
 const mutant = (id: string, line: number, status = "Killed", killedBy: ReadonlyArray<string> = []) => ({
@@ -396,7 +394,6 @@ describe("差分の実行で選ばれないミュータントの確かめ", () =
       )
     ).toEqual(["top"])
     expect(unselectedCandidates(base, current, baseRows, new Map([["top", row("Pending")]]), touched)).toEqual(["top"])
-    // 今は無いミュータント（ファイルごと消したなど）は、実行し直せないので選ばない。
     expect(unselectedCandidates(base, current, baseRows, new Map(), touched)).toEqual([])
   })
 

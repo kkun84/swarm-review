@@ -1,5 +1,3 @@
-// pnpmの供給網対策の検査を、リポジトリのファイルに対して実行する。
-// 判定はrule.ts、説明と経緯はREADME.mdにある。
 import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { join, resolve } from "node:path"
 import { checkCommands, checkNpmrc, checkPackageJson, checkWorkspace } from "./rule.ts"

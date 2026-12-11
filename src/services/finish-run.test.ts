@@ -45,7 +45,6 @@ const text = (files: ReadonlyMap<string, Uint8Array>, path: string): string | un
 const failureOf = (exit: Exit.Exit<unknown, unknown>): unknown =>
   Exit.isFailure(exit) ? Option.getOrUndefined(Cause.findErrorOption(exit.cause)) : undefined
 
-/** 始めて、指摘ファイルを書いて、終える。 */
 const review = (begin: Partial<BeginOptions>, findings: Readonly<Record<string, unknown>>, partial = false) =>
   Effect.gen(function* () {
     yield* TestClock.setTime(START)

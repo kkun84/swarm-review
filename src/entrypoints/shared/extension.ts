@@ -8,7 +8,6 @@ import { readSnapshot } from "../../services/history.ts"
 import { Settings } from "../../services/ports.ts"
 import { commands, refresh, reportFailures, type AppRuntime } from "./commands.ts"
 
-/** 履歴ルートの`results.sarif`の作成と削除を見張り、少し待ってから読み直す。 */
 const watchHistory = (runtime: AppRuntime, cache: RunCache): vscode.Disposable => {
   let timer: ReturnType<typeof setTimeout> | undefined
   let watcher: vscode.FileSystemWatcher | undefined
@@ -48,12 +47,6 @@ const watchHistory = (runtime: AppRuntime, cache: RunCache): vscode.Disposable =
   }
 }
 
-/**
- * desktop版とweb版で共通の`activate`。
- *
- * 実行環境を作り、履歴ツリー、スナップショットの文書、コメント、コマンドを登録する。
- * VS Codeは拡張を止めるときに`subscriptions`を破棄するので、そこで実行環境も破棄される。
- */
 export const activate = (context: vscode.ExtensionContext): void => {
   const runtime: AppRuntime = ManagedRuntime.make(vscodeLayer)
   const cache = new RunCache()

@@ -1,7 +1,3 @@
-// E2Eのフィクスチャ。テストごとに新しいエディタを起動し、終わったら閉じる。
-//
-// テスト本体が使えるのは、画面を操作するworkbenchと、拡張機能が書いたファイルを
-// 確かめるためのworkspaceのパスだけ。準備はsettings、files、openFolderのオプションで行う。
 import { test as base } from "@playwright/test"
 import { Workbench } from "./pages/workbench.ts"
 import { launch, type Editor, type ExtensionKind } from "./vscode.ts"
@@ -30,7 +26,6 @@ export const test = base.extend<Options & Fixtures>({
     await editor.close()
   },
   workbench: async ({ editor }, use) => {
-    // 拡張機能のコマンドは、エディタの画面ができてから登録される。
     await editor.window.locator(".monaco-workbench").waitFor()
     await use(new Workbench(editor.window))
   },

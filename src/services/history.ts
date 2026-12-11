@@ -6,7 +6,6 @@ import { decodeText } from "../core/text.ts"
 import { FileAccessFailed } from "./errors.ts"
 import { FileStore, Settings } from "./ports.ts"
 
-/** 履歴の中の実行1回分。`directory`はワークスペースからの相対パス。 */
 export type RunEntry =
   | { readonly status: "complete"; readonly id: string; readonly directory: string; readonly run: ReviewRun }
   | { readonly status: "incomplete"; readonly id: string; readonly directory: string }
@@ -24,9 +23,6 @@ const loadEntry = Effect.fn("loadEntry")(function* (directory: string, id: strin
     : ({ status: "invalid", id, directory, reason: parsed.reason } satisfies RunEntry)
 })
 
-/**
- * 履歴ルートの実行を、新しい順に読む。1つの実行が読めなくても、他の実行は読む。
- */
 export const listRuns = Effect.fn("listRuns")(function* () {
   const store = yield* FileStore
   const root = normalizePath((yield* (yield* Settings).read).historyFolder)
@@ -45,7 +41,6 @@ export const listRuns = Effect.fn("listRuns")(function* () {
   return runs.toSorted((left, right) => right.id.localeCompare(left.id))
 })
 
-/** スナップショットを文字列で読む。`uri`は実行ディレクトリからの相対パス。 */
 export const readSnapshot = Effect.fn("readSnapshot")(function* (directory: string, uri: string, encoding: string) {
   if (!isSafeRelativePath(uri)) {
     return yield* new FileAccessFailed({ path: uri, detail: "実行ディレクトリの外を指しています" })
@@ -54,7 +49,6 @@ export const readSnapshot = Effect.fn("readSnapshot")(function* (directory: stri
   return decodeText(bytes, encoding)
 })
 
-/** 実行を消す。 */
 export const deleteRun = Effect.fn("deleteRun")(function* (directory: string) {
   yield* (yield* FileStore).remove(directory)
 })

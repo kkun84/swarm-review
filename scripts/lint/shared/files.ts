@@ -1,8 +1,6 @@
-// 自作lintが共通で使う、検査するファイルの列挙と、CLIの出力。
-import { lstatSync, readdirSync } from "node:fs"
-import { basename, join, resolve } from "node:path"
+import { lstatSync, readFileSync, readdirSync } from "node:fs"
+import { basename, join, relative, resolve } from "node:path"
 
-/** 検査しないディレクトリ。生成物、キャッシュ、参考用の複製。 */
 const SKIP_DIRS: ReadonlySet<string> = new Set([
   ".git",
   "node_modules",
@@ -22,7 +20,6 @@ const SKIP_DIRS: ReadonlySet<string> = new Set([
 
 const LOCKFILES: ReadonlySet<string> = new Set(["pnpm-lock.yaml", "package-lock.json", "yarn.lock", "bun.lockb"])
 
-/** 機械が書くロックファイルか。検査しない。 */
 export const isLockfileName = (name: string): boolean => LOCKFILES.has(name) || name.endsWith(".lock")
 
 const walk = (dir: string, out: string[]): void => {
@@ -44,10 +41,6 @@ const collect = (path: string, out: string[]): void => {
   }
 }
 
-/**
- * 検査するファイルの絶対パス。`paths`が空ならリポジトリ全体を探す。
- * シンボリックリンクは、リンク先を二重に数えないよう辿らない。
- */
 export const listFiles = (paths: ReadonlyArray<string>, root: string): ReadonlyArray<string> => {
   const out: string[] = []
   for (const path of paths.length > 0 ? paths : [root]) {
@@ -56,15 +49,37 @@ export const listFiles = (paths: ReadonlyArray<string>, root: string): ReadonlyA
   return out
 }
 
-/** 違反の一覧を出力して終了コードを決める。 */
 export const report = (name: string, lines: ReadonlyArray<string>): { readonly output: string; readonly exitCode: number } =>
   lines.length === 0
     ? { output: `${name}: no violations found\n`, exitCode: 0 }
     : { output: `${lines.join("\n")}\n${name}: ${lines.length} violation(s) found\n`, exitCode: 1 }
 
-/** CLIとして実行されたときに`run`を呼ぶ。テストからは`run`を直接呼ぶ。 */
 export const runAsCli = (run: (args: ReadonlyArray<string>) => { readonly output: string; readonly exitCode: number }): void => {
   const { output, exitCode } = run(process.argv.slice(2))
   process.stdout.write(output)
   process.exitCode = exitCode
+}
+
+export interface LocatedFinding {
+  readonly line: number
+  readonly column: number
+  readonly message: string
+}
+
+export const lintFiles = (
+  name: string,
+  args: ReadonlyArray<string>,
+  root: string,
+  accepts: (file: string) => boolean,
+  inspect: (file: string, content: string) => ReadonlyArray<LocatedFinding>
+): { readonly output: string; readonly exitCode: number } => {
+  const files = listFiles(
+    args.filter((arg) => !arg.startsWith("--")),
+    root
+  ).filter((file) => accepts(file))
+  const lines = files.flatMap((file) => {
+    const display = relative(root, file) || file
+    return inspect(file, readFileSync(file, "utf8")).map((finding) => `${display}:${finding.line}:${finding.column}: ${finding.message}`)
+  })
+  return report(name, lines)
 }

@@ -12,13 +12,11 @@ import type { Entropy, FileStore, Settings } from "../../services/ports.ts"
 export type AppServices = FileStore | Entropy | Settings
 export type AppRuntime = ManagedRuntime.ManagedRuntime<AppServices, never>
 
-/** コマンドのID、引数のSchema、処理のEffectを1組にした定義。 */
 interface Command {
   readonly id: string
   readonly register: (runtime: AppRuntime) => vscode.Disposable
 }
 
-/** 型付きのエラーなら対応する文言を、想定外の欠陥ならログに詳細を残して一般的な文言を通知する。 */
 export const reportFailures =
   (id: string) =>
   <A, R>(effect: Effect.Effect<A, CommandError, R>): Effect.Effect<void, never, R> =>
@@ -37,7 +35,6 @@ export const reportFailures =
       Effect.asVoid
     )
 
-/** コマンドを定義する。登録した関数は、引数をSchemaでdecodeしてから処理を実行する。 */
 const defineCommand = <A>(
   id: string,
   args: Schema.Codec<A>,
@@ -56,7 +53,6 @@ const defineCommand = <A>(
     )
 })
 
-/** 履歴を読み直してキャッシュに入れる。 */
 export const refresh = (cache: RunCache): Effect.Effect<void, CommandError, AppServices> =>
   Effect.gen(function* () {
     cache.set(yield* listRuns())
@@ -69,7 +65,6 @@ const OpenArgs = Schema.Struct({
   finding: Schema.optional(Schema.String)
 })
 
-/** ツリーの実行の行から渡される引数。 */
 const RunNodeArgs = Schema.Struct({
   kind: Schema.Literal("run"),
   entry: Schema.Struct({ directory: Schema.String, id: Schema.String })

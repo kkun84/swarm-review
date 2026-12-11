@@ -7,8 +7,6 @@ const criteria = {
   "review-criteria/security/input.md": "# 入力検証\n"
 }
 
-// web版の拡張ホストでは、コメントのスレッドを作っても画面に出ない(VSCodium 1.116で確認)。
-// 範囲の強調は出る。原因を調べ終えるまで、web版ではコメントの確認だけを飛ばす。
 const skipCommentsOnWeb = (kind: ExtensionKind): void => {
   test.fixme(kind === "web", "web版の拡張ホストでコメントのスレッドが表示されない")
 }
@@ -45,7 +43,6 @@ test.describe("フォルダのレビュー", () => {
     await expect(workbench.activeEditorText).toContainText("int tmp2 = 0;")
     await expect(workbench.commentThread("tmp2は役割が読み取れない。")).toBeVisible()
 
-    // 読み取り専用なので、入力しても中身は変わらない。
     await workbench.activeEditorText.click()
     await workbench.type("EDITED")
     await expect(workbench.activeEditorText).not.toContainText("EDITED")

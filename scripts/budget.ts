@@ -1,4 +1,3 @@
-// バンドルの大きさがbudgets.jsonの上限を超えていないか確かめる。先にbuildを実行しておく。
 import { readFile, stat } from "node:fs/promises"
 import { Schema } from "effect"
 

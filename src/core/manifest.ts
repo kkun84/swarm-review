@@ -1,9 +1,3 @@
-/**
- * レビュー中の作業状態。`<実行ディレクトリ>/.work/manifest.json`に置き、
- * 書き出しスクリプトの`begin`が書き、`finish`が読む。
- *
- * 完成した実行には残らない。拡張機能のビューアーは読まない。
- */
 import { array, nonEmptyString, object, oneOf, optional, parseJson, string } from "./json-reader.ts"
 import type { DiffSide, DiffStatus, ReviewKind } from "./review-run.ts"
 
@@ -14,19 +8,14 @@ export const FINDINGS_DIR = `${WORK_DIR}/findings`
 export interface ManifestCriterion {
   readonly id: string
   readonly name: string
-  /** 実行ディレクトリ内のコピー(`criteria/...`)。 */
   readonly snapshot: string
-  /** この観点の指摘を書くファイル(`.work/findings/...`)。 */
   readonly findings: string
 }
 
 export interface ManifestFile {
-  /** レビュー対象のフォルダからの相対パス。サブエージェントが指摘に書くのはこれ。 */
   readonly path: string
-  /** 実行ディレクトリ内のスナップショット。 */
   readonly snapshot: string
   readonly encoding: string
-  /** 差分レビューで、変更前と変更後のどちらか。 */
   readonly side?: DiffSide
 }
 
@@ -84,7 +73,6 @@ const readDiff = (value: unknown): Manifest["diff"] => {
   }
 }
 
-/** `manifest.json`を読む。読めなければ`JsonError`を投げる。 */
 export const parseManifest = (text: string): Manifest => {
   const json = object(parseJson(text, MANIFEST_FILE), MANIFEST_FILE)
   const tool = object(json["tool"], "tool")

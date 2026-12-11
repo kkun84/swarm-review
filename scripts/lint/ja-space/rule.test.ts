@@ -1,11 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { detectJaSpace, fixJaSpace, modeForExtension } from "./rule.ts"
 
-/**
- * Test inputs use the `\u0020` escape for the offending space so this file
- * itself passes `scripts/lint-ja-space.ts` (the source has no literal
- * Japanese-space-ASCII sequence).
- */
 const SP = "\u0020"
 
 describe("detectJaSpace", () => {
@@ -127,10 +122,7 @@ describe("markdown masking", () => {
   })
 
   it("does not treat an ATX heading as the #123 exception", () => {
-    // `# 見出し` has no digits, so the issue-reference allowance must not fire.
-    // It also must not be flagged, because `#` is not an ASCII word.
     expect(detectJaSpace("# 見出し", { mode: "markdown" })).toHaveLength(0)
-    // A heading that really does mix text is still flagged.
     expect(detectJaSpace("# WXT\u0020の", { mode: "markdown" })).toHaveLength(1)
   })
 

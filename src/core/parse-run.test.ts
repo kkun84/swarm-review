@@ -89,7 +89,6 @@ oracleProperty({
 const DELETE = Symbol("delete")
 type Key = string | number
 
-/** JSONの値の、パスの場所を書き換えた写しを返す。`DELETE`なら消す。 */
 const setAt = (value: unknown, path: ReadonlyArray<Key>, replacement: unknown): unknown => {
   const [key, ...rest] = path
   if (key === undefined) {
@@ -108,13 +107,11 @@ const setAt = (value: unknown, path: ReadonlyArray<Key>, replacement: unknown): 
   return value
 }
 
-/** 実行をSARIFのJSONにして読み直した値。 */
 const sarifOf = (run: Parameters<typeof renderSarif>[0]): unknown => {
   const parsed: unknown = JSON.parse(renderSarif(run))
   return parsed
 }
 
-/** 正しいSARIFを1か所だけ変えて読む。 */
 const parseEdited = (path: ReadonlyArray<Key>, replacement: unknown) =>
   parseSarif(JSON.stringify(setAt(sarifOf(sampleRun), path, replacement)))
 
@@ -122,7 +119,6 @@ const LOCATION: ReadonlyArray<Key> = ["runs", 0, "results", 0, "locations", 0, "
 
 describe("toSarif", () => {
   it("SARIF 2.1.0の型に合う", () => {
-    // 型の検査(pnpm typecheck)が、@types/sarifのLogに代入できることを確かめる。
     const log: Log = toSarif(sampleRun)
     expect(log.version).toBe("2.1.0")
   })

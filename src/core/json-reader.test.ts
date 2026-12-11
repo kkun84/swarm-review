@@ -13,7 +13,6 @@ import {
   string
 } from "./json-reader.ts"
 
-/** 読んで投げたエラーの文。投げなければ空。 */
 const fails = (read: () => unknown): string => {
   try {
     read()

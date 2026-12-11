@@ -1,11 +1,5 @@
-/**
- * SARIFの`region`(1始まり、終端の列は範囲の外)と、エディタの範囲(0始まり)の変換。
- *
- * 列の単位はどちらもUTF-16のコード単位で、VS Codeの`Position.character`と同じ。
- */
 import type { Region } from "./review-run.ts"
 
-/** 0始まりの範囲。`endCharacter`が無ければ、終了行の末尾まで。 */
 export interface EditorRange {
   readonly startLine: number
   readonly startCharacter: number
@@ -27,10 +21,6 @@ export const rangeToRegion = (range: EditorRange): Region => ({
   ...(range.endCharacter === undefined ? {} : { endColumn: range.endCharacter + 1 })
 })
 
-/**
- * 範囲を文書の行に収める。LLMが書いた位置は文書の外を指すことがあるので、
- * 外れた指摘は文書の先頭行に置き、外れたことを返す。
- */
 export const fitRange = (
   range: EditorRange,
   lineLengths: ReadonlyArray<number>
