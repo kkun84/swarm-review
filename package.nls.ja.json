@@ -1,0 +1,9 @@
+{
+  "displayName": "Swarm Review",
+  "description": "Effectで書くSwarm Review",
+  "command.createNote.title": "ノートを作成",
+  "command.category": "Swarm Review",
+  "config.title": "Swarm Review",
+  "config.notes.folder.description": "ノートの保存先にするワークスペース内のフォルダ名。",
+  "config.notes.author.description": "ノートに記録する著者名。空の場合、デスクトップ版はOSのユーザー名を使います。"
+}
