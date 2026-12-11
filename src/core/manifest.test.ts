@@ -75,4 +75,42 @@ describe("manifest", () => {
     const result = parseManifest(renderManifest(manifest).replace(from, to))
     expect(result.ok ? undefined : result.reason.slice(0, path.length + 2)).toBe(`${path}: `)
   })
+
+  it("決まった場所の外を指すパスは、場所と値を挙げて拒む", () => {
+    expect(parseManifest(renderManifest(manifest).replace('"criteria/naming.md"', '"snapshot/naming.md"'))).toStrictEqual({
+      ok: false,
+      reason: "criteria[0].snapshot: criteria/の中を指す相対パスではありません(snapshot/naming.md)"
+    })
+  })
+
+  const written = json(manifest)
+  const withFile = (field: string, value: unknown) => ({
+    ...written,
+    files: [{ path: "a.c", snapshot: "snapshot/before/a.c", encoding: "utf-8", side: "before", [field]: value }]
+  })
+  const withCriterion = (field: string, value: unknown) => ({
+    ...written,
+    criteria: [{ id: "naming", name: "", snapshot: "criteria/naming.md", findings: ".work/findings/naming.json", [field]: value }]
+  })
+  const withDiff = (value: Readonly<Record<string, unknown>>) => ({
+    ...written,
+    diff: { before: "v1", after: "v2", pairs: [{ path: "a.c", status: "deleted" }], ...value }
+  })
+
+  it.each([
+    ["files[0].path", withFile("path", "")],
+    ["files[0].encoding", withFile("encoding", "")],
+    ["files[0].side", withFile("side", "middle")],
+    ["criteria[0].id", withCriterion("id", "")],
+    ["criteria[0].name", withCriterion("name", 1)],
+    ["diff.before", withDiff({ before: "" })],
+    ["diff.after", withDiff({ after: "" })],
+    ["diff.pairs[0].path", withDiff({ pairs: [{ path: "", status: "deleted" }] })],
+    ["diff.pairs[0].status", withDiff({ pairs: [{ path: "a.c", status: "renamed" }] })],
+    ["tool.name", { ...written, tool: { name: "", version: "0.1.0" } }],
+    ["tool.version", { ...written, tool: { name: "swarm-review", version: 1 } }]
+  ])("%sが壊れていれば、その場所を理由の先頭に書く", (path, broken) => {
+    const result = parse(broken)
+    expect(result.ok ? undefined : result.reason.slice(0, path.length + 2)).toBe(`${path}: `)
+  })
 })

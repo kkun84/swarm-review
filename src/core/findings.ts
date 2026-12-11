@@ -1,4 +1,4 @@
-import { Result } from "effect"
+import { Array as Arr, Result } from "effect"
 import {
   array,
   fail,
@@ -85,8 +85,6 @@ export const parseFindings = (manifest: Manifest, criterion: ManifestCriterion, 
   if (Result.isFailure(read)) {
     return { ok: false, errors: [read.failure] }
   }
-  const errors = read.success.flatMap((finding) => (Result.isFailure(finding) ? [finding.failure] : []))
-  return errors.length > 0
-    ? { ok: false, errors }
-    : { ok: true, findings: read.success.flatMap((finding) => (Result.isSuccess(finding) ? [finding.success] : [])) }
+  const [findings, errors] = Arr.separate(read.success)
+  return errors.length > 0 ? { ok: false, errors } : { ok: true, findings }
 }

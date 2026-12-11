@@ -9,7 +9,7 @@ export interface Assembled {
 
 const keptFiles = (manifest: Manifest, findings: ReadonlyArray<FindingDraft>): ReadonlySet<number> => {
   const withFindings = new Set(findings.map((finding) => finding.fileIndex))
-  const reviewedPaths = new Set(manifest.files.flatMap((file, at) => (withFindings.has(at) ? [file.path] : [])))
+  const reviewedPaths = new Set(manifest.files.filter((_file, at) => withFindings.has(at)).map((file) => file.path))
   return new Set(manifest.files.flatMap((file, at) => (reviewedPaths.has(file.path) ? [at] : [])))
 }
 
@@ -22,7 +22,7 @@ export interface AssembleInput {
 
 export const assemble = ({ manifest, findings, endTime, missing }: AssembleInput): Assembled => {
   const kept = keptFiles(manifest, findings)
-  const keptSnapshots = new Set(manifest.files.flatMap((file, at) => (kept.has(at) ? [file.snapshot] : [])))
+  const keptSnapshots = new Set(manifest.files.filter((_file, at) => kept.has(at)).map((file) => file.snapshot))
   const artifacts: ReadonlyArray<Artifact> = manifest.files.map((file, at) => ({
     uri: file.snapshot,
     originalPath: file.path,

@@ -395,3 +395,75 @@ describe("parseSarif の差分の検証", () => {
     expect(result.ok && result.run.findings[0]).toMatchObject({ level: "warning", message: "本文" })
   })
 })
+
+const jsonPath = (path: ReadonlyArray<Key>): string =>
+  path.map((key, at) => (typeof key === "number" ? `[${key}]` : at === 0 ? key : `.${key}`)).join("")
+
+const RESULT: ReadonlyArray<Key> = ["runs", 0, "results", 0]
+const RULE: ReadonlyArray<Key> = ["runs", 0, "tool", "driver", "rules", 0]
+const ARTIFACT: ReadonlyArray<Key> = ["runs", 0, "artifacts", 0]
+const REVIEW_RUN: ReadonlyArray<Key> = ["runs", 0, "properties", "reviewRun"]
+
+describe("parseSarif の誤りの場所", () => {
+  const broken: ReadonlyArray<readonly [ReadonlyArray<Key>, unknown]> = [
+    [[...REVIEW_RUN, "kind"], "patch"],
+    [[...REVIEW_RUN, "targets"], "src"],
+    [["runs", 0, "tool"], DELETE],
+    [["runs", 0, "tool", "driver"], DELETE],
+    [["runs", 0, "tool", "driver", "name"], DELETE],
+    [["runs", 0, "tool", "driver", "version"], 1],
+    [["runs", 0, "tool", "driver", "rules"], "naming"],
+    [[...RULE, "id"], DELETE],
+    [[...RULE, "name"], 1],
+    [[...RULE, "properties"], DELETE],
+    [[...RULE, "properties", "reviewRun"], DELETE],
+    [[...RULE, "properties", "reviewRun", "criteriaSnapshot"], DELETE],
+    [[...RULE, "properties", "reviewRun", "completed"], "yes"],
+    [["runs", 0, "invocations"], DELETE],
+    [["runs", 0, "invocations", 0], DELETE],
+    [["runs", 0, "invocations", 0, "startTimeUtc"], DELETE],
+    [["runs", 0, "invocations", 0, "endTimeUtc"], DELETE],
+    [["runs", 0, "invocations", 0, "executionSuccessful"], "yes"],
+    [[...ARTIFACT, "location"], DELETE],
+    [[...ARTIFACT, "properties", "reviewRun", "originalPath"], DELETE],
+    [[...ARTIFACT, "properties", "reviewRun", "snapshotStored"], "yes"],
+    [[...RESULT, "ruleId"], DELETE],
+    [[...RESULT, "message"], DELETE],
+    [[...RESULT, "level"], "fatal"],
+    [[...RESULT, "message", "markdown"], 1],
+    [[...ARTIFACT, "properties"], DELETE],
+    [[...RESULT, "locations", 0], "x"],
+    [[...LOCATION, "artifactLocation"], DELETE],
+    [[...LOCATION, "artifactLocation", "uri"], DELETE],
+    [[...LOCATION, "region", "startColumn"], "5"],
+    [[...LOCATION, "region", "endLine"], "42"],
+    [[...LOCATION, "region", "endColumn"], "9"]
+  ]
+
+  it.each(broken.map(([path, replacement]) => [jsonPath(path), path, replacement] as const))(
+    "%sが壊れていれば、その場所を理由の先頭に書く",
+    (name, path, replacement) => {
+      const parsed = parseEdited(path, replacement)
+      expect(parsed.ok ? "" : parsed.reason).toMatch(new RegExp(`^${name.replaceAll(/[.[\]]/gu, "\\$&")}: `, "u"))
+    }
+  )
+
+  const diff = toRun({ kind: "diff", successful: true, criteria: ["naming"], files: ["a.c"], statuses: ["modified"], findings: [] })
+  const brokenDiff: ReadonlyArray<readonly [ReadonlyArray<Key>, unknown]> = [
+    [[...REVIEW_RUN, "before"], DELETE],
+    [[...REVIEW_RUN, "before", "path"], ""],
+    [[...REVIEW_RUN, "after"], DELETE],
+    [[...REVIEW_RUN, "after", "path"], ""],
+    [[...REVIEW_RUN, "pairs", 0, "path"], ""],
+    [[...REVIEW_RUN, "pairs", 0, "status"], "renamed"],
+    [[...REVIEW_RUN, "pairs", 0, "after"], 9]
+  ]
+
+  it.each(brokenDiff.map(([path, replacement]) => [jsonPath(path), path, replacement] as const))(
+    "差分の%sが壊れていれば、その場所を理由の先頭に書く",
+    (name, path, replacement) => {
+      const parsed = parseSarif(JSON.stringify(setAt(sarifOf(diff), path, replacement)))
+      expect(parsed.ok ? "" : parsed.reason).toMatch(new RegExp(`^${name.replaceAll(/[.[\]]/gu, "\\$&")}: `, "u"))
+    }
+  )
+})

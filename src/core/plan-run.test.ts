@@ -237,7 +237,10 @@ describe("prepareSnapshots", () => {
     const collected: Collected = {
       kind: "folder",
       snapshots: [snapshot("b.png", new Uint8Array([0])), snapshot("c.c", utf8("x"))],
-      skipped: [{ path: "a.lnk", reason: "unsupported" }]
+      skipped: [
+        { path: "z.lnk", reason: "unsupported" },
+        { path: "a.lnk", reason: "unsupported" }
+      ]
     }
     const prepared = prepareSnapshots(collected)
     expect(Result.map(prepared, ({ layout, skipped }) => ({ layout, skipped }))).toStrictEqual(
@@ -245,7 +248,8 @@ describe("prepareSnapshots", () => {
         layout: { kind: "folder", files: [{ path: "c.c", snapshot: "snapshot/c.c", encoding: "utf-8" }] },
         skipped: [
           { path: "a.lnk", reason: "unsupported" },
-          { path: "b.png", reason: "binary" }
+          { path: "b.png", reason: "binary" },
+          { path: "z.lnk", reason: "unsupported" }
         ]
       })
     )

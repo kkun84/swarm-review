@@ -192,4 +192,4 @@ export const buildManifest = (
     readonly tool: { readonly name: string; readonly version: string }
     readonly criteria: ReadonlyArray<ManifestCriterion>
   }
-): Manifest => (prepared.layout.kind === "diff" ? { ...record, ...prepared.layout } : { ...record, ...prepared.layout })
+): Manifest => ({ ...record, ...prepared.layout })

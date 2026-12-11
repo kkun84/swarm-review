@@ -63,7 +63,9 @@ describe("parseFindings", () => {
         { file: "src/a.c", startLine: 0, message: "m" },
         { file: "src/a.c", startLine: 1, message: "" },
         { file: "src/a.c", startLine: 1, message: "m", level: "fatal" },
-        "text"
+        "text",
+        { startLine: 1, message: "m" },
+        { file: "src/a.c", side: "left", startLine: 1, message: "m" }
       ])
     ).toStrictEqual({
       ok: false,
@@ -72,7 +74,9 @@ describe("parseFindings", () => {
         "findings[1].startLine: 1以上の整数ではありません",
         "findings[2].message: 空の文字列です",
         "findings[3].level: error、warning、noteのどれでもありません",
-        "findings[4]: オブジェクトではありません"
+        "findings[4]: オブジェクトではありません",
+        "findings[5].file: 文字列ではありません",
+        "findings[6].side: before、afterのどれでもありません"
       ]
     })
   })

@@ -82,9 +82,12 @@ describe("beginRun", () => {
 
   it.effect("同じファイルを2回指定しても、1つとして扱う", () =>
     Effect.gen(function* () {
+      yield* TestClock.setTime(START)
       const result = yield* beginRun(options({ kind: "file", targets: ["src/app/main.c", "./src/app/main.c"] }))
-      expect(result.manifest.files.map((file) => file.path)).toStrictEqual(["src/app/main.c"])
+      const files = yield* (yield* TestFiles).read
+      expect(result.manifest.files).toStrictEqual([{ path: "src/app/main.c", snapshot: "snapshot/src/app/main.c", encoding: "utf-8" }])
       expect(result.manifest.targets).toStrictEqual(["src/app/main.c"])
+      expect(text(files, `${RUN}/snapshot/src/app/main.c`)).toBe("int tmp2;\n")
     }).pipe(Effect.provide(testLayer({ files: workspace })))
   )
 })
