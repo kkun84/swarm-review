@@ -35,4 +35,4 @@ allowBuilds:
 #    unchanged `minimatch(path, pattern, options)` API. Remove this override
 #    once vsce itself depends on a fixed minimatch.
 overrides:
-  "@vscode/vsce>minimatch": 11.0.4
+  "@vscode/vsce>minimatch": 11.0.10
