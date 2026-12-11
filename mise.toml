@@ -1,0 +1,3 @@
+# hkの版を固定する。`mise install`で入る。Node.jsとpnpmは.node-versionとpackage.jsonで固定する。
+[tools]
+hk = "2.15.0"

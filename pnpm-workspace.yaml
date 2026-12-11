@@ -21,12 +21,10 @@ trustPolicy: no-downgrade
 #    a common malware vector and are never needed here.
 blockExoticSubdeps: true
 
-# 5. Run install scripts only for packages explicitly allowed here. lefthook
-#    needs its postinstall step to install the Git hooks. Do not add another
-#    package here unless an install warning shows that it truly needs a build
-#    step.
+# 5. Run install scripts only for packages explicitly allowed here. No package
+#    is allowed today. Do not add one unless an install warning shows that it
+#    truly needs a build step.
 allowBuilds:
-  lefthook: true
   # Not needed: its install script only downloads the signing binary for
   # packaging, and this template never signs .vsix files or publishes to the
   # Marketplace. Pinned to false so pnpm stops reporting it as an ignored build.

@@ -2,7 +2,7 @@
 
 pnpmの供給網対策の設定が、消されたり緩められたりしていないかを検査します。
 
-- 対象: `pnpm-workspace.yaml`、`package.json`、`.npmrc`、`package.json`のscriptsとlefthookとワークフローのコマンド
+- 対象: `pnpm-workspace.yaml`、`package.json`、`.npmrc`、`package.json`のscriptsと`hk.pkl`とワークフローのコマンド
 - 実行: `node scripts/lint/pnpm-policy/cli.ts`
 - 実装: [rule.ts](./rule.ts)、[cli.ts](./cli.ts)
 
@@ -20,13 +20,11 @@ pnpmの供給網対策の設定が、消されたり緩められたりしてい�
 
 ## インストールスクリプトを許すパッケージ
 
-| パッケージ | 理由                    |
-| ---------- | ----------------------- |
-| `lefthook` | Gitのフックを入れるため |
+今はありません。Gitのフックはnpmの外で入れるhkが管理するので、インストールスクリプトを動かすパッケージは要りません。
 
 `@vscode/vsce-sign`は`false`にしています。署名はMarketplaceへの公開で使うもので、この雛形は公開しないためです。
 
 ## 経緯
 
 - インストールが通らないとき、設定を緩めて通すのは手軽ですが、供給網対策が黙って外れます。設定はコマンドの引数でも上書きできるので、引数も検査します。
-- `trustPolicy: no-downgrade`がlefthook 2.2.2を拒みました。2.2.1に留めています。
+- `trustPolicy: no-downgrade`がlefthook 2.2.2を拒み、2.2.1に留めていました。フックの管理をhkに移したので、lefthookは外しました。

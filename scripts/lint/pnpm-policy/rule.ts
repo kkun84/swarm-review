@@ -4,7 +4,7 @@
 import { parse } from "yaml"
 
 /** インストールスクリプトを動かしてよいパッケージ。増やすときはREADME.mdに理由を書く。 */
-const ALLOWED_BUILDS: ReadonlySet<string> = new Set(["lefthook"])
+const ALLOWED_BUILDS: ReadonlySet<string> = new Set<string>()
 
 const MINIMUM_RELEASE_AGE = 10_080
 

@@ -7,7 +7,6 @@ const valid = [
   "trustPolicy: no-downgrade",
   "blockExoticSubdeps: true",
   "allowBuilds:",
-  "  lefthook: true",
   '  "@vscode/vsce-sign": false'
 ].join("\n")
 

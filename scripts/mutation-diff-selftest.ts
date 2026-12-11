@@ -168,7 +168,7 @@ try {
     repo
   )
   must("git", ["update-ref", "refs/remotes/origin/main", "HEAD"], repo)
-  // --ignore-scriptsで、lefthookのprepareがフックを入れないようにする。
+  // --ignore-scriptsで、prepareがフックを入れないようにする。
   pnpm(["install", "--frozen-lockfile", "--offline", "--ignore-scripts"], repo)
 
   const diff = (): { readonly status: number | null; readonly output: string } =>

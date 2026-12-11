@@ -248,7 +248,7 @@ const buildBaseline = async (base: string, worktree: string, temporary: string, 
     mkdirSync(dirname(join(worktree, file)), { recursive: true })
     copyFileSync(join(root, file), join(worktree, file))
   }
-  // --ignore-scriptsで、lefthookのprepareがこのリポジトリの.git/hooksを書き換えないようにする。
+  // --ignore-scriptsで、prepareがこのリポジトリのGitのフックを書き換えないようにする。
   // node_modulesは今のものをsymlinkで使い回さない。mutatorの--sinceが、未追跡のsymlinkを読んで失敗するため。
   const installed = pnpm(["install", "--frozen-lockfile", "--offline", "--ignore-scripts"], worktree)
   if (!installed.ok) {
