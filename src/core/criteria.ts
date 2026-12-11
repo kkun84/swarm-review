@@ -18,7 +18,7 @@ export const criterionName = (markdown: string, id: string): string => {
       continue
     }
     fence = FENCE.exec(line)?.[1]
-    const heading = fence === undefined ? HEADING.exec(line)?.[1] : undefined
+    const heading = HEADING.exec(line)?.[1]
     if (heading !== undefined) {
       return heading
     }

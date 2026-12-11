@@ -21,6 +21,13 @@ describe("criteria", () => {
     expect(criterionName("本文の ``` は囲みではない\n# 見出し\n", "id")).toBe("見出し")
   })
 
+  it("コードブロックは、開きと同じ文字で同じ長さ以上の、情報の無い行だけで閉じる", () => {
+    expect(criterionName("~~~~\n~~~\n# x\n~~~~\n# 外\n", "id")).toBe("外")
+    expect(criterionName("~~~~\n# x\n~~~~~\n# 外\n", "id")).toBe("外")
+    expect(criterionName("```\n本文 ```\n# x\n```\n# 外\n", "id")).toBe("外")
+    expect(criterionName("```\n```sh\n# x\n```\n# 外\n", "id")).toBe("外")
+  })
+
   it("見出しの末尾の#は、前に空白がある時だけ閉じの記号とみなす", () => {
     expect(criterionName("# C#\n", "id")).toBe("C#")
     expect(criterionName("# 入力検証 ##\n", "id")).toBe("入力検証")
