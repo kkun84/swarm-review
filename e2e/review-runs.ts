@@ -6,13 +6,35 @@ import { writeFiles } from "./vscode.ts"
 
 const script = resolve(import.meta.dirname, "../skills/swarm-review/scripts/swarm-review.mjs")
 
-const runDirectoryOf = (output: string): string => {
-  const parsed: unknown = JSON.parse(output)
-  const directory = typeof parsed === "object" && parsed !== null && "runDirectory" in parsed ? parsed.runDirectory : undefined
-  if (typeof directory !== "string") {
-    throw new TypeError(`beginが実行ディレクトリを返しませんでした: ${output}`)
+interface Begun {
+  readonly runDirectory: string
+  readonly findingsFiles: ReadonlyMap<string, string>
+}
+
+const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> => typeof value === "object" && value !== null
+
+const findingsFileOf = (criterion: unknown): readonly [string, string] => {
+  if (isRecord(criterion) && typeof criterion["id"] === "string" && typeof criterion["findings"] === "string") {
+    return [criterion["id"], criterion["findings"]]
   }
-  return directory
+  throw new TypeError(`beginの観点の形が違います: ${JSON.stringify(criterion)}`)
+}
+
+const begunOf = (output: string): Begun => {
+  const parsed: unknown = JSON.parse(output)
+  if (!isRecord(parsed) || typeof parsed["runDirectory"] !== "string" || !Array.isArray(parsed["criteria"])) {
+    throw new TypeError(`beginが実行ディレクトリと観点を返しませんでした: ${output}`)
+  }
+  const criteria: ReadonlyArray<unknown> = parsed["criteria"]
+  return { runDirectory: parsed["runDirectory"], findingsFiles: new Map(criteria.map((criterion) => findingsFileOf(criterion))) }
+}
+
+const findingsFile = (begun: Begun, criterion: string): string => {
+  const file = begun.findingsFiles.get(criterion)
+  if (file === undefined) {
+    throw new TypeError(`beginが観点${criterion}を返しませんでした`)
+  }
+  return file
 }
 
 const listFiles = async (folder: string): Promise<ReadonlyArray<string>> => {
@@ -34,17 +56,17 @@ export const reviewedWorkspace = async (input: ReviewInput): Promise<Readonly<Re
   try {
     await writeFiles(root, input.files)
     const run = (args: ReadonlyArray<string>): string => execFileSync(process.execPath, [script, ...args], { cwd: root, encoding: "utf8" })
-    const runDirectory = runDirectoryOf(run(["begin", ...input.begin]))
+    const begun = begunOf(run(["begin", ...input.begin]))
     await writeFiles(
       root,
       Object.fromEntries(
         Object.entries(input.findings).map(([criterion, findings]) => [
-          `${runDirectory}/.work/findings/${criterion.replaceAll("/", "__")}.json`,
+          findingsFile(begun, criterion),
           JSON.stringify({ criterion, findings })
         ])
       )
     )
-    run(["finish", runDirectory])
+    run(["finish", begun.runDirectory])
     const paths = await listFiles(root)
     return Object.fromEntries(
       await Promise.all(paths.map(async (path) => [relative(root, path).replaceAll("\\", "/"), await readFile(path, "utf8")] as const))
