@@ -9,9 +9,6 @@ export interface Assembled {
 
 const keptFiles = (manifest: Manifest, findings: ReadonlyArray<FindingDraft>): ReadonlySet<number> => {
   const withFindings = new Set(findings.map((finding) => finding.fileIndex))
-  if (manifest.kind !== "diff") {
-    return withFindings
-  }
   const reviewedPaths = new Set(manifest.files.flatMap((file, at) => (withFindings.has(at) ? [file.path] : [])))
   return new Set(manifest.files.flatMap((file, at) => (reviewedPaths.has(file.path) ? [at] : [])))
 }

@@ -2,7 +2,7 @@ import { Clock, Effect } from "effect"
 import { assemble } from "../core/assemble.ts"
 import { parseFindings, type FindingDraft } from "../core/findings.ts"
 import { MANIFEST_FILE, parseManifest, WORK_DIR, type Manifest } from "../core/manifest.ts"
-import { isSafeRelativePath, joinPath, normalizePath } from "../core/paths.ts"
+import { joinPath, normalizePath } from "../core/paths.ts"
 import { renderSarif, RESULTS_FILE } from "../core/review-run.ts"
 import { uuidFromBytes } from "../core/run-id.ts"
 import { decodeText } from "../core/text.ts"
@@ -23,9 +23,6 @@ export interface FinishResult {
 
 const readManifest = Effect.fn("readManifest")(function* (runDirectory: string) {
   const store = yield* FileStore
-  if (!isSafeRelativePath(runDirectory)) {
-    return yield* new InvalidManifest({ runDirectory, detail: "ワークスペースの中の相対パスではありません" })
-  }
   const bytes = yield* store
     .read(joinPath(runDirectory, MANIFEST_FILE))
     .pipe(Effect.catchTag("FileAccessFailed", (error) => Effect.fail(new InvalidManifest({ runDirectory, detail: error.detail }))))

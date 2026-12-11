@@ -30,7 +30,8 @@ describe("text", () => {
     expect([
       sameBytes(sjis, new Uint8Array([0x82, 0xa0, 0x0a])),
       sameBytes(sjis, new Uint8Array([0x82])),
+      sameBytes(sjis, new Uint8Array([0x82, 0xa0, 0x0a, 0x00])),
       sameBytes(sjis, new Uint8Array([0, 0, 0]))
-    ]).toStrictEqual([true, false, false])
+    ]).toStrictEqual([true, false, false, false])
   })
 })

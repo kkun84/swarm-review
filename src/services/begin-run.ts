@@ -200,16 +200,17 @@ const encodingsOf = (
 ): Effect.Effect<ReadonlyArray<string>, UnknownEncoding> => {
   const utf8 = sources.map((source) => isUtf8(source.bytes))
   const others = sources.filter((_, at) => utf8[at] !== true)
-  if (others.length > 0 && encoding === undefined) {
+  if (others.length === 0) {
+    return Effect.succeed(sources.map(() => "utf-8"))
+  }
+  if (encoding === undefined) {
     return Effect.fail(new UnknownEncoding({ paths: others.map((source) => source.original) }))
   }
-  const undecodable = others.filter((source) => encoding !== undefined && !canDecode(source.bytes, encoding))
+  const undecodable = others.filter((source) => !canDecode(source.bytes, encoding))
   if (undecodable.length > 0) {
-    return Effect.fail(
-      new UnknownEncoding({ paths: undecodable.map((source) => source.original), ...(encoding === undefined ? {} : { encoding }) })
-    )
+    return Effect.fail(new UnknownEncoding({ paths: undecodable.map((source) => source.original), encoding }))
   }
-  return Effect.succeed(sources.map((_, at) => (utf8[at] === true ? "utf-8" : (encoding ?? "utf-8"))))
+  return Effect.succeed(sources.map((_, at) => (utf8[at] === true ? "utf-8" : encoding)))
 }
 
 const newRunDirectory = Effect.fn("newRunDirectory")(function* (historyFolder: string, now: Date) {

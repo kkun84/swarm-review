@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 import { baseName, isDirectChild, isSafeRelativePath, isWorkspacePath, joinPath, normalizePath } from "./paths.ts"
 
 describe("paths", () => {
-  it.each(["a", "a/b.c", "日本語/ファイル 1.txt", "a..b/c"])("%sは安全", (path) => {
+  it.each(["a", "a/b.c", "日本語/ファイル 1.txt", "a..b/c", "a/b:c"])("%sは安全", (path) => {
     expect(isSafeRelativePath(path)).toBe(true)
   })
 

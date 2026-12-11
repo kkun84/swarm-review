@@ -10,6 +10,7 @@ export interface TestOptions {
   readonly settings?: Partial<ViewerSettings>
   readonly failingPaths?: ReadonlyArray<string>
   readonly trashUnavailable?: boolean
+  readonly entropy?: ReadonlyArray<number>
 }
 
 interface TestState {
@@ -121,7 +122,9 @@ export const testLayer = (options: TestOptions = {}): Layer.Layer<FileStore | En
         Layer.succeed(Entropy, {
           bytes: (count) =>
             Ref.getAndUpdate(counter, (value) => value + count).pipe(
-              Effect.map((start) => Array.from({ length: count }, (_, at) => (start + at) % 256))
+              Effect.map((start) =>
+                Array.from({ length: count }, (_, at) => (options.entropy === undefined ? (start + at) % 256 : (options.entropy[at] ?? 0)))
+              )
             )
         }),
         Layer.succeed(Settings, { read: Effect.succeed({ historyFolder: DEFAULT_HISTORY_FOLDER, ...options.settings }) }),

@@ -32,6 +32,6 @@ export const localTimeLabel = (time: Date): string =>
   `${time.getFullYear()}-${pad(time.getMonth() + 1)}-${pad(time.getDate())} ${pad(time.getHours())}:${pad(time.getMinutes())}`
 
 export const affectsRunList = (pathInHistory: string): boolean => {
-  const segments = pathInHistory === "" ? [] : pathInHistory.split("/")
-  return segments.length <= 1 || (segments.length === 2 && segments[1] === RESULTS_FILE)
+  const [, ...inRun] = pathInHistory.split("/")
+  return inRun.length === 0 || inRun.join("/") === RESULTS_FILE
 }

@@ -40,6 +40,28 @@ describe("listRuns", () => {
     }).pipe(Effect.provide(testLayer({ files, failingPaths: [".review-history/20261208T090000Z-0004/results.sarif"] })))
   )
 
+  it.effect("履歴フォルダの並びによらず、新しい順に並べる", () =>
+    Effect.gen(function* () {
+      expect((yield* listRuns()).map((run) => run.id)).toStrictEqual([
+        "20261211T090000Z-0004",
+        "20261210T090000Z-0003",
+        "20261209T090000Z-0002",
+        "20261208T090000Z-0001"
+      ])
+    }).pipe(
+      Effect.provide(
+        testLayer({
+          files: {
+            ".review-history/20261208T090000Z-0001/.work/manifest.json": "{}",
+            ".review-history/20261209T090000Z-0002/.work/manifest.json": "{}",
+            ".review-history/20261210T090000Z-0003/.work/manifest.json": "{}",
+            ".review-history/20261211T090000Z-0004/.work/manifest.json": "{}"
+          }
+        })
+      )
+    )
+  )
+
   it.effect("設定の履歴フォルダを読む", () =>
     Effect.gen(function* () {
       expect((yield* listRuns()).map((run) => [run.directory, run.status])).toStrictEqual([["other/20261201T000000Z-0009", "complete"]])

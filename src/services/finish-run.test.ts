@@ -135,6 +135,13 @@ describe("finishRun の指摘ファイルの検証", () => {
     }).pipe(Effect.provide(testLayer({ files: workspace })))
   )
 
+  it.effect("partialなら、指摘ファイルの誤りだけを挙げ、無い観点は挙げない", () =>
+    Effect.gen(function* () {
+      const { finished } = yield* review({}, { ".work/findings/naming.json": "broken" }, true)
+      expect(failureOf(finished)).toStrictEqual(expect.objectContaining({ _tag: "InvalidFindings", missing: [] }))
+    }).pipe(Effect.provide(testLayer({ files: workspace })))
+  )
+
   it.effect("指摘ファイルの無い観点があれば止め、partialなら未完了として保存する", () =>
     Effect.gen(function* () {
       const findings = { ".work/findings/naming.json": { criterion: "naming", findings: [] } }

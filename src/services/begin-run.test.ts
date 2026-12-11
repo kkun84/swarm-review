@@ -95,19 +95,38 @@ describe("beginRun の対象の選び方", () => {
       const result = yield* beginRun(options({}))
       expect(result.skipped).toStrictEqual([
         { path: "src/app/a\\b.c", reason: "unsupported" },
-        { path: "src/app/link", reason: "unsupported" },
-        { path: "src/app/logo.png", reason: "binary" }
+        { path: "src/app/logo.png", reason: "binary" },
+        { path: "src/app/z-link", reason: "unsupported" }
       ])
       expect(result.manifest.files.map((file) => file.path)).toStrictEqual(["src/app/clean.c", "src/app/main.c"])
-    }).pipe(Effect.provide(testLayer({ files: { ...workspace, "src/app/a\\b.c": "x\n" }, others: ["src/app/link"] })))
+    }).pipe(Effect.provide(testLayer({ files: { ...workspace, "src/app/a\\b.c": "x\n" }, others: ["src/app/z-link"] })))
   )
+})
 
+describe("beginRun の実行IDと観点の場所", () => {
   it.effect("同じ秒の実行IDが既にあれば、別の乱数で作り直す", () =>
     Effect.gen(function* () {
       yield* TestClock.setTime(START)
       const result = yield* beginRun(options({}))
       expect(result.runDirectory).toBe(".review-history/20261211T081300Z-0203")
     }).pipe(Effect.provide(testLayer({ files: { ...workspace, [`${RUN}/results.sarif`]: "{}" } })))
+  )
+
+  it.effect("実行IDを何度作り直しても空きが無ければ、あきらめて失敗する", () =>
+    Effect.gen(function* () {
+      yield* TestClock.setTime(START)
+      const failed = yield* Effect.exit(beginRun(options({})))
+      expect(failureOf(failed)).toMatchObject({ _tag: "FileAccessFailed", path: ".review-history" })
+    }).pipe(Effect.provide(testLayer({ files: { ...workspace, [`${RUN}/results.sarif`]: "{}" }, entropy: [0, 1] })))
+  )
+
+  it.effect("履歴フォルダが観点フォルダの中にあっても、過去の実行の観点のコピーを観点にしない", () =>
+    Effect.gen(function* () {
+      const result = yield* beginRun(options({ historyFolder: "review-criteria/history" }))
+      expect(result.manifest.criteria.map((criterion) => criterion.id)).toStrictEqual(["naming", "security/input"])
+    }).pipe(
+      Effect.provide(testLayer({ files: { ...workspace, "review-criteria/history/20261210T000000Z-0000/criteria/old.md": "# 古い\n" } }))
+    )
   )
 
   it.effect("差分では、違うファイルだけを変更前と変更後に分けて写す", () =>
@@ -241,7 +260,9 @@ describe("beginRun の観点とパスの検証", () => {
       ])
     }).pipe(Effect.provide(testLayer({ files: workspace })))
   )
+})
 
+describe("beginRun の対象の数と種類", () => {
   it.effect("観点が無い、または対象が種類に合わなければ始めない", () =>
     Effect.gen(function* () {
       const cases = [
@@ -250,17 +271,26 @@ describe("beginRun の観点とパスの検証", () => {
         options({ targets: [] }),
         options({ kind: "file", targets: [] }),
         options({ kind: "diff", targets: ["v1"] }),
+        options({ kind: "diff", targets: ["v1", "./v1/"] }),
         options({ targets: ["empty"] })
       ]
-      const tags = yield* Effect.forEach(cases, (input) =>
+      const failures = yield* Effect.forEach(cases, (input) =>
         Effect.exit(beginRun(input)).pipe(
           Effect.map((exit) => {
             const failure = failureOf(exit)
-            return isObject(failure) ? failure["_tag"] : undefined
+            return isObject(failure) ? [failure["_tag"], failure["detail"]] : undefined
           })
         )
       )
-      expect(tags).toStrictEqual(["NoCriteria", "InvalidTarget", "InvalidTarget", "InvalidTarget", "InvalidTarget", "InvalidTarget"])
+      expect(failures).toStrictEqual([
+        ["NoCriteria", undefined],
+        ["InvalidTarget", "フォルダのレビューでは、フォルダを1つだけ指定してください"],
+        ["InvalidTarget", "フォルダのレビューでは、フォルダを1つだけ指定してください"],
+        ["InvalidTarget", "レビューするファイルを1つ以上指定してください"],
+        ["InvalidTarget", "差分のレビューでは、変更前と変更後のフォルダを順に指定してください"],
+        ["InvalidTarget", "変更前と変更後に同じフォルダが指定されています"],
+        ["InvalidTarget", "レビューできるテキストファイルがありません"]
+      ])
     }).pipe(Effect.provide(testLayer({ files: { ...workspace, "empty/logo.png": new Uint8Array([0]) } })))
   )
 })

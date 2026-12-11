@@ -1,6 +1,4 @@
 export const isSafeRelativePath = (path: string): boolean =>
-  path !== "" &&
-  !path.startsWith("/") &&
   !path.includes("\\") &&
   !/^[A-Za-z][A-Za-z0-9+.-]*:/u.test(path) &&
   path.split("/").every((segment) => segment !== "" && segment !== "." && segment !== "..")

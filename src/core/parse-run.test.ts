@@ -133,6 +133,19 @@ describe("toSarif", () => {
     const log: Log = toSarif(sampleRun)
     expect(log.version).toBe("2.1.0")
   })
+
+  it("指摘に観点の添字を、ファイルにレビュー対象の役割を書く", () => {
+    const run = toRun({
+      kind: "folder",
+      successful: true,
+      criteria: ["naming", "perf"],
+      files: ["a.c"],
+      findings: [{ ...finding(0), criterion: 1 }]
+    })
+    const [sarifRun] = toSarif(run).runs
+    expect(sarifRun?.results?.map((result) => [result.ruleId, result.ruleIndex])).toStrictEqual([["perf", 1]])
+    expect(sarifRun?.artifacts?.map((artifact) => artifact.roles)).toStrictEqual([["analysisTarget"]])
+  })
 })
 
 describe("parseSarif", () => {
@@ -236,6 +249,25 @@ describe("parseSarif の指摘の検証", () => {
     })
   })
 
+  it("前後に余分な文字の付いたguidを拒む", () => {
+    const guid = "00000000-0000-4000-8000-000000000000"
+    expect([
+      parseEdited(["runs", 0, "results", 0, "guid"], `x${guid}`),
+      parseEdited(["runs", 0, "results", 0, "guid"], `${guid}0`)
+    ]).toMatchObject([
+      { ok: false, reason: `runs[0].results[0].guid: UUIDではありません(x${guid})` },
+      { ok: false, reason: `runs[0].results[0].guid: UUIDではありません(${guid}0)` }
+    ])
+  })
+
+  it("locationsが1つでない指摘を拒む", () => {
+    const location = { physicalLocation: { artifactLocation: { uri: "snapshot/src/app/main.c", index: 0 }, region: { startLine: 1 } } }
+    expect(parseEdited(["runs", 0, "results", 0, "locations"], [location, location])).toMatchObject({
+      ok: false,
+      reason: "runs[0].results[0].locations: 要素が1つではありません"
+    })
+  })
+
   it("message.textの無い指摘を拒む", () => {
     expect(parseEdited(["runs", 0, "results", 0, "message"], { markdown: "本文" })).toMatchObject({
       ok: false,
@@ -280,7 +312,9 @@ describe("parseSarif の実行の検証", () => {
       reason: "runs[0].tool.driver.rules[1].id: idが重複しています(naming)"
     })
   })
+})
 
+describe("parseSarif の差分の検証", () => {
   it("差分で、変更前の側にsnapshot/before/でないartifactを指す対を拒む", () => {
     const diff = toRun({ kind: "diff", successful: true, criteria: ["naming"], files: ["a.c"], statuses: ["modified"], findings: [] })
     const log = setAt(sarifOf(diff), ["runs", 0, "properties", "reviewRun", "pairs", 0], {
@@ -310,6 +344,36 @@ describe("parseSarif の実行の検証", () => {
         reason: "runs[0].artifacts[0].location.uri: 差分のレビューでは、snapshot/before/かsnapshot/after/で始めてください"
       }
     )
+  })
+
+  it("差分で、snapshot/before/が途中に現れるだけのartifactを拒む", () => {
+    const plain = toRun({ kind: "diff", successful: true, criteria: ["naming"], files: ["a.c"], findings: [] })
+    const log = setAt(sarifOf(plain), ["runs", 0, "artifacts", 0, "location", "uri"], "other/snapshot/after/a.c")
+    expect(parseSarif(JSON.stringify(log))).toMatchObject({
+      ok: false,
+      reason: "runs[0].artifacts[0].location.uri: 差分のレビューでは、snapshot/before/かsnapshot/after/で始めてください"
+    })
+  })
+
+  it("差分で、追加と削除の対を読み、変更後の側の有無が合わなければ拒む", () => {
+    const diff = toRun({
+      kind: "diff",
+      successful: true,
+      criteria: ["naming"],
+      files: ["a.c", "b.c"],
+      statuses: ["added", "deleted"],
+      findings: []
+    })
+    const parsed = parseSarif(renderSarif(diff))
+    expect(parsed.ok && parsed.run.diff?.pairs.map((pair) => [pair.status, pair.before === null, pair.after === null])).toStrictEqual([
+      ["added", true, false],
+      ["deleted", false, true]
+    ])
+    const log = setAt(sarifOf(diff), ["runs", 0, "properties", "reviewRun", "pairs", 1, "status"], "modified")
+    expect(parseSarif(JSON.stringify(log))).toMatchObject({
+      ok: false,
+      reason: "runs[0].properties.reviewRun.pairs[1]: statusがmodifiedなのにbeforeとafterの有無が合いません"
+    })
   })
 
   it("差分の対応で、statusと側の有無が合わなければ拒む", () => {
