@@ -9,20 +9,20 @@ const json = (value: Manifest): Readonly<Record<string, unknown>> => {
 
 const parse = (value: unknown) => parseManifest(JSON.stringify(value))
 
-describe("manifest", () => {
-  const manifest: Manifest = {
-    runId: "20261211T081300Z-0001",
-    kind: "diff",
-    startTime: "2026-12-11T08:13:00.000Z",
-    targets: ["v1", "v2"],
-    tool: { name: "swarm-review", version: "0.1.0" },
-    criteria: [{ id: "naming", name: "", snapshot: "criteria/naming.md", findings: ".work/findings/naming.json" }],
-    files: [{ path: "a.c", snapshot: "snapshot/before/a.c", encoding: "utf-8", side: "before" }],
-    diff: { before: "v1", after: "v2", pairs: [{ path: "a.c", status: "deleted", before: 0, after: null }] }
-  }
-  const { diff: _diff, ...record } = manifest
-  const folder: Manifest = { ...record, kind: "folder", files: [{ path: "a.c", snapshot: "snapshot/a.c", encoding: "utf-8" }] }
+const manifest: Manifest = {
+  runId: "20261211T081300Z-0001",
+  kind: "diff",
+  startTime: "2026-12-11T08:13:00.000Z",
+  targets: ["v1", "v2"],
+  tool: { name: "swarm-review", version: "0.1.0" },
+  criteria: [{ id: "naming", name: "", snapshot: "criteria/naming.md", findings: ".work/findings/naming.json" }],
+  files: [{ path: "a.c", snapshot: "snapshot/before/a.c", encoding: "utf-8", side: "before" }],
+  diff: { before: "v1", after: "v2", pairs: [{ path: "a.c", status: "deleted", before: 0, after: null }] }
+}
+const { diff: _diff, ...record } = manifest
+const folder: Manifest = { ...record, kind: "folder", files: [{ path: "a.c", snapshot: "snapshot/a.c", encoding: "utf-8" }] }
 
+describe("manifest", () => {
   it("書いた作業状態を読み戻せる", () => {
     expect(parseManifest(renderManifest(manifest))).toStrictEqual({ ok: true, manifest })
     expect(parseManifest(renderManifest(folder))).toStrictEqual({ ok: true, manifest: folder })
@@ -75,7 +75,9 @@ describe("manifest", () => {
     const result = parseManifest(renderManifest(manifest).replace(from, to))
     expect(result.ok ? undefined : result.reason.slice(0, path.length + 2)).toBe(`${path}: `)
   })
+})
 
+describe("manifest の誤りの場所", () => {
   it("決まった場所の外を指すパスは、場所と値を挙げて拒む", () => {
     expect(parseManifest(renderManifest(manifest).replace('"criteria/naming.md"', '"snapshot/naming.md"'))).toStrictEqual({
       ok: false,

@@ -1,4 +1,4 @@
-import { Result } from "effect"
+import { Array as Arr, Order, Result } from "effect"
 import { type DiffManifestFile, type Manifest, type ManifestCriterion, type ManifestFile } from "./manifest.ts"
 import { isSafeRelativePath, isWorkspacePath, joinPath, normalizePath } from "./paths.ts"
 import type { DiffPair, DiffSide, ReviewKind } from "./review-run.ts"
@@ -141,7 +141,7 @@ export interface Prepared {
   readonly skipped: ReadonlyArray<Skipped>
 }
 
-const byPath = (left: Skipped, right: Skipped): number => (left.path < right.path ? -1 : left.path > right.path ? 1 : 0)
+const byPath: Order.Order<Skipped> = Order.mapInput(Order.String, (skipped: Skipped) => skipped.path)
 
 const fileOf = (snapshot: Snapshot, encoding: string): ManifestFile => ({ path: snapshot.path, snapshot: snapshot.snapshot, encoding })
 
@@ -179,7 +179,7 @@ export const prepareSnapshots = (collected: Collected, encoding?: string): Resul
       collected.kind === "diff"
         ? diffLayout(collected, encodingOf)
         : { kind: collected.kind, files: snapshots.map((snapshot) => fileOf(snapshot, encodingOf(snapshot))) },
-    skipped: [...collected.skipped, ...binary].toSorted(byPath)
+    skipped: Arr.sort([...collected.skipped, ...binary], byPath)
   }))
 }
 
