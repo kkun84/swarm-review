@@ -23,6 +23,10 @@ Effectのタグ付きの型は`_tag`で判別するので、この名前は避�
 
 上の角括弧の書き方を、規則で塞ぎました。名前が規則に掛かるなら、角括弧で避けるのではなく、設定で許すかどうかを決めます。
 
+### `no-restricted-properties`: `src/core`と`src/services`で`Date.now`と`Math.random`を禁止
+
+時刻と乱数をテストで固定できるように、時刻はEffectの`Clock`から、乱数は`ports.ts`の`Entropy`から取ります。以前は`AGENTS.md`の文章だけで求めていたので、規則で強制しました。
+
 ## fallow（[.fallowrc.json](../.fallowrc.json)）
 
 ### `ignoreDependencies`

@@ -41,6 +41,24 @@
   "ignorePatterns": ["dist", "out", ".ref", "coverage", ".mutator", ".oracle-gaps", "test-results", ".vscode-test"],
   "overrides": [
     {
+      "files": ["src/core/**", "src/services/**"],
+      "rules": {
+        "no-restricted-properties": [
+          "error",
+          {
+            "object": "Date",
+            "property": "now",
+            "message": "時刻はEffectのClockから取る。テストで固定できるように、coreとservicesではDate.nowを使わない"
+          },
+          {
+            "object": "Math",
+            "property": "random",
+            "message": "乱数はports.tsのEntropyから取る。テストで固定できるように、coreとservicesではMath.randomを使わない"
+          }
+        ]
+      }
+    },
+    {
       "files": ["scripts/**", "e2e/**"],
       "rules": {
         "no-await-in-loop": "off",
