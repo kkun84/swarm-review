@@ -1,7 +1,7 @@
-import { differs, oracleProperty, pass } from "@tanstack/oracles"
+import { differs, pass } from "@tanstack/oracles"
 import * as fc from "fast-check"
 import { describe, expect, it } from "vitest"
-import { observeOutcome } from "../layers/test/oracles.ts"
+import { observeOutcome, oracleProperty } from "../layers/test/oracles.ts"
 import { buildTree, type TreeNode } from "./file-tree.ts"
 
 const SEGMENTS = ["src", "app", "lib", "a.c", "b.c", "日本語", "Z.md"]
@@ -26,45 +26,47 @@ const ordered = <A>(nodes: ReadonlyArray<TreeNode<A>>): boolean => {
   )
 }
 
-oracleProperty({
-  id: "file-tree/entries",
-  law: {
-    statement: "階層にしても全てのファイルがちょうど1回ずつ現れ、同じ階層ではフォルダが先、それぞれ名前の順に並ぶ",
-    authority: "履歴ツリーの表示の決まり(src/core/file-tree.tsのbuildTreeの説明)",
-    limits: "同じパスが2回ある時の並びは確かめない。実行の中でファイルのパスは重ならないため"
+oracleProperty(
+  {
+    id: "file-tree/entries",
+    law: {
+      statement: "階層にしても全てのファイルがちょうど1回ずつ現れ、同じ階層ではフォルダが先、それぞれ名前の順に並ぶ",
+      authority: "履歴ツリーの表示の決まり(src/core/file-tree.tsのbuildTreeの説明)",
+      limits: "同じパスが2回ある時の並びは確かめない。実行の中でファイルのパスは重ならないため"
+    },
+    owns: ["src/core/file-tree.ts#buildTree"],
+    histories: {
+      arbitrary: paths,
+      runs: 150,
+      fixedSeeds: [31],
+      states: ["shared-folder", "file-beside-folder"],
+      constructed: [
+        {
+          name: "同じフォルダの2ファイル",
+          enters: ["shared-folder"],
+          build: () => [
+            ["src", "b.c"],
+            ["src", "a.c"]
+          ]
+        },
+        { name: "フォルダと同じ階層のファイル", enters: ["file-beside-folder"], build: () => [["Z.md"], ["src", "a.c"]] }
+      ]
+    },
+    resolve: (segments) => segments.map((parts, at) => ({ path: parts.join("/"), value: at })),
+    model: (entries) => entries.map((entry) => [entry.path, entry.value] as const).toSorted(([, left], [, right]) => left - right),
+    driver: (entries, observe) => {
+      const folders = entries.map((entry) => entry.path.split("/").slice(0, -1).join("/"))
+      if (folders.some((folder, at) => folder !== "" && folders.indexOf(folder) !== at)) observe("reach", "shared-folder")
+      if (folders.includes("") && folders.some((folder) => folder !== "")) observe("reach", "file-beside-folder")
+      observeOutcome(observe, "entries", () => flatten(buildTree(entries)).toSorted(([, left], [, right]) => left - right))
+      observeOutcome(observe, "ordered", () => ordered(buildTree(entries)))
+    },
+    check: (_entries, observations, expected) =>
+      differs("entries", "every file once", observations.find((entry) => entry.checkpoint === "entries")?.value, expected) ??
+      differs("ordered", "folders first by name", observations.find((entry) => entry.checkpoint === "ordered")?.value, true) ??
+      pass
   },
-  owns: ["src/core/file-tree.ts#buildTree"],
-  histories: {
-    arbitrary: paths,
-    runs: 150,
-    fixedSeeds: [31],
-    states: ["shared-folder", "file-beside-folder"],
-    constructed: [
-      {
-        name: "同じフォルダの2ファイル",
-        enters: ["shared-folder"],
-        build: () => [
-          ["src", "b.c"],
-          ["src", "a.c"]
-        ]
-      },
-      { name: "フォルダと同じ階層のファイル", enters: ["file-beside-folder"], build: () => [["Z.md"], ["src", "a.c"]] }
-    ]
-  },
-  resolve: (segments) => segments.map((parts, at) => ({ path: parts.join("/"), value: at })),
-  model: (entries) => entries.map((entry) => [entry.path, entry.value] as const).toSorted(([, left], [, right]) => left - right),
-  driver: (entries, observe) => {
-    const folders = entries.map((entry) => entry.path.split("/").slice(0, -1).join("/"))
-    if (folders.some((folder, at) => folder !== "" && folders.indexOf(folder) !== at)) observe("reach", "shared-folder")
-    if (folders.includes("") && folders.some((folder) => folder !== "")) observe("reach", "file-beside-folder")
-    observeOutcome(observe, "entries", () => flatten(buildTree(entries)).toSorted(([, left], [, right]) => left - right))
-    observeOutcome(observe, "ordered", () => ordered(buildTree(entries)))
-  },
-  check: (_entries, observations, expected) =>
-    differs("entries", "every file once", observations.find((entry) => entry.checkpoint === "entries")?.value, expected) ??
-    differs("ordered", "folders first by name", observations.find((entry) => entry.checkpoint === "ordered")?.value, true) ??
-    pass,
-  calibrations: [
+  [
     {
       name: "ファイルを1つ落とした答え",
       law: "every file once",
@@ -81,7 +83,7 @@ oracleProperty({
       corrupt: (trace) => trace.map((entry) => (entry.checkpoint === "ordered" ? { ...entry, value: false } : entry))
     }
   ]
-})
+)
 
 describe("buildTree", () => {
   it("フォルダを先に、名前の順に並べる", () => {

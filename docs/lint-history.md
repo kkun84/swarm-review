@@ -27,6 +27,14 @@ Effectのタグ付きの型は`_tag`で判別するので、この名前は避�
 
 時刻と乱数をテストで固定できるように、時刻はEffectの`Clock`から、乱数は`ports.ts`の`Entropy`から取ります。以前は`AGENTS.md`の文章だけで求めていたので、規則で強制しました。
 
+### `no-restricted-properties`: `src/core`と`src/services`で、型付きのエラーを握りつぶすEffectの関数を禁止
+
+`Effect.catch`、`catchCause`、`catchDefect`、`ignore`、`ignoreCause`、`orElseSucceed`、`orDie`、`option`、`result`、`exit`を禁止します。サービスの関数はエラーをそのまま返し、利用者への通知に変えるのは`src/entrypoints/shared/commands.ts`だけにするためです。別のエラーや値に移す時は、`catchTag`で種類を名指しします。テストでは`Effect.exit`で失敗を確かめるので、テストファイルには掛けません。以前は`AGENTS.md`の文章だけで求めていました。
+
+### `no-restricted-imports`: テストで`@tanstack/oracles`の`oracleProperty`を直接使うことを禁止
+
+法則には、わざと間違えた答えを拒むことを確かめる`calibrations`が要ります。`@tanstack/oracles`では省略できるので、`src/layers/test/oracles.ts`に`calibrations`を必須の引数にした`oracleProperty`を置き、テストはそちらを使うようにしました。以前は`AGENTS.md`の文章だけで求めていました。
+
 ## fallow（[.fallowrc.json](../.fallowrc.json)）
 
 ### `ignoreDependencies`

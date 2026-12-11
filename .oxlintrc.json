@@ -41,6 +41,23 @@
   "ignorePatterns": ["dist", "out", ".ref", "coverage", ".mutator", ".oracle-gaps", "test-results", ".vscode-test"],
   "overrides": [
     {
+      "files": ["src/**/*.test.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "@tanstack/oracles",
+                "importNames": ["oracleProperty"],
+                "message": "src/layers/test/oracles.tsのoraclePropertyを使う。法則がわざと間違えた答えを拒むことを確かめるcalibrationsを、型で必須にしている"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
       "files": ["src/core/**", "src/services/**"],
       "rules": {
         "no-restricted-properties": [
@@ -54,6 +71,74 @@
             "object": "Math",
             "property": "random",
             "message": "乱数はports.tsのEntropyから取る。テストで固定できるように、coreとservicesではMath.randomを使わない"
+          },
+          {
+            "object": "Effect",
+            "property": "catch",
+            "message": "型付きのエラーを握りつぶさない。エラーはそのまま返し、別のエラーや値に移す時はcatchTagで種類を名指しする。利用者への通知に変えるのはsrc/entrypoints/shared/commands.tsだけ"
+          },
+          {
+            "object": "Effect",
+            "property": "catchCause",
+            "message": "型付きのエラーを握りつぶさない。エラーはそのまま返し、別のエラーや値に移す時はcatchTagで種類を名指しする。利用者への通知に変えるのはsrc/entrypoints/shared/commands.tsだけ"
+          },
+          {
+            "object": "Effect",
+            "property": "catchDefect",
+            "message": "型付きのエラーを握りつぶさない。エラーはそのまま返し、別のエラーや値に移す時はcatchTagで種類を名指しする。利用者への通知に変えるのはsrc/entrypoints/shared/commands.tsだけ"
+          },
+          {
+            "object": "Effect",
+            "property": "ignore",
+            "message": "型付きのエラーを握りつぶさない。エラーはそのまま返し、別のエラーや値に移す時はcatchTagで種類を名指しする。利用者への通知に変えるのはsrc/entrypoints/shared/commands.tsだけ"
+          },
+          {
+            "object": "Effect",
+            "property": "ignoreCause",
+            "message": "型付きのエラーを握りつぶさない。エラーはそのまま返し、別のエラーや値に移す時はcatchTagで種類を名指しする。利用者への通知に変えるのはsrc/entrypoints/shared/commands.tsだけ"
+          },
+          {
+            "object": "Effect",
+            "property": "orElseSucceed",
+            "message": "型付きのエラーを握りつぶさない。エラーはそのまま返し、別のエラーや値に移す時はcatchTagで種類を名指しする。利用者への通知に変えるのはsrc/entrypoints/shared/commands.tsだけ"
+          },
+          {
+            "object": "Effect",
+            "property": "orDie",
+            "message": "型付きのエラーを握りつぶさない。エラーはそのまま返し、別のエラーや値に移す時はcatchTagで種類を名指しする。利用者への通知に変えるのはsrc/entrypoints/shared/commands.tsだけ"
+          },
+          {
+            "object": "Effect",
+            "property": "option",
+            "message": "型付きのエラーを握りつぶさない。エラーはそのまま返し、別のエラーや値に移す時はcatchTagで種類を名指しする。利用者への通知に変えるのはsrc/entrypoints/shared/commands.tsだけ"
+          },
+          {
+            "object": "Effect",
+            "property": "result",
+            "message": "型付きのエラーを握りつぶさない。エラーはそのまま返し、別のエラーや値に移す時はcatchTagで種類を名指しする。利用者への通知に変えるのはsrc/entrypoints/shared/commands.tsだけ"
+          },
+          {
+            "object": "Effect",
+            "property": "exit",
+            "message": "型付きのエラーを握りつぶさない。エラーはそのまま返し、別のエラーや値に移す時はcatchTagで種類を名指しする。利用者への通知に変えるのはsrc/entrypoints/shared/commands.tsだけ"
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/core/**/*.test.ts", "src/services/**/*.test.ts"],
+      "rules": {
+        "no-restricted-properties": [
+          "error",
+          {
+            "object": "Date",
+            "property": "now",
+            "message": "時刻はEffectのClockから取る。テストではTestClockで固定する"
+          },
+          {
+            "object": "Math",
+            "property": "random",
+            "message": "乱数はports.tsのEntropyから取る。テストではTest層で固定する"
           }
         ]
       }
