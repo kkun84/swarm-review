@@ -4,7 +4,8 @@
 
 ## 環境
 
-- Node.jsの版は`.node-version`に、pnpmの版は`package.json`の`packageManager`に、hkの版は`mise.toml`に固定しています。Nixがあれば`nix develop`で揃い、hkは`mise install`で入ります。
+- 開発はLinuxかWSLの上で、Nixの開発環境(`nix develop`)で行います。WSLでは、リポジトリをWSLのファイルシステム(`~/`の下)に置きます。
+- Node.jsの版は`.node-version`に、pnpmの版は`package.json`の`packageManager`に固定しています。`nix develop`で揃います。Gitのフック(lefthook)は`package.json`で固定し、`pnpm install`で入ります。
 - 版が合っているかは`pnpm check-env`で確かめます。
 
 ## 完了の条件
@@ -24,7 +25,7 @@
 - 「テストファイルを集めなくなった」「ミューテーションテストの対象から外れた」で失敗したら、`vitest.config.*`か`mutator.config.*`の`include`と`exclude`を戻します。テストやコードが要らないなら、設定で外さずにファイルごと消します
 - 「判定と合わないmutatorの設定」で失敗したら、挙げられた項目を`mutator.config.*`から外します
 - 「実行し直しの結果が想定外」「設定で外れたミュータントを確かめられなかった」「実行しなかったミュータントがある」「ミューテーションテストの結果を読めなかった」で失敗したら、上に表示されたmutatorの出力から原因を直します。黙って通す変更はしません
-- テストの設定と準備のファイル（`vitest.config.*`、`setupFiles`、`globalSetup`）、TypeScriptの設定（`tsconfig*.json`）、mutatorの設定、`mutator.accepted.json`、判定のスクリプト（`scripts/mutation-diff.ts`、`scripts/mutation-report.ts`）、それを呼ぶ`package.json`の`scripts`、`hk.pkl`、`.github/workflows`を変えたPRは、人が確かめます。テストを弱めずに判定を外せるためです。PRの概要欄に、変えた理由を書きます
+- テストの設定と準備のファイル（`vitest.config.*`、`setupFiles`、`globalSetup`）、TypeScriptの設定（`tsconfig*.json`）、mutatorの設定、`mutator.accepted.json`、判定のスクリプト（`scripts/mutation-diff.ts`、`scripts/mutation-report.ts`）、それを呼ぶ`package.json`の`scripts`、`lefthook.yml`、`.github/workflows`を変えたPRは、人が確かめます。テストを弱めずに判定を外せるためです。PRの概要欄に、変えた理由を書きます
 - 何も検出しない新しいテストは、手元でもCIでも警告します
 - 消したテストも警告します。他のテストが同じミュータントを検出していれば失敗にならないので、意図した削除かを確かめます
 - 手順は`node_modules/@mizchi/mutator/skills/mutation-test-loop/SKILL.md`に従います

@@ -162,7 +162,7 @@ rolldownを直接呼ぶ`scripts/build.ts`で、拡張機能の2つのバンド�
 - 基準も今の設定で作るので、`vitest.config.*`の`include`や`exclude`、`mutator.config.*`の対象を狭めた変更は、差分に現れない。テストファイルを残したまま集めないようにすると、テストを消したのと同じなのに通った。そこで、分岐点の設定で集めていたテストファイル（`vitest list --filesOnly`を、分岐点の設定と今の作業ツリーで動かして求める）と、対象だったソースファイル（mutatorと同じ既定と除外で求める）のうち、今もあるのに今の設定から外れたものを失敗にする。どちらも今の作業ツリーで求めるので、ファイルの名前を変えただけでは失敗しない
 - `excludedMutators`、`plugins`、`arid`などでミュータントの種類を減らした変更も、差分に現れない。テストを弱め、それが検出していたミュータントを設定で消すと通った。`tsconfig*.json`を変えてミュータントを`CompileError`にした変更も同じで、基準も今の`tsconfig`で作るので、両方で`CompileError`になって比べる対象から消える。設定のキーを並べて調べると、新しいキーで漏れるので、結果の集合で比べる。`mutator.config.*`、`tsconfig*.json`、`vitest.config.*`、今と分岐点のVitestの設定が読む`setupFiles`と`globalSetup`のどれかが分岐点と違えば、基準のworktreeでそれらを分岐点の物に戻す（依存のファイルは今のまま）。分岐点の設定でミュータントを実行せずに数え（mutatorの`dist/run.js`の`listMutants`）、今の設定の基準で`Killed`でないもの（今の設定で消えたものを含む）を`--only --kill-matrix`で実行する。`Timeout`を検出に含めると、外れても数えないので、`Killed`でないものを数える。そこで`Killed`なら、設定で比べる対象から外れたものである
 - 設定で外れたもののうち、検出していたテストに変えたテスト（下の項目と同じ数え方）を含むものは、今の作業ツリーの写し（追跡しているファイルと、無視していない未追跡のファイル）を一時ディレクトリに作り、設定を分岐点の物に戻して依存を入れ、`--only --kill-matrix`で実行し直す。今は検出されなければ失敗、検出されれば警告にする。前は、検出していたテストが変わっていれば失敗にしていたが、`excludedMutators`を足して、テストが読み込むソースのコメントを変えるだけで失敗した。今の作業ツリーで数えられないもの（ソースが変わったもの）は、ソースの変更なので判定の対象外とし、警告にする。実行し直しの結果が`Pending`、`Ignored`か結果が無ければ、確かめられないので失敗にする
-- `setupFiles`で`expect`を無力化するなど、テストの設定と準備のファイルを使うと、基準も同じ準備で作るので検出できない。判定のスクリプトや`package.json`の`scripts`を書き換えても外せる。機械では防ぎきれないので、テストの設定と準備のファイル、`tsconfig*.json`、mutatorの設定、判定のスクリプト、それを呼ぶ`package.json`、`hk.pkl`、`.github/workflows`が変わったら警告し、人が確かめる。CIは`package.json`の`scripts`を通さず、`node scripts/mutation-diff.ts`を直接呼ぶ
+- `setupFiles`で`expect`を無力化するなど、テストの設定と準備のファイルを使うと、基準も同じ準備で作るので検出できない。判定のスクリプトや`package.json`の`scripts`を書き換えても外せる。機械では防ぎきれないので、テストの設定と準備のファイル、`tsconfig*.json`、mutatorの設定、判定のスクリプト、それを呼ぶ`package.json`、`lefthook.yml`、`.github/workflows`が変わったら警告し、人が確かめる。CIは`package.json`の`scripts`を通さず、`node scripts/mutation-diff.ts`を直接呼ぶ
 - 関数を書き換えてそのテストも消すと、書き換えた箇所は変わったコードとして扱われ、検出できないミュータントの警告にはなるが失敗にはならない。生き残りを失敗にしない方針の帰結である。テストがファイルから読むデータの変更も検出しない
 - 差分の実行には、いつも`--kill-matrix`を付ける。mutatorは、前に検出したテストのどれかが変わっていなければ前の「検出した」をそのまま使う。負荷の高いときに、そのミュータントと関係の無いテストがたまたま落ちると、基準でそのテストも検出したテストに数えられ、本当に検出していたテストを弱めても見逃した（負荷をかけて再現すると、7回に1回ほど）。`--kill-matrix`を付けると、範囲の中の「検出した」のうち、前に`--kill-matrix`で実行していないものは使い回さず実行し直す（`node_modules/@mizchi/mutator-core`の`src/plan.ts`の`reuse`）。基準は`--kill-matrix`を付けずに作るので、範囲の中の「検出した」はすべて実行し直される。何も検出しない新しいテストも手元で見つかる
 - モジュールの直下の正規表現など、読み込みの時に一度だけ動くコードのミュータントは、どのテストが届くかが記録されないので、差分の実行に選ばれない。テストを残してアサーションだけを消すと、mutatorは前の「検出した」を残して見逃した。そこで、基準で検出したテストに変えたテストを含み、関数の中身が変わっておらず、今回確かめていない（`--kill-matrix`で実行した「検出した」ではない）ミュータントを、`--only --kill-matrix`で実行し直し、`Survived`か`NoCoverage`なら失敗にする。`Ignored`、`Pending`、結果が無いときと、基準のレポートやsnapshotが読めないときも失敗にする。検出の状態は、mutatorの`src/status.ts`の`Killed`、`Timeout`、`RuntimeError`に、`CompileError`を足す。ソースに型の注釈を足すだけで、前は`Killed`だったミュータントが`CompileError`になり、テストは弱くなっていないのに失敗したため
@@ -222,9 +222,9 @@ VS Codeの実行ファイルは、環境変数`VSCODE_EXECUTABLE`があればそ
 - Nixのflakeが、Node.js 24、pnpm 12、shellcheck、actionlintを固定する。E2E用の`e2e`シェルは、VS Codeとxvfbも加える。nixpkgsは安定版のチャンネルにし、7日以上前のrevに固定する
 - `.envrc`に`use flake`を置く。direnvは補助で、無くても`nix develop`で同じ環境に入れる
 - pnpmは、公開から7日以上経った版だけを入れる。依存のインストールスクリプトは、`allowBuilds`で許可したものだけを動かす
-- hkで、pre-commitに変更したファイルの整形とlint、pre-pushに`pnpm check`と差分のミューテーションテストを動かす。テストを弱めた変更はpushを止める。設定は`hk.pkl`にある
-- hkはnpmで配布されず、nixpkgsにも無いので、版を`mise.toml`に書き、`mise install`で入れる。Nixの開発環境はmiseを入れる。`pnpm install`の`prepare`は、hkがあれば`hk install`を実行し、無ければ案内だけを出してインストールを止めない。`scripts/check-env.ts`がhkの版を確かめる
-- `hk.pkl`は`hk:/Config.pkl`を読む。hk本体に入っている定義を使うので、設定を読むのにネットワークは要らない
+- 開発はLinuxかWSLの上で、Nixの開発環境で行う。開発の道具を入れる仕組みをNixとpnpmの2つに限るためである。Windowsの上で動くことは、CIの`check (Windows)`で確かめる
+- lefthookで、pre-commitに変更したファイルの整形とlint、pre-pushに`pnpm check`と差分のミューテーションテストを動かす。テストを弱めた変更はpushを止める。設定は`lefthook.yml`にある
+- lefthookはnpmで入れ、版を`package.json`で固定する。他のlintの道具と同じく、pnpmの供給網対策とDependabotの更新が効く。インストールスクリプトは動かさず(`allowBuilds`で`false`)、`pnpm install`の`prepare`が`lefthook install`を実行する
 
 ## CI
 
@@ -247,4 +247,5 @@ VS Codeの実行ファイルは、環境変数`VSCODE_EXECUTABLE`があればそ
 - 保存の入れ物としてのzipとSQLite。zipは、返信などを足すたびに全体を書き直す必要がある。SQLiteは、スキル側にsqlite3かPythonが要り、中身をテキストエディタで確かめられない。今要る操作(一覧と1回分を開く)はディレクトリで足りる。実行をまたぐ検索が要れば、ディレクトリから作り直せる索引として後から足す
 - 指摘の形式としてのReviewdog Diagnostic Format。2020年から提案の段階のままで、作者もSARIFを標準の候補に挙げている
 - MicrosoftのSARIF Viewer拡張。今のファイルに波線を出す作りで、編集で位置がずれる問題を解決しない。履歴、スナップショット、差分の前後の表示も無い
-- lefthook。利用者の指定でhkに置き換えた
+- hk。npmで配布されず、使っている安定版のnixpkgsには無いか古い版しか無いので、miseで入れる必要があった。開発環境をNixだけにするため、lefthookに戻した。以前lefthookをやめた理由は、pnpmの`trustPolicy: no-downgrade`が2.2.2を拒んだことだったが、2.2.4は通る
+- mise。hkを入れるためだけに使っていた

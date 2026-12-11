@@ -238,7 +238,7 @@ const isTestSetting = (file: string, setupFiles: ReadonlySet<string>): boolean =
   /^vitest\.config\.[^/]+$/u.test(file) || setupFiles.has(file)
 const isTypeScriptSetting = (file: string): boolean => /^tsconfig[^/]*\.json$/u.test(file)
 const isJudge = (file: string): boolean =>
-  ["scripts/mutation-diff.ts", "scripts/mutation-report.ts", "package.json", "hk.pkl"].includes(file) ||
+  ["scripts/mutation-diff.ts", "scripts/mutation-report.ts", "package.json", "lefthook.yml"].includes(file) ||
   file.startsWith(".github/workflows/")
 
 const settingChange = (file: string, setupFiles: ReadonlySet<string>): Annotation | undefined => {
@@ -271,7 +271,7 @@ const settingChange = (file: string, setupFiles: ReadonlySet<string>): Annotatio
       level: "warning",
       title: "テストを弱めた変更の判定が変わった",
       file,
-      message: `${file}が変わりました。判定のスクリプトや、それを呼ぶ所（package.jsonのscripts、hk.pkl、ワークフロー）を書き換えると、テストを弱めた変更を通せます。人が確かめてください。`
+      message: `${file}が変わりました。判定のスクリプトや、それを呼ぶ所（package.jsonのscripts、lefthook.yml、ワークフロー）を書き換えると、テストを弱めた変更を通せます。人が確かめてください。`
     }
   }
   return undefined

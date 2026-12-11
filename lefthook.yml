@@ -1,0 +1,32 @@
+# lefthookの設定(https://lefthook.dev/configuration/)。
+#
+# pre-commitは変更したファイルだけを整えてstageし直す。全体の検査はpre-pushで1回だけ動かす。
+# 一部だけstageしたファイルは、stageしていない変更を隠してから整える。
+
+pre-commit:
+  # 3つのjobが同じファイルを書き換えるので、直列に動かす。
+  piped: true
+  jobs:
+    - name: format
+      glob: "**/*.{ts,json,jsonc,md,yml,yaml,html,css}"
+      run: pnpm -s exec oxfmt --no-error-on-unmatched-pattern {staged_files}
+      stage_fixed: true
+    - name: markdown
+      glob: "**/*.md"
+      run: pnpm -s exec rumdl check --fix {staged_files}
+      stage_fixed: true
+    - name: ja-space
+      glob: "**/*.{md,ts,tsx,js,yml,yaml,toml,nix,json,html}"
+      run: node scripts/lint/ja-space/cli.ts --fix {staged_files}
+      stage_fixed: true
+
+pre-push:
+  # pnpm checkが通ってから、差分のミューテーションテストを動かす。
+  piped: true
+  jobs:
+    - name: check
+      run: pnpm check
+    # origin/mainとの分岐点で比べる相手を作り、差分のミューテーションテストを動かす。
+    # テストを弱めた変更があればpushを止める。検出できなかったミュータントは表示だけで止めない。
+    - name: mutation
+      run: pnpm mutation:diff

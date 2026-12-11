@@ -320,9 +320,9 @@ describe("reviewSettingChanges", () => {
     ).toEqual([
       "::warning file=vitest.config.ts,title=テストの設定が変わった::vitest.config.tsが変わりました。テストの設定と準備のファイルは、expectを無力化するなどして、テストを弱めずに判定を外せます。人が確かめてください。",
       "::warning file=test/setup.ts,title=テストの設定が変わった::test/setup.tsが変わりました。テストの設定と準備のファイルは、expectを無力化するなどして、テストを弱めずに判定を外せます。人が確かめてください。",
-      "::warning file=scripts/mutation-diff.ts,title=テストを弱めた変更の判定が変わった::scripts/mutation-diff.tsが変わりました。判定のスクリプトや、それを呼ぶ所（package.jsonのscripts、hk.pkl、ワークフロー）を書き換えると、テストを弱めた変更を通せます。人が確かめてください。",
-      "::warning file=scripts/mutation-report.ts,title=テストを弱めた変更の判定が変わった::scripts/mutation-report.tsが変わりました。判定のスクリプトや、それを呼ぶ所（package.jsonのscripts、hk.pkl、ワークフロー）を書き換えると、テストを弱めた変更を通せます。人が確かめてください。",
-      "::warning file=.github/workflows/ci.yml,title=テストを弱めた変更の判定が変わった::.github/workflows/ci.ymlが変わりました。判定のスクリプトや、それを呼ぶ所（package.jsonのscripts、hk.pkl、ワークフロー）を書き換えると、テストを弱めた変更を通せます。人が確かめてください。"
+      "::warning file=scripts/mutation-diff.ts,title=テストを弱めた変更の判定が変わった::scripts/mutation-diff.tsが変わりました。判定のスクリプトや、それを呼ぶ所（package.jsonのscripts、lefthook.yml、ワークフロー）を書き換えると、テストを弱めた変更を通せます。人が確かめてください。",
+      "::warning file=scripts/mutation-report.ts,title=テストを弱めた変更の判定が変わった::scripts/mutation-report.tsが変わりました。判定のスクリプトや、それを呼ぶ所（package.jsonのscripts、lefthook.yml、ワークフロー）を書き換えると、テストを弱めた変更を通せます。人が確かめてください。",
+      "::warning file=.github/workflows/ci.yml,title=テストを弱めた変更の判定が変わった::.github/workflows/ci.ymlが変わりました。判定のスクリプトや、それを呼ぶ所（package.jsonのscripts、lefthook.yml、ワークフロー）を書き換えると、テストを弱めた変更を通せます。人が確かめてください。"
     ])
   })
 })

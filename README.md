@@ -37,7 +37,7 @@
 | lintと整形       | oxlint（型情報あり）、oxfmt、fallow、rumdl、カスタムlint 4種                                                                 |
 | テスト           | Vitest（単体と結合）、TanStack Oracles（法則のテスト）、Playwright（実際のエディタでE2E）、mutator（ミューテーションテスト） |
 | パッケージ       | `@vscode/vsce`                                                                                                               |
-| 開発環境         | Nix flake、pnpm、hk（miseで入れる）、direnv（任意）                                                                          |
+| 開発環境         | Nix flake（LinuxかWSL）、pnpm、lefthook、direnv（任意）                                                                      |
 | CI               | GitHub Actions（LinuxとWindows）、CodeQL、Dependabot                                                                         |
 
 採用しなかったものと、その理由は[docs/design.md](docs/design.md)にあります。
@@ -46,8 +46,7 @@
 
 ```sh
 nix develop          # またはdirenvで自動に
-mise install         # hk(Gitのフック)を入れる。版はmise.toml
-pnpm install         # hkがあれば、Gitのフックも入る
+pnpm install         # Gitのフック(lefthook)も入る
 pnpm check           # lint、型検査、テスト、ビルド、サイズの上限、.vsixの中身
 pnpm test:e2e        # E2E。LinuxではNixの`.#e2e`シェルの中でxvfb-run -aを付ける
 pnpm mutation:diff   # origin/mainとの分岐点と比べ、テストを弱めた変更なら失敗する
@@ -56,7 +55,7 @@ pnpm oracle:gaps     # TanStack Oraclesの法則が見分けられない変異�
 pnpm package         # .vsixを作る
 ```
 
-Nixを使わない場合は、`.node-version`の版のNode.jsと、`package.json`の`packageManager`の版のpnpmと、`mise.toml`の版のhkを入れます。hkは[mise](https://mise.jdx.dev/)で入れるのが簡単です。WindowsではGit for Windowsが要ります。
+開発はLinuxかWSLの上で、Nixの開発環境で行います。Windowsでは、WSLの中でリポジトリをWSLのファイルシステム(`~/`の下)に置き、VS CodeのWSL拡張機能で開きます。`/mnt/c`の下に置くと、ファイルの読み書きが遅くなります。Windowsの上で動くことは、CIの`check (Windows)`で確かめます。
 
 `pnpm build`が、スキルの書き出しスクリプトを`skills/swarm-review/scripts/swarm-review.mjs`に作ります。生成物なのでGitには入れません。
 
@@ -79,7 +78,7 @@ Nixを使わない場合は、`.node-version`の版のNode.jsと、`package.json
   - テストの設定と準備のファイル（`vitest.config.*`と、それが読む`setupFiles`と`globalSetup`）。たとえば`setupFiles`で`expect`を無力化すると、基準も同じ準備で作るので検出できません
   - mutatorの設定（`mutator.config.*`）と`mutator.accepted.json`。ミュータントの種類を減らす変更は上のとおり機械でも確かめますが、検出していたテストが変わっていなければ警告に留めます
   - TypeScriptの設定（`tsconfig*.json`）。型の合わないミュータントは`CompileError`になって比べる対象から外れます。上のとおり機械でも確かめます
-  - 判定のスクリプト（`scripts/mutation-diff.ts`、`scripts/mutation-report.ts`）と、それを呼ぶ`package.json`、`hk.pkl`、`.github/workflows`
+  - 判定のスクリプト（`scripts/mutation-diff.ts`、`scripts/mutation-report.ts`）と、それを呼ぶ`package.json`、`lefthook.yml`、`.github/workflows`
   - Vitestの`testNamePattern`など、テストファイルは集めたままテストを外す設定。テストファイルを集めなくなったときだけを機械で確かめるので、これは警告と人の確認に頼ります
 - 次の場合は、方針の帰結として失敗しません、または検出しません
   - 関数を書き換えて、そのテストも消した場合。書き換えた箇所は変わったコードなので、検出できないミュータントの警告になり、失敗にはなりません
@@ -102,7 +101,7 @@ Nixを使わない場合は、`.node-version`の版のNode.jsと、`package.json
 次を消し、`pnpm remove @mizchi/mutator`を実行します。
 
 - `package.json`の`mutation`、`mutation:diff`、`mutation:selftest`、`scripts/mutation-diff.ts`、`scripts/mutation-diff-selftest.ts`、`scripts/mutation-report.ts`とそのテスト、`scripts/fixtures/mutation-report-*.json`
-- `hk.pkl`の`mutation`と、`.github/workflows/ci.yml`の`Mutation tests`の3ステップと`fetch-depth: 0`
+- `lefthook.yml`の`mutation`と、`.github/workflows/ci.yml`の`Mutation tests`の3ステップと`fetch-depth: 0`
 - `scripts/lint/no-suppress/rule.ts`の`mutator-disable`と`Stryker disable`、そのテストとREADMEの記述（残しても害はない）
 - `mutator.config.json`と`mutator.accepted.json`
 - `.mutator`の除外（`.gitignore`、`.oxlintrc.json`、`.rumdl.toml`、`.fallowrc.json`、`scripts/lint/shared/files.ts`）
