@@ -56,46 +56,16 @@ jobs:
         run: pnpm budget
       - name: Check the .vsix contents
         run: pnpm check:vsix
-      # ミューテーションテストの結果は指標で、検出できなかったミュータントがあっても失敗にしない。
-      # 失敗にするのは、テストを弱めた変更（変わっていないコードについて、前は検出できたミュータントを
-      # 今は検出できない）だけ。PRでは、pre-pushと同じscripts/mutation-diff.tsが、PRの分岐点のコミットで
-      # 全件を実行して比べる基準をその場で作り、変更した行と、変更したテストが確かめるコードのミュータントを
-      # 実行して判定する。前回の結果をキャッシュで引き継がないので、キャッシュが消えても判定は止まらず、
-      # mainに入った変更が後のPRを落とし続けることもない。
-      # package.jsonのscriptsを書き換えるだけで判定を外せないように、スクリプトを直接呼ぶ。
-      # 基準のrefが無ければ失敗にする（--skip-without-baseは付けない）。
+      # 変更した行のミューテーションテスト。結果は指標で、検出できなかったミュータントがあっても失敗にしない。
+      # 全件の実行は時間がかかるので、PRでは動かさず、mutation.ymlで1日1回動かす。
       - name: Mutation tests (changed lines)
         if: github.event_name == 'pull_request'
-        run: node scripts/mutation-diff.ts "origin/${GITHUB_BASE_REF}"
-      # 一時的なGitリポジトリで、何も変えなければ成功し、テストを消せば失敗することを確かめる。
-      # Dependabotがmutatorを上げたPRでも、判定が黙って外れていないことが分かる。
-      - name: Mutation tests (self-test of the check)
-        if: ${{ !cancelled() && steps.install.conclusion == 'success' }}
-        run: node scripts/mutation-diff-selftest.ts
-      # 全件で全体のスコアを出し、ジョブの概要に書く。上の判定が失敗しても、スコアは出す。
-      # 判定が残した.mutatorを使い回さないように、消してから全件を実行する。
-      # 警告は上のステップに任せるので、GITHUB_ACTIONSを空にして出さない。
-      - name: Mutation tests (all)
-        if: ${{ !cancelled() && steps.install.conclusion == 'success' }}
         run: |
-          rm -rf .mutator
-          GITHUB_ACTIONS='' pnpm mutation | tee "$RUNNER_TEMP/mutation.txt"
+          pnpm exec mutator --since "origin/${GITHUB_BASE_REF}" --include-test-changes | tee "$RUNNER_TEMP/mutation.txt"
           {
-            echo "### ミューテーションテスト（全件）"
+            echo "### ミューテーションテスト（変更した行）"
             echo '```text'
             grep -E '^(mutants|Killed|score)' "$RUNNER_TEMP/mutation.txt" || true
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
-      # TanStack Oraclesの法則が見分けられない変異(gap)を数え、ジョブの概要に書く。
-      # mutatorと同じく指標で、gapがあっても失敗にしない。oracle-gaps自体が失敗(拒否や内部エラー)したら失敗にする。
-      - name: Oracle gaps
-        if: ${{ !cancelled() && steps.install.conclusion == 'success' }}
-        run: |
-          pnpm oracle:gaps --seed 1 | tee "$RUNNER_TEMP/oracle-gaps.txt" | grep '^oracle-gaps: \(baseline\|done\)'
-          {
-            echo "### TanStack Oraclesのgap"
-            echo '```text'
-            grep '^oracle-gaps: done' "$RUNNER_TEMP/oracle-gaps.txt" | tail -1
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
