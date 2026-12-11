@@ -1,65 +1,67 @@
-import { differs, oracleProperty, pass, violation } from "@tanstack/oracles"
+import { differs, pass, violation } from "@tanstack/oracles"
 import type { Log } from "sarif"
 import { describe, expect, it } from "vitest"
-import { observeOutcome } from "../layers/test/oracles.ts"
+import { observeOutcome, oracleProperty } from "../layers/test/oracles.ts"
 import { rawRun, sampleRun, toRun } from "../layers/test/runs.ts"
 import { isObject } from "./json-reader.ts"
 import { parseSarif } from "./parse-run.ts"
 import { renderSarif, toSarif } from "./review-run.ts"
 
-oracleProperty({
-  id: "sarif/round-trip",
-  law: {
-    statement: "実行をresults.sarifに書いて読むと、元の実行と同じになる",
-    authority: "docs/review-run-format.md「results.sarifの例」と「SARIFの各項目の使い方」",
-    limits: "他のツールが書いたSARIF(独自項目の無いもの、resultsの並びが違うもの)を読めることは確かめない"
-  },
-  owns: ["src/core/review-run.ts#renderSarif", "src/core/parse-run.ts#parseSarif"],
-  histories: {
-    arbitrary: rawRun,
-    runs: 150,
-    fixedSeeds: [11, 12],
-    states: ["diff", "no-findings", "partial-region"],
-    constructed: [
-      { name: "差分", enters: ["diff"], build: (raw) => ({ ...raw, kind: "diff" as const }) },
-      { name: "指摘なし", enters: ["no-findings"], build: (raw) => ({ ...raw, findings: [] }) },
-      {
-        name: "行だけの位置",
-        enters: ["partial-region"],
-        build: (raw) => ({
-          ...raw,
-          findings: [
-            {
-              criterion: 0,
-              file: 0,
-              level: "note" as const,
-              message: "変数名が役割を表していない。",
-              startLine: 3,
-              lines: 0,
-              startColumn: undefined,
-              width: undefined
-            }
-          ]
-        })
+oracleProperty(
+  {
+    id: "sarif/round-trip",
+    law: {
+      statement: "実行をresults.sarifに書いて読むと、元の実行と同じになる",
+      authority: "docs/review-run-format.md「results.sarifの例」と「SARIFの各項目の使い方」",
+      limits: "他のツールが書いたSARIF(独自項目の無いもの、resultsの並びが違うもの)を読めることは確かめない"
+    },
+    owns: ["src/core/review-run.ts#renderSarif", "src/core/parse-run.ts#parseSarif"],
+    histories: {
+      arbitrary: rawRun,
+      runs: 150,
+      fixedSeeds: [11, 12],
+      states: ["diff", "no-findings", "partial-region"],
+      constructed: [
+        { name: "差分", enters: ["diff"], build: (raw) => ({ ...raw, kind: "diff" as const }) },
+        { name: "指摘なし", enters: ["no-findings"], build: (raw) => ({ ...raw, findings: [] }) },
+        {
+          name: "行だけの位置",
+          enters: ["partial-region"],
+          build: (raw) => ({
+            ...raw,
+            findings: [
+              {
+                criterion: 0,
+                file: 0,
+                level: "note" as const,
+                message: "変数名が役割を表していない。",
+                startLine: 3,
+                lines: 0,
+                startColumn: undefined,
+                width: undefined
+              }
+            ]
+          })
+        }
+      ]
+    },
+    resolve: toRun,
+    model: (run) => ({ ok: true, run }),
+    driver: (run, observe) => {
+      if (run.kind === "diff") observe("reach", "diff")
+      if (run.findings.length === 0) observe("reach", "no-findings")
+      if (run.findings.some((finding) => finding.region.startColumn === undefined)) observe("reach", "partial-region")
+      observeOutcome(observe, "parsed", () => parseSarif(renderSarif(run)))
+    },
+    check: (_run, observations, expected) => {
+      const parsed = observations.find((entry) => entry.checkpoint === "parsed")?.value
+      if (parsed === undefined) {
+        return violation("parsed", "読み込みの結果がありません", "round trip")
       }
-    ]
-  },
-  resolve: toRun,
-  model: (run) => ({ ok: true, run }),
-  driver: (run, observe) => {
-    if (run.kind === "diff") observe("reach", "diff")
-    if (run.findings.length === 0) observe("reach", "no-findings")
-    if (run.findings.some((finding) => finding.region.startColumn === undefined)) observe("reach", "partial-region")
-    observeOutcome(observe, "parsed", () => parseSarif(renderSarif(run)))
-  },
-  check: (_run, observations, expected) => {
-    const parsed = observations.find((entry) => entry.checkpoint === "parsed")?.value
-    if (parsed === undefined) {
-      return violation("parsed", "読み込みの結果がありません", "round trip")
+      return differs("parsed", "round trip", parsed, expected) ?? pass
     }
-    return differs("parsed", "round trip", parsed, expected) ?? pass
   },
-  calibrations: [
+  [
     {
       name: "指摘の観点を取り違えた答え",
       law: "round trip",
@@ -84,7 +86,7 @@ oracleProperty({
       }
     }
   ]
-})
+)
 
 const DELETE = Symbol("delete")
 type Key = string | number

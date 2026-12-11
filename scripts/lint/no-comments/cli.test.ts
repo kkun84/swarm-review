@@ -12,6 +12,7 @@ describe("run", () => {
     expect(exitCode).toBe(1)
     expect(output).toContain("a.ts:1:1: comment is not allowed")
     expect(output).toContain("no-comments: 1 violation(s) found")
+    expect(output).toContain("名前、型、関数とモジュールの分け方、テストで表す")
   })
 
   it("コメントが無ければ終了コード0", () => {

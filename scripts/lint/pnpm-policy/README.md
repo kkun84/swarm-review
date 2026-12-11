@@ -16,6 +16,8 @@ pnpmの供給網対策の設定が、消されたり緩められたりしてい�
 | `blockExoticSubdeps` | `true`           | 依存の依存がGitやURLから入るのを拒む                                          |
 | `allowBuilds`        | 下の表のみ`true` | インストールスクリプトを動かすパッケージを限る                                |
 
+`package.json`の`dependencies`、`devDependencies`、`optionalDependencies`と、`pnpm-workspace.yaml`の`overrides`の版は、`1.2.3`の形で完全に固定します。`^`や`~`の範囲を書くと、ロックファイルを作り直した時に、検証していない版が入るためです。
+
 コマンドの`--config.<key>`、`--no-frozen-lockfile`などで、設定を一時的に上書きすることも禁止します。
 
 ## インストールスクリプトを許すパッケージ
