@@ -444,7 +444,7 @@ describe("parseSarif の誤りの場所", () => {
     "%sが壊れていれば、その場所を理由の先頭に書く",
     (name, path, replacement) => {
       const parsed = parseEdited(path, replacement)
-      expect(parsed.ok ? "" : parsed.reason).toMatch(new RegExp(`^${name.replaceAll(/[.[\]]/gu, "\\$&")}: `, "u"))
+      expect(parsed.ok ? "" : parsed.reason.slice(0, name.length + 2)).toBe(`${name}: `)
     }
   )
 
@@ -463,7 +463,7 @@ describe("parseSarif の誤りの場所", () => {
     "差分の%sが壊れていれば、その場所を理由の先頭に書く",
     (name, path, replacement) => {
       const parsed = parseSarif(JSON.stringify(setAt(sarifOf(diff), path, replacement)))
-      expect(parsed.ok ? "" : parsed.reason).toMatch(new RegExp(`^${name.replaceAll(/[.[\]]/gu, "\\$&")}: `, "u"))
+      expect(parsed.ok ? "" : parsed.reason.slice(0, name.length + 2)).toBe(`${name}: `)
     }
   )
 })
