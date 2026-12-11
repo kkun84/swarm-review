@@ -37,7 +37,8 @@ const executable = (): string => {
   return path
 }
 
-const writeFiles = async (root: string, files: Readonly<Record<string, string>>): Promise<void> => {
+/** ファイルを書く。キーは`root`からの相対パス。 */
+export const writeFiles = async (root: string, files: Readonly<Record<string, string>>): Promise<void> => {
   for (const [path, content] of Object.entries(files)) {
     await mkdir(dirname(join(root, path)), { recursive: true })
     await writeFile(join(root, path), content)

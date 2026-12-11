@@ -1,9 +1,14 @@
 {
   "displayName": "Swarm Review",
-  "description": "Effectで書くSwarm Review",
-  "command.createNote.title": "ノートを作成",
+  "description": "エージェントのスキルで多数の観点のコードレビューを並列に行い、保存した結果を読み取り専用で見る。",
   "command.category": "Swarm Review",
+  "command.refresh.title": "履歴を読み直す",
+  "command.open.title": "レビュー結果を開く",
+  "command.deleteRun.title": "レビューを削除",
+  "command.revealRun.title": "エクスプローラーで表示",
+  "viewContainer.title": "Swarm Review",
+  "view.history.name": "レビュー履歴",
+  "view.history.welcome": "まだレビューがありません。\nチャットで/swarm-reviewを送ると、全ての観点で並列にレビューします。結果は履歴フォルダに保存され、ここに表示されます。",
   "config.title": "Swarm Review",
-  "config.notes.folder.description": "ノートの保存先にするワークスペース内のフォルダ名。",
-  "config.notes.author.description": "ノートに記録する著者名。空の場合、デスクトップ版はOSのユーザー名を使います。"
+  "config.historyFolder.description": "レビュー結果を保存するワークスペース内のフォルダ。swarm-reviewスキルの--historyと同じフォルダにします。"
 }

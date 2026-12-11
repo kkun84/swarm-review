@@ -1,10 +1,10 @@
 # AGENTS.md
 
-Effect v4で書くVS Code拡張機能の雛形です。設計は[docs/design.md](docs/design.md)にあります。
+レビュー観点のMarkdownで並列にコードレビューするスキルと、その結果のビューアーを持つVS Code拡張機能です。Effect v4で書いています。設計は[docs/design.md](docs/design.md)に、結果の保存形式は[docs/review-run-format.md](docs/review-run-format.md)にあります。
 
 ## 環境
 
-- Node.jsの版は`.node-version`に、pnpmの版は`package.json`の`packageManager`に固定しています。Nixがあれば`nix develop`で揃います。
+- Node.jsの版は`.node-version`に、pnpmの版は`package.json`の`packageManager`に、hkの版は`mise.toml`に固定しています。Nixがあれば`nix develop`で揃い、hkは`mise install`で入ります。
 - 版が合っているかは`pnpm check-env`で確かめます。
 
 ## 完了の条件
@@ -24,18 +24,32 @@ Effect v4で書くVS Code拡張機能の雛形です。設計は[docs/design.md]
 - 「テストファイルを集めなくなった」「ミューテーションテストの対象から外れた」で失敗したら、`vitest.config.*`か`mutator.config.*`の`include`と`exclude`を戻します。テストやコードが要らないなら、設定で外さずにファイルごと消します
 - 「判定と合わないmutatorの設定」で失敗したら、挙げられた項目を`mutator.config.*`から外します
 - 「実行し直しの結果が想定外」「設定で外れたミュータントを確かめられなかった」「実行しなかったミュータントがある」「ミューテーションテストの結果を読めなかった」で失敗したら、上に表示されたmutatorの出力から原因を直します。黙って通す変更はしません
-- テストの設定と準備のファイル（`vitest.config.*`、`setupFiles`、`globalSetup`）、TypeScriptの設定（`tsconfig*.json`）、mutatorの設定、`mutator.accepted.json`、判定のスクリプト（`scripts/mutation-diff.ts`、`scripts/mutation-report.ts`）、それを呼ぶ`package.json`の`scripts`、`lefthook.yml`、`.github/workflows`を変えたPRは、人が確かめます。テストを弱めずに判定を外せるためです。PRの概要欄に、変えた理由を書きます
+- テストの設定と準備のファイル（`vitest.config.*`、`setupFiles`、`globalSetup`）、TypeScriptの設定（`tsconfig*.json`）、mutatorの設定、`mutator.accepted.json`、判定のスクリプト（`scripts/mutation-diff.ts`、`scripts/mutation-report.ts`）、それを呼ぶ`package.json`の`scripts`、`hk.pkl`、`.github/workflows`を変えたPRは、人が確かめます。テストを弱めずに判定を外せるためです。PRの概要欄に、変えた理由を書きます
 - 何も検出しない新しいテストは、手元でもCIでも警告します
 - 消したテストも警告します。他のテストが同じミュータントを検出していれば失敗にならないので、意図した削除かを確かめます
 - 手順は`node_modules/@mizchi/mutator/skills/mutation-test-loop/SKILL.md`に従います
 - 等価ミュータントだけを`pnpm exec mutator accept <key> --reason <理由>`で`mutator.accepted.json`に記録します。キーは`pnpm exec mutator --reporter agent`の`gaps[].key`にあります。テストを弱めた変更を通すために記録してはいけません。ミューテーションテストから外すものは、コメントではなく`mutator.config.json`の`exclude`に書きます。PRで`mutator.config.*`か`mutator.accepted.json`を変えると、CIが警告を出します
+
+## 保存形式
+
+- `results.sarif`の形を変えたら、`docs/review-run-format.md`も同じ変更で直します。既存のレビュー拡張機能など、他の道具がこの文書に従って書くためです
+- 読めなくなる変更(項目の削除、意味の変更)は`formatVersion`を上げます。項目を足すだけなら上げません
+- スキルの指摘ファイル(`.work/findings`)の形を変えたら、`skills/swarm-review/SKILL.md`も直します
+
+## TanStack Oracles
+
+- `src/core`の約束は、`@tanstack/oracles`の`oracleProperty`で法則として書きます。手順は`node_modules/@tanstack/oracles/skills/oracles-design/SKILL.md`にあります
+- 法則には`calibrations`を付け、わざと間違えた答えを拒むことを確かめます
+- 入力の生成器は縮約の時に値から元を辿れるもの(`fc.record`、候補からの選択)で組み、`resolve`で整合の取れた値にします
+- ドライバーは本番の関数を`observeOutcome`(`src/layers/test/oracles.ts`)で呼び、例外も観察として記録します
+- `pnpm oracle:gaps`のgapは指標で、失敗にはなりません。gapを減らす時は、行を直さず、見えていない法則を足します
 
 ## 層の分け方
 
 - `src/core`: 純粋な関数。VS Code、Node.js、Effectのサービスに依存しない
 - `src/services`: 拡張機能の手順。外部とのやりとりは`ports.ts`のサービスを通す
 - `src/layers`: サービスの実装。`vscode`はVS CodeのAPI、`node`と`web`は実行環境ごとの差分、`test`はテスト用
-- `src/entrypoints`: `activate`とコマンドの登録だけを書く
+- `src/entrypoints`: `activate`とコマンドの登録だけを書く。`cli`はスキルの書き出しスクリプトの入口
 
 境界はfallowが検査します。Node.jsの組み込みモジュールは`src/layers/node`の中でだけ使えます。Web版でも動かすため、ファイルの読み書きは`vscode.workspace.fs`を使います。
 

@@ -9,9 +9,9 @@ export class Workbench {
     this.window = window
   }
 
-  /** コマンドパレットからコマンドを実行する。`title`は「カテゴリ: 名前」の形。 */
-  async runCommand(title: string): Promise<void> {
-    const option = this.window.getByRole("option", { name: new RegExp(`^${title}`, "u") })
+  /** コマンドパレットからコマンドを実行する。`title`で絞り込み、`name`に合う候補を選ぶ。 */
+  async runCommand(title: string, name: RegExp = new RegExp(`^${title}`, "u")): Promise<void> {
+    const option = this.window.getByRole("option", { name })
     // 起動の直後は、拡張機能のコマンドがまだパレットに載っていないことがある。載るまで開き直す。
     await expect(async () => {
       await this.window.keyboard.press("Escape")
@@ -22,20 +22,43 @@ export class Workbench {
     await option.click()
   }
 
-  /** 拡張機能が出した入力欄に答える。 */
-  async answerInput(text: string): Promise<void> {
-    await this.quickInput.fill(text)
-    await this.quickInput.press("Enter")
-  }
-
-  /** 右下に出た通知。 */
-  notification(text: string | RegExp): Locator {
-    return this.window.locator(".notifications-toasts").getByText(text)
+  /** キーボードで文字を打つ。 */
+  async type(text: string): Promise<void> {
+    await this.window.keyboard.type(text)
   }
 
   /** エディタのタブ。 */
   editorTab(name: string | RegExp): Locator {
     return this.window.getByRole("tab", { name })
+  }
+
+  /** Swarm Reviewの履歴ビューを開く。 */
+  async openHistory(): Promise<Locator> {
+    // アクティビティバーの項目は、ウィンドウが狭いと「Additional Views」に隠れるので、コマンドで開く。
+    await this.runCommand("Focus on Review History View", /Focus on Review History View/u)
+    const view = this.window.locator(".part.sidebar")
+    await expect(view.getByRole("heading", { name: /Review History/u })).toBeVisible()
+    return view
+  }
+
+  /** ツリーの行。 */
+  treeItem(container: Locator, name: string | RegExp): Locator {
+    return container.getByRole("treeitem", { name })
+  }
+
+  /** いま操作しているエディタの本文。 */
+  get activeEditorText(): Locator {
+    return this.window.locator(".editor-group-container.active .monaco-editor .view-lines").first()
+  }
+
+  /** エディタの中に出たコメントのスレッド。 */
+  commentThread(text: string | RegExp): Locator {
+    return this.window.locator(".review-widget").filter({ hasText: text })
+  }
+
+  /** 差分エディタ。 */
+  get diffEditor(): Locator {
+    return this.window.locator(".monaco-diff-editor").first()
   }
 
   private get quickInput(): Locator {

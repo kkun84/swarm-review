@@ -1,24 +1,19 @@
 import { Schema } from "effect"
+import { isSafeRelativePath, normalizePath } from "../core/paths.ts"
 
-export const DEFAULT_NOTES_FOLDER = "notes"
+/** 履歴ルートの既定値。スキルの書き出しスクリプトの既定値と同じ。 */
+export const DEFAULT_HISTORY_FOLDER = ".review-history"
 
-export interface NoteSettings {
-  readonly folder: string
-  /** 空文字は「設定されていない」。 */
-  readonly author: string
+export interface ViewerSettings {
+  /** ワークスペースからの相対パス。 */
+  readonly historyFolder: string
 }
 
-const isAbsolute = (value: string): boolean => /^(?:[/\\]|[A-Za-z]:[/\\])/u.test(value)
-
 /** ワークスペースの中を指す、空でない相対パス。 */
-export const NotesFolder = Schema.String.pipe(
+export const HistoryFolder = Schema.String.pipe(
   Schema.check(
     Schema.makeFilter((value: string) =>
-      value.trim() !== "" && !value.split(/[/\\]/u).includes("..") && !isAbsolute(value)
-        ? undefined
-        : "must be a relative folder inside the workspace"
+      isSafeRelativePath(normalizePath(value)) ? undefined : "must be a relative folder inside the workspace"
     )
   )
 )
-
-export const NotesAuthor = Schema.String

@@ -5,7 +5,14 @@
   "private": true,
   "description": "%description%",
   "categories": [
+    "AI",
     "Other"
+  ],
+  "keywords": [
+    "agent skills",
+    "code review",
+    "copilot",
+    "sarif"
   ],
   "license": "MIT",
   "repository": {
@@ -26,6 +33,7 @@
     "mutation": "mutator",
     "mutation:diff": "node scripts/mutation-diff.ts --skip-without-base",
     "mutation:selftest": "node scripts/mutation-diff-selftest.ts",
+    "oracle:gaps": "oracle-gaps --package . --source src/core/position.ts,src/core/review-run.ts,src/core/parse-run.ts,src/core/assemble.ts,src/core/file-tree.ts --out .oracle-gaps",
     "build": "node scripts/build.ts",
     "budget": "node scripts/budget.ts",
     "package": "node scripts/package.ts && node scripts/check-vsix.ts",
@@ -33,7 +41,7 @@
     "check-env": "node scripts/check-env.ts",
     "check:vsix": "node scripts/check-vsix.ts",
     "check": "pnpm -s lint && pnpm -s typecheck && pnpm -s test:coverage && pnpm -s build && pnpm -s budget && pnpm -s check:vsix",
-    "prepare": "lefthook install"
+    "prepare": "node scripts/install-hooks.ts"
   },
   "dependencies": {
     "effect": "4.1.2"
@@ -43,13 +51,15 @@
     "@effect/vitest": "4.1.2",
     "@mizchi/mutator": "0.4.5",
     "@playwright/test": "1.65.0",
+    "@tanstack/oracles": "0.0.1",
     "@types/node": "24.19.2",
+    "@types/sarif": "2.1.7",
     "@types/vscode": "1.116.0",
     "@vitest/coverage-v8": "5.1.0",
     "@vscode/test-electron": "3.1.0",
     "@vscode/vsce": "4.1.0",
     "fallow": "3.41.0",
-    "lefthook": "2.2.1",
+    "fast-check": "4.11.0",
     "oxfmt": "0.77.0",
     "oxlint": "1.92.0",
     "oxlint-tsgolint": "7.0.2006",
@@ -64,27 +74,107 @@
   "contributes": {
     "commands": [
       {
-        "command": "swarmReview.createNote",
-        "title": "%command.createNote.title%",
+        "command": "swarmReview.refresh",
+        "title": "%command.refresh.title%",
+        "category": "%command.category%",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "swarmReview.open",
+        "title": "%command.open.title%",
         "category": "%command.category%"
+      },
+      {
+        "command": "swarmReview.deleteRun",
+        "title": "%command.deleteRun.title%",
+        "category": "%command.category%",
+        "icon": "$(trash)"
+      },
+      {
+        "command": "swarmReview.revealRun",
+        "title": "%command.revealRun.title%",
+        "category": "%command.category%",
+        "icon": "$(folder-opened)"
       }
     ],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "swarmReview",
+          "title": "%viewContainer.title%",
+          "icon": "$(checklist)"
+        }
+      ]
+    },
+    "views": {
+      "swarmReview": [
+        {
+          "id": "swarmReview.history",
+          "name": "%view.history.name%",
+          "icon": "$(history)"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "swarmReview.history",
+        "contents": "%view.history.welcome%"
+      }
+    ],
+    "menus": {
+      "commandPalette": [
+        {
+          "command": "swarmReview.open",
+          "when": "false"
+        },
+        {
+          "command": "swarmReview.deleteRun",
+          "when": "false"
+        },
+        {
+          "command": "swarmReview.revealRun",
+          "when": "false"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "swarmReview.refresh",
+          "when": "view == swarmReview.history",
+          "group": "navigation"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "swarmReview.revealRun",
+          "when": "view == swarmReview.history && viewItem == run",
+          "group": "inline@1"
+        },
+        {
+          "command": "swarmReview.deleteRun",
+          "when": "view == swarmReview.history && viewItem == run",
+          "group": "inline@2"
+        }
+      ]
+    },
     "configuration": {
       "title": "%config.title%",
       "properties": {
-        "swarmReview.notes.folder": {
+        "swarmReview.historyFolder": {
           "type": "string",
-          "default": "notes",
-          "description": "%config.notes.folder.description%"
-        },
-        "swarmReview.notes.author": {
-          "type": "string",
-          "default": "",
-          "description": "%config.notes.author.description%"
+          "default": ".review-history",
+          "description": "%config.historyFolder.description%"
         }
       }
-    }
+    },
+    "chatSkills": [
+      {
+        "path": "./skills/swarm-review/SKILL.md"
+      }
+    ]
   },
+  "activationEvents": [
+    "onStartupFinished"
+  ],
   "engines": {
     "node": "^24.22.1",
     "pnpm": "12.9.0",

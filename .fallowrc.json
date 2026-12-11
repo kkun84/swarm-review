@@ -1,13 +1,15 @@
 // 既定から変えた設定の理由はdocs/lint-history.mdにある。
 {
   "$schema": "./node_modules/fallow/schema.json",
-  "entry": ["src/entrypoints/node/extension.ts", "src/entrypoints/web/extension.ts"],
+  "entry": ["src/entrypoints/node/extension.ts", "src/entrypoints/web/extension.ts", "src/entrypoints/cli/swarm-review.ts"],
   // 拡張機能の外で動く道具。テスト、E2E、ビルドやlintのスクリプト。
   "supportEntry": ["scripts/*.ts", "scripts/lint/*/cli.ts", "e2e/**/*.spec.ts", "*.config.ts", "src/**/*.test.ts", "scripts/**/*.test.ts"],
-  "ignorePatterns": ["dist/**", "out/**", "coverage/**", ".mutator/**", "test-results/**", ".vscode-test/**", ".ref/**"],
+  "ignorePatterns": ["dist/**", "out/**", "coverage/**", ".mutator/**", ".oracle-gaps/**", "test-results/**", ".vscode-test/**", ".ref/**"],
   // @effect/tsgoはscripts/typecheck.tsがバイナリとして呼び、@effect/language-serviceは
   // tsconfig.jsonのプラグインとして読み込むので、fallowからは使っているように見えない。
   "ignoreDependencies": ["@effect/language-service", "@effect/tsgo"],
+  // hkはnpmの外(mise)で入れる。scripts/check-env.tsとscripts/install-hooks.tsが呼ぶ。
+  "ignoreBinaries": ["hk"],
   "rulePacks": ["architecture.rules.json"],
   // テストは、準備、実行、確認が1か所で読めることを優先し、重複を許す。
   "duplicates": {
@@ -60,6 +62,11 @@
         "name": "entrypoints-web",
         "patterns": ["src/entrypoints/web/**"]
       },
+      // スキルの書き出しスクリプト。拡張機能ではなく、エージェントがNode.jsで動かす。
+      {
+        "name": "entrypoints-cli",
+        "patterns": ["src/entrypoints/cli/**"]
+      },
       {
         "name": "e2e",
         "patterns": ["e2e/**"]
@@ -105,6 +112,10 @@
       {
         "from": "entrypoints-web",
         "allow": ["entrypoints-shared", "layers-vscode", "layers-web", "services", "core"]
+      },
+      {
+        "from": "entrypoints-cli",
+        "allow": ["layers-node", "services", "core"]
       },
       {
         "from": "unit-tests",

@@ -1,0 +1,82 @@
+import { expect, test } from "./fixtures.ts"
+import type { ExtensionKind } from "./vscode.ts"
+import { reviewedWorkspace } from "./review-runs.ts"
+
+const criteria = {
+  "review-criteria/naming.md": "# 命名規則\n変数名は役割を表す。\n",
+  "review-criteria/security/input.md": "# 入力検証\n"
+}
+
+// web版の拡張ホストでは、コメントのスレッドを作っても画面に出ない(VSCodium 1.116で確認)。
+// 範囲の強調は出る。原因を調べ終えるまで、web版ではコメントの確認だけを飛ばす。
+const skipCommentsOnWeb = (kind: ExtensionKind): void => {
+  test.fixme(kind === "web", "web版の拡張ホストでコメントのスレッドが表示されない")
+}
+
+const folderRun = await reviewedWorkspace({
+  files: { ...criteria, "src/app/main.c": "int main() {\n  int tmp2 = 0;\n  return tmp2;\n}\n", "src/app/clean.c": "int ok;\n" },
+  begin: ["--kind", "folder", "--criteria", "review-criteria", "src"],
+  findings: {
+    naming: [{ file: "src/app/main.c", startLine: 2, startColumn: 7, endColumn: 11, message: "tmp2は役割が読み取れない。" }],
+    "security/input": []
+  }
+})
+
+const diffRun = await reviewedWorkspace({
+  files: { ...criteria, "v1/mod.c": "int old;\n", "v2/mod.c": "int renamed;\n" },
+  begin: ["--kind", "diff", "--criteria", "review-criteria", "v1", "v2"],
+  findings: {
+    naming: [{ file: "mod.c", side: "after", startLine: 1, message: "renamedの意味が広い。" }],
+    "security/input": [{ file: "mod.c", side: "before", startLine: 1, message: "変更前の指摘。" }]
+  }
+})
+
+test.describe("フォルダのレビュー", () => {
+  test.use({ files: folderRun })
+
+  test("履歴から指摘を開くと、レビュー時点のコードが読み取り専用で開き、指摘がコメントで出る", async ({ workbench, extensionKind }) => {
+    skipCommentsOnWeb(extensionKind)
+    const view = await workbench.openHistory()
+    const run = workbench.treeItem(view, /Folder · 1 findings \/ 1 files/u)
+    await run.click()
+    await workbench.treeItem(view, /命名規則: tmp2は役割が読み取れない。/u).click()
+
+    await expect(workbench.editorTab(/main\.c/u)).toBeVisible()
+    await expect(workbench.activeEditorText).toContainText("int tmp2 = 0;")
+    await expect(workbench.commentThread("tmp2は役割が読み取れない。")).toBeVisible()
+
+    // 読み取り専用なので、入力しても中身は変わらない。
+    await workbench.activeEditorText.click()
+    await workbench.type("EDITED")
+    await expect(workbench.activeEditorText).not.toContainText("EDITED")
+  })
+
+  test("指摘の無いファイルは、ツリーに出ない", async ({ workbench }) => {
+    const view = await workbench.openHistory()
+    await workbench.treeItem(view, /Folder · /u).click()
+    await expect(workbench.treeItem(view, /^main\.c/u)).toBeVisible()
+    await expect(workbench.treeItem(view, /^clean\.c/u)).toHaveCount(0)
+  })
+})
+
+test.describe("差分のレビュー", () => {
+  test.use({ files: diffRun })
+
+  test("ファイルを開くと差分ビューになり、変更前と変更後の両方に指摘が出る", async ({ workbench, extensionKind }) => {
+    skipCommentsOnWeb(extensionKind)
+    const view = await workbench.openHistory()
+    await workbench.treeItem(view, /Diff · 2 findings/u).click()
+    await workbench.treeItem(view, /^mod\.c/u).click()
+
+    await expect(workbench.diffEditor).toBeVisible()
+    await expect(workbench.commentThread("renamedの意味が広い。")).toBeVisible()
+    await expect(workbench.commentThread("変更前の指摘。")).toBeVisible()
+  })
+})
+
+test.describe("履歴が無い場合", () => {
+  test("レビューの始め方を案内する", async ({ workbench }) => {
+    const view = await workbench.openHistory()
+    await expect(view.getByText(/Type \/swarm-review in the chat/u)).toBeVisible()
+  })
+})

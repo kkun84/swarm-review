@@ -1,52 +1,46 @@
 import { Context } from "effect"
-import type { Effect, Option } from "effect"
-import type { CommandError, NoteWriteFailed, NotesFolderReadFailed, NoWorkspaceFolder } from "./errors.ts"
-import type { NoteSettings } from "./settings.ts"
+import type { Effect } from "effect"
+import type { FileAccessFailed, NoWorkspaceFolder } from "./errors.ts"
+import type { ViewerSettings } from "./settings.ts"
+
+export interface DirectoryEntry {
+  readonly name: string
+  readonly directory: boolean
+}
+
+/**
+ * 1つのフォルダを根にしたファイルの読み書き。パスは根からの相対パスで、区切りは`/`。
+ *
+ * 拡張機能ではワークスペースの最初のフォルダ、スキルの書き出しスクリプトでは作業ディレクトリが根になる。
+ */
+export class FileStore extends Context.Service<
+  FileStore,
+  {
+    readonly read: (path: string) => Effect.Effect<Uint8Array, FileAccessFailed | NoWorkspaceFolder>
+    /** 親フォルダが無ければ作る。 */
+    readonly write: (path: string, data: Uint8Array) => Effect.Effect<void, FileAccessFailed | NoWorkspaceFolder>
+    /** フォルダが無ければ空。 */
+    readonly list: (path: string) => Effect.Effect<ReadonlyArray<DirectoryEntry>, FileAccessFailed | NoWorkspaceFolder>
+    readonly exists: (path: string) => Effect.Effect<boolean, NoWorkspaceFolder>
+    /** 移動先にファイルがあれば置き換える。 */
+    readonly rename: (from: string, to: string) => Effect.Effect<void, FileAccessFailed | NoWorkspaceFolder>
+    /** フォルダなら中身ごと消す。無ければ何もしない。 */
+    readonly remove: (path: string) => Effect.Effect<void, FileAccessFailed | NoWorkspaceFolder>
+  }
+>()("swarm-review/FileStore") {}
+
+/** 暗号論的な乱数。 */
+export class Entropy extends Context.Service<
+  Entropy,
+  {
+    readonly bytes: (count: number) => Effect.Effect<ReadonlyArray<number>>
+  }
+>()("swarm-review/Entropy") {}
 
 /** 検証済みの設定。 */
 export class Settings extends Context.Service<
   Settings,
   {
-    readonly read: Effect.Effect<NoteSettings>
+    readonly read: Effect.Effect<ViewerSettings>
   }
 >()("swarm-review/Settings") {}
-
-/** 題名を入力欄で尋ねる。取り消されたら`None`。 */
-export class TitlePrompt extends Context.Service<
-  TitlePrompt,
-  {
-    readonly ask: Effect.Effect<Option.Option<string>>
-  }
->()("swarm-review/TitlePrompt") {}
-
-/** ワークスペースの最初のフォルダの中のファイル。パスはワークスペースからの相対パス。 */
-export class WorkspaceFiles extends Context.Service<
-  WorkspaceFiles,
-  {
-    /** フォルダの中のファイル名。フォルダが無ければ空。 */
-    readonly list: (folder: string) => Effect.Effect<ReadonlyArray<string>, NoWorkspaceFolder | NotesFolderReadFailed>
-    /** フォルダが無ければ作ってから書き込み、ワークスペースからの相対パスを返す。 */
-    readonly write: (folder: string, fileName: string, content: string) => Effect.Effect<string, NoWorkspaceFolder | NoteWriteFailed>
-    readonly open: (relativePath: string) => Effect.Effect<void>
-  }
->()("swarm-review/WorkspaceFiles") {}
-
-/** 利用者への通知。文言への翻訳は実装が行う。 */
-export class Notifier extends Context.Service<
-  Notifier,
-  {
-    readonly noteCreated: (relativePath: string) => Effect.Effect<void>
-    readonly failed: (error: CommandError) => Effect.Effect<void>
-  }
->()("swarm-review/Notifier") {}
-
-/** OSのユーザー名。取得できない環境では`None`。 */
-export class UserName extends Context.Service<
-  UserName,
-  {
-    readonly get: Effect.Effect<Option.Option<string>>
-  }
->()("swarm-review/UserName") {}
-
-/** 拡張機能の実行環境が提供するサービス。 */
-export type AppServices = Settings | TitlePrompt | WorkspaceFiles | Notifier | UserName

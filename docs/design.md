@@ -1,11 +1,14 @@
 # 設計
 
-この雛形の構成と、その構成にした理由を書く。
+Swarm Reviewの構成と、その構成にした理由を書く。[vscode-ext-template](https://github.com/kkun84/vscode-ext-template)から作ったので、雛形に由来する決まりもここに残している。
 
 ## 目的
 
-Effect v4で書くVS Code拡張機能の雛形にする。特定の拡張機能に固有の仕組みは入れない。
+レビュー観点のMarkdownファイルを多数使うコードレビューを、エージェントのスキルで並列に行い、結果を保存して後から読み取り専用で見られるようにする。
 
+- レビューはスキル(`skills/swarm-review/SKILL.md`)が行う。観点1件につきサブエージェントを1体起動し、同時に最大10体で動かす。拡張機能はLanguage Model APIを使わない
+- 結果は、実行1回を1つのディレクトリにしてワークスペースに保存する。形式は[review-run-format.md](review-run-format.md)にある。拡張機能以外の道具(既存のレビュー拡張機能など)も同じ形式で書けるようにする
+- 拡張機能は、スキルの配布と、結果のビューアーを受け持つ。ビューアーはレビュー時点のスナップショットを表示するので、元のファイルを編集しても指摘の位置がずれない
 - desktop版とweb版の両方で動く形を標準にする。web版をやめる時は、入口とビルドを1つ消すだけで済むようにする
 - テストからモックライブラリを無くす。VS Codeとの境界はEffectの層で差し替える
 - 規約は文書だけでなく、lint、型、fallowの境界検査で機械的に守らせる
@@ -22,9 +25,12 @@ src/
     web/         web版で、node/の代わりに渡す実装
     test/        インメモリのTest実装
   entrypoints/
-    shared/      activateの共通部分。実行環境の組み立て、コマンドの登録
+    shared/      activateの共通部分。実行環境の組み立て、ビュー、コマンドの登録
     node/        desktop版の入口
     web/         web版の入口
+    cli/         スキルの書き出しスクリプトの入口
+skills/
+  swarm-review/  スキル。scripts/はpnpm buildが作る
 e2e/
   vscode.ts      エディタの起動と後片付け
   fixtures.ts    テストに渡すフィクスチャ
@@ -47,6 +53,7 @@ entrypoints ──▶ layers ──▶ services ──▶ core
 - `layers/vscode`、`layers/web`、`layers/test`はNode.jsの組み込みモジュールを使わない
 - Node.jsの組み込みモジュールを使ってよいのは`layers/node`、`scripts`、`e2e`だけにする
 - `entrypoints/node`と`entrypoints/web`は互いに依存しない。`entrypoints/web`は`layers/node`に依存しない
+- `entrypoints/cli`は、`layers/node`、`services`、`core`だけに依存する
 
 ## EffectとVS Codeのつなぎ方
 
@@ -65,14 +72,33 @@ entrypoints ──▶ layers ──▶ services ──▶ core
 - `globalState`などの保存データ
 - コマンドの引数。コマンドは他の拡張やキー割り当てからも任意の値で呼ばれる
 
-## 見本の機能
+## 機能の組み立て
 
-雛形には、全部の層を通る最小のコマンドを1つだけ入れる。
+| 部分           | 置き場所                                                   | 役割                                                                 |
+| -------------- | ---------------------------------------------------------- | -------------------------------------------------------------------- |
+| 保存形式       | `core/review-run.ts`、`core/parse-run.ts`                  | `ReviewRun`と`results.sarif`の相互変換と検証                         |
+| 作業状態       | `core/manifest.ts`、`core/findings.ts`、`core/assemble.ts` | レビュー中の割り振りと、サブエージェントの指摘の検証とまとめ         |
+| 始める・終える | `services/begin-run.ts`、`services/finish-run.ts`          | スキルの書き出しスクリプトの`begin`と`finish`                        |
+| 履歴を読む     | `services/history.ts`                                      | 実行の一覧、スナップショットの読み込み、削除                         |
+| ファイル       | `services/ports.ts`の`FileStore`                           | 拡張機能は`vscode.workspace.fs`、スクリプトはNode.jsの`fs`で実装する |
+| ビューアー     | `layers/vscode/viewer`                                     | 履歴ツリー、読み取り専用の文書、コメント、差分ビュー                 |
 
-- コマンド「Create Note」は、題名を入力欄で尋ね、ワークスペースの`notes`フォルダにMarkdownのファイルを作り、エディタで開き、完了を通知する
-- 保存先のフォルダ名と、著者名は設定から読む
-- 著者名の設定が空の時、desktop版はOSのユーザー名を使い、web版は著者名を省く。Node.js専用の機能を`layers/node`に置き、web版では別の実装に差し替える見本にする
-- 題名からファイル名を作る処理と、本文を組み立てる処理は`core`に置く
+### スキルと書き出しスクリプト
+
+- サブエージェントにSARIFを直接書かせると間違えやすいので、観点ごとに平らなJSON(`.work/findings/<観点>.json`)を書かせ、`finish`が検証してSARIFにまとめる。観点ごとに別のファイルなので、並列のサブエージェントが同じファイルに書くことは無い
+- `finish`は誤りを全部挙げて失敗する。エージェントが一度で直せるようにするためである
+- スクリプトは拡張機能と同じ`core`と`services`を使う。形式の実装を1つにして、拡張機能とスキルが食い違わないようにする
+- スクリプトは依存パッケージ無しで動くように、rolldownで1ファイルにまとめる。エージェントが中身を確かめられるように、縮めない
+- `SKILL.md`は特定のモデルやエージェント製品に依存しない書き方にする。サブエージェントを起動できない環境では、1観点ずつ順にレビューする
+- `disable-model-invocation: true`にして、`/swarm-review`で頼まれた時だけ動かす。観点の数だけサブエージェントを動かすので、エージェントが自動で読み込むと重い
+
+### ビューアー
+
+- スナップショットは、専用のURIスキーム(`swarm-review:`)の`TextDocumentContentProvider`で返す。この文書は編集できない。文字コードは保存形式の`encoding`で復号し、VS Codeの設定に依存させない
+- 指摘はComments APIのスレッドで表示し、返信はできなくする(`canReply = false`)。スレッドは文書を開いた時に作り、閉じた時に消す。開いていない実行の指摘がコメントパネルに並ばないようにするため。範囲の端を見せるために、装飾も付ける
+- 差分レビューは`vscode.diff`で開き、指摘が指す側の文書にスレッドを作る
+- 履歴ルートを`FileSystemWatcher`で見張り、`results.sarif`ができたら読み直す。`results.sarif`が最後に置かれるので、書きかけの実行は「未完成」と表示される
+- 既知の問題: web版の拡張ホストでは、コメントのスレッドが表示されない(VSCodium 1.116で確認)。装飾と読み取り専用の表示は動く。E2Eではweb版のコメントの確認だけを`test.fixme`にしている
 
 ## 文言の翻訳
 
@@ -84,24 +110,36 @@ entrypoints ──▶ layers ──▶ services ──▶ core
 
 ## ビルド
 
-rolldownを直接呼ぶ`scripts/build.ts`で、2つのバンドルを作る。
+rolldownを直接呼ぶ`scripts/build.ts`で、拡張機能の2つのバンドルと、スキルの書き出しスクリプトを作る。
 
 - desktop版は`dist/node/extension.js`にESMで出力する。VS Code 1.100以降は、`"type": "module"`の拡張をESMとして読み込む
 - web版は`dist/web/extension.cjs`にCommonJSで出力する。web版の拡張ホストはESMを読めない。`"type": "module"`のパッケージで拡張子を`.js`にすると、「ESM modules are not supported in the web worker extension host」で起動しない。E2Eで確かめた
-- `scripts/package.ts`が配布用の`.vsix`を作る。`scripts/check-vsix.ts`が、`.vsix`に`dist`の2ファイルと文言と説明書以外が入っていないことを検査する。E2Eのdriverが混入すると、この検査で落ちる
+- スキルの書き出しスクリプトは`skills/swarm-review/scripts/swarm-review.mjs`にESMで出力する。生成物なのでGitには入れない
+- `scripts/package.ts`が配布用の`.vsix`を作る。`scripts/check-vsix.ts`が、`.vsix`に`dist`の2ファイル、スキルの2ファイル、文言と説明書以外が入っていないことを検査する。E2Eのdriverが混入すると、この検査で落ちる
 - `budgets.json`に、バンドルの大きさの上限を書く
 
 最低のVS Codeは1.116とする。ESMの読み込みに1.100以降が要り、Node.js 24を同梱している必要がある。そのうえで、CIのLinuxのE2Eが使うnixpkgsのVSCodiumが1.116なので、実際に確かめている版を最低の版にした。`@types/vscode`も1.116に固定し、それより新しいAPIを型の段階で使えなくする。
 
 ## テスト
 
-| 種類       | 対象                                        | VS Code  | ツール                   |
-| ---------- | ------------------------------------------- | -------- | ------------------------ |
-| 単体テスト | `core`の純関数                              | 使わない | Vitest                   |
-| 結合テスト | `services`の手順と`layers/test`の組み合わせ | Test層   | Vitestと`@effect/vitest` |
-| E2E        | ビルドした拡張を本物のVS Codeで動かす       | 本物     | Playwrightの`_electron`  |
+| 種類         | 対象                                        | VS Code  | ツール                             |
+| ------------ | ------------------------------------------- | -------- | ---------------------------------- |
+| 単体テスト   | `core`の純関数                              | 使わない | Vitest                             |
+| 結合テスト   | `services`の手順と`layers/test`の組み合わせ | Test層   | Vitestと`@effect/vitest`           |
+| 法則のテスト | `core`の純関数の約束                        | 使わない | TanStack Oracles(Vitestの上で動く) |
+| E2E          | ビルドした拡張を本物のVS Codeで動かす       | 本物     | Playwrightの`_electron`            |
 
 単体テストと結合テストは、どちらも1つのプロセスで完結するので、`pnpm test`でまとめて実行する。テストファイルは対象の隣に`*.test.ts`として置く。E2Eは`pnpm test:e2e`で分けて実行する。
+
+### TanStack Oracles
+
+`@tanstack/oracles`の`oracleProperty`で、`core`の約束を法則として書き、生成した入力で本番の関数と独立した模型を比べる。対象は、位置の変換、SARIFの書き出しと読み込みの往復、スナップショットを残す規則、ファイルの階層である。
+
+- `@tanstack/oracles`は2026-12-03に公開されたearly preview(0.0.1)で、APIが変わりうる。採用は利用者の判断である。pnpmの供給網対策で、公開から7日経った0.0.1に固定している
+- 入力の生成器は、縮約の時に値から元を辿れるもの(`fc.record`と候補からの選択)で組む。`resolve`で、整合の取れた値(`ReviewRun`など)に組み立てる
+- ドライバーは、本番の関数が例外を投げたら、その文を観察として記録する(`layers/test/oracles.ts`)。例外で止まる変異も、法則の比較で見分けるため
+- 各法則には、わざと間違えた答えを法則が拒むことを確かめる`calibrations`を付ける
+- `pnpm oracle:gaps`が、本番のコードを変異させ、法則が見分けられない変異(gap)を数える。mutatorと同じく指標で、gapがあっても失敗にしない。CIはgapの数をジョブの概要に書く
 
 ### ミューテーションテスト
 
@@ -113,12 +151,12 @@ rolldownを直接呼ぶ`scripts/build.ts`で、2つのバンドルを作る。
   - mutatorは、Node.jsの版、`package.json`、ロックファイル、`pnpm-workspace.yaml`、`tsconfig.json`、`vitest.config.ts`、mutatorの設定のどれかが違う結果を比べる相手に使わず、判定が黙って外れる。`package.json`に空白を1つ足すだけで、テストを弱めた変更が通った。Vitestの`setupFiles`と`globalSetup`のファイルもハッシュに入る。そこで分岐点には、これらのファイルを今の作業ツリーから写してから依存を入れる。写すファイルは`node_modules/@mizchi/mutator/src/reuse.ts`の`environmentHash`と、mutator-vitestの`configFiles`に合わせている。`setupFiles`と`globalSetup`は、Vitestの`resolveConfig`で今の設定を読んで求める
   - 手元の前回の実行は別のブランチのものかもしれず、ブランチを切り替えると無関係なpushが止まった。止まった記録はsnapshotに残り、再実行しても消えなかった
   - CIでmainの結果をActionsのキャッシュで引き継ぐと、7日使われなかったキャッシュが消えて判定が止まる。テストを弱めた変更が一度mainに入ると、後の無関係なPRが落ち続ける
-- 分岐点の依存は`pnpm install --frozen-lockfile --offline --ignore-scripts`で入れる。`.npmrc`も写す。`--ignore-scripts`は、lefthookの`prepare`がこのリポジトリの`.git/hooks`を書き換えないようにするため。`node_modules`のsymlinkは使わない。mutatorの`--since`が、未追跡のsymlinkを読んで失敗するため。worktreeは、割り込まれても消す
+- 分岐点の依存は`pnpm install --frozen-lockfile --offline --ignore-scripts`で入れる。`.npmrc`も写す。`--ignore-scripts`は、`prepare`がこのリポジトリのGitのフックを書き換えないようにするため。`node_modules`のsymlinkは使わない。mutatorの`--since`が、未追跡のsymlinkを読んで失敗するため。worktreeは、割り込まれても消す
 - 分岐点のテストが今の依存で落ちるなど、比べる相手を作れなかったときは、原因と直し方を出して失敗にする。多くは依存の更新でテストが壊れたときで、そのときは普段のテストも落ちるので、失敗にしても手間は増えない。破壊的な依存の更新と、それに合わせたテストの直しを同じPRに入れると必ず失敗するので、新旧どちらでも通る直しを先にmainに入れる。どうしても分けられないときは管理者が判断する。通すと、その間はテストを弱めた変更も通る。`setupFiles`を足す変更とテストを消す変更を同時に入れると、基準を作れずにすり抜けたことがある。作ったのにmutatorが比べられなかったとき（`comparison: "unavailable"`）も、仕組みの故障なので失敗にする。レポートの形が変わったときも、黙って0件にせず失敗にする。`schemaVersion`は`"2"`だけを受け付ける
 - 基準も今の設定で作るので、`vitest.config.*`の`include`や`exclude`、`mutator.config.*`の対象を狭めた変更は、差分に現れない。テストファイルを残したまま集めないようにすると、テストを消したのと同じなのに通った。そこで、分岐点の設定で集めていたテストファイル（`vitest list --filesOnly`を、分岐点の設定と今の作業ツリーで動かして求める）と、対象だったソースファイル（mutatorと同じ既定と除外で求める）のうち、今もあるのに今の設定から外れたものを失敗にする。どちらも今の作業ツリーで求めるので、ファイルの名前を変えただけでは失敗しない
 - `excludedMutators`、`plugins`、`arid`などでミュータントの種類を減らした変更も、差分に現れない。テストを弱め、それが検出していたミュータントを設定で消すと通った。`tsconfig*.json`を変えてミュータントを`CompileError`にした変更も同じで、基準も今の`tsconfig`で作るので、両方で`CompileError`になって比べる対象から消える。設定のキーを並べて調べると、新しいキーで漏れるので、結果の集合で比べる。`mutator.config.*`、`tsconfig*.json`、`vitest.config.*`、今と分岐点のVitestの設定が読む`setupFiles`と`globalSetup`のどれかが分岐点と違えば、基準のworktreeでそれらを分岐点の物に戻す（依存のファイルは今のまま）。分岐点の設定でミュータントを実行せずに数え（mutatorの`dist/run.js`の`listMutants`）、今の設定の基準で`Killed`でないもの（今の設定で消えたものを含む）を`--only --kill-matrix`で実行する。`Timeout`を検出に含めると、外れても数えないので、`Killed`でないものを数える。そこで`Killed`なら、設定で比べる対象から外れたものである
 - 設定で外れたもののうち、検出していたテストに変えたテスト（下の項目と同じ数え方）を含むものは、今の作業ツリーの写し（追跡しているファイルと、無視していない未追跡のファイル）を一時ディレクトリに作り、設定を分岐点の物に戻して依存を入れ、`--only --kill-matrix`で実行し直す。今は検出されなければ失敗、検出されれば警告にする。前は、検出していたテストが変わっていれば失敗にしていたが、`excludedMutators`を足して、テストが読み込むソースのコメントを変えるだけで失敗した。今の作業ツリーで数えられないもの（ソースが変わったもの）は、ソースの変更なので判定の対象外とし、警告にする。実行し直しの結果が`Pending`、`Ignored`か結果が無ければ、確かめられないので失敗にする
-- `setupFiles`で`expect`を無力化するなど、テストの設定と準備のファイルを使うと、基準も同じ準備で作るので検出できない。判定のスクリプトや`package.json`の`scripts`を書き換えても外せる。機械では防ぎきれないので、テストの設定と準備のファイル、`tsconfig*.json`、mutatorの設定、判定のスクリプト、それを呼ぶ`package.json`、`lefthook.yml`、`.github/workflows`が変わったら警告し、人が確かめる。CIは`package.json`の`scripts`を通さず、`node scripts/mutation-diff.ts`を直接呼ぶ
+- `setupFiles`で`expect`を無力化するなど、テストの設定と準備のファイルを使うと、基準も同じ準備で作るので検出できない。判定のスクリプトや`package.json`の`scripts`を書き換えても外せる。機械では防ぎきれないので、テストの設定と準備のファイル、`tsconfig*.json`、mutatorの設定、判定のスクリプト、それを呼ぶ`package.json`、`hk.pkl`、`.github/workflows`が変わったら警告し、人が確かめる。CIは`package.json`の`scripts`を通さず、`node scripts/mutation-diff.ts`を直接呼ぶ
 - 関数を書き換えてそのテストも消すと、書き換えた箇所は変わったコードとして扱われ、検出できないミュータントの警告にはなるが失敗にはならない。生き残りを失敗にしない方針の帰結である。テストがファイルから読むデータの変更も検出しない
 - 差分の実行には、いつも`--kill-matrix`を付ける。mutatorは、前に検出したテストのどれかが変わっていなければ前の「検出した」をそのまま使う。負荷の高いときに、そのミュータントと関係の無いテストがたまたま落ちると、基準でそのテストも検出したテストに数えられ、本当に検出していたテストを弱めても見逃した（負荷をかけて再現すると、7回に1回ほど）。`--kill-matrix`を付けると、範囲の中の「検出した」のうち、前に`--kill-matrix`で実行していないものは使い回さず実行し直す（`node_modules/@mizchi/mutator-core`の`src/plan.ts`の`reuse`）。基準は`--kill-matrix`を付けずに作るので、範囲の中の「検出した」はすべて実行し直される。何も検出しない新しいテストも手元で見つかる
 - モジュールの直下の正規表現など、読み込みの時に一度だけ動くコードのミュータントは、どのテストが届くかが記録されないので、差分の実行に選ばれない。テストを残してアサーションだけを消すと、mutatorは前の「検出した」を残して見逃した。そこで、基準で検出したテストに変えたテストを含み、関数の中身が変わっておらず、今回確かめていない（`--kill-matrix`で実行した「検出した」ではない）ミュータントを、`--only --kill-matrix`で実行し直し、`Survived`か`NoCoverage`なら失敗にする。`Ignored`、`Pending`、結果が無いときと、基準のレポートやsnapshotが読めないときも失敗にする。検出の状態は、mutatorの`src/status.ts`の`Killed`、`Timeout`、`RuntimeError`に、`CompileError`を足す。ソースに型の注釈を足すだけで、前は`Killed`だったミュータントが`CompileError`になり、テストは弱くなっていないのに失敗したため
@@ -177,7 +215,9 @@ VS Codeの実行ファイルは、環境変数`VSCODE_EXECUTABLE`があればそ
 - Nixのflakeが、Node.js 24、pnpm 12、shellcheck、actionlintを固定する。E2E用の`e2e`シェルは、VS Codeとxvfbも加える。nixpkgsは安定版のチャンネルにし、7日以上前のrevに固定する
 - `.envrc`に`use flake`を置く。direnvは補助で、無くても`nix develop`で同じ環境に入れる
 - pnpmは、公開から7日以上経った版だけを入れる。依存のインストールスクリプトは、`allowBuilds`で許可したものだけを動かす
-- lefthookで、pre-commitに変更したファイルの整形とlint、pre-pushに`pnpm check`と差分のミューテーションテストを動かす。テストを弱めた変更はpushを止める
+- hkで、pre-commitに変更したファイルの整形とlint、pre-pushに`pnpm check`と差分のミューテーションテストを動かす。テストを弱めた変更はpushを止める。設定は`hk.pkl`にある
+- hkはnpmで配布されず、nixpkgsにも無いので、版を`mise.toml`に書き、`mise install`で入れる。Nixの開発環境はmiseを入れる。`pnpm install`の`prepare`は、hkがあれば`hk install`を実行し、無ければ案内だけを出してインストールを止めない。`scripts/check-env.ts`がhkの版を確かめる
+- `hk.pkl`は`hk:/Config.pkl`を読む。hk本体に入っている定義を使うので、設定を読むのにネットワークは要らない
 
 ## CI
 
@@ -197,3 +237,7 @@ VS Codeの実行ファイルは、環境変数`VSCODE_EXECUTABLE`があればそ
 - `gh actions-lock`。この雛形を作った環境では使えず、ハッシュでの固定とDependabotで足りるため
 - `@vscode/test-web`。web版の確認は、desktop版のVS Codeのweb版拡張ホストで行う
 - tsdown。型定義の生成など、ライブラリ向けの機能が中心のため
+- 保存の入れ物としてのzipとSQLite。zipは、返信などを足すたびに全体を書き直す必要がある。SQLiteは、スキル側にsqlite3かPythonが要り、中身をテキストエディタで確かめられない。今要る操作(一覧と1回分を開く)はディレクトリで足りる。実行をまたぐ検索が要れば、ディレクトリから作り直せる索引として後から足す
+- 指摘の形式としてのReviewdog Diagnostic Format。2020年から提案の段階のままで、作者もSARIFを標準の候補に挙げている
+- MicrosoftのSARIF Viewer拡張。今のファイルに波線を出す作りで、編集で位置がずれる問題を解決しない。履歴、スナップショット、差分の前後の表示も無い
+- lefthook。利用者の指定でhkに置き換えた

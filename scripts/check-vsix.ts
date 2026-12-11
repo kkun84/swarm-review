@@ -7,6 +7,8 @@ const allowed = (file: string): boolean =>
   [
     "dist/node/extension.js",
     "dist/web/extension.cjs",
+    "skills/swarm-review/SKILL.md",
+    "skills/swarm-review/scripts/swarm-review.mjs",
     "package.json",
     "package.nls.json",
     "package.nls.ja.json",

@@ -1,9 +1,14 @@
 {
   "displayName": "Swarm Review",
-  "description": "A template for VS Code extensions written with Effect.",
-  "command.createNote.title": "Create Note",
+  "description": "Review code with many viewpoints in parallel through an agent skill, and browse the saved results read-only.",
   "command.category": "Swarm Review",
+  "command.refresh.title": "Refresh History",
+  "command.open.title": "Open Review Result",
+  "command.deleteRun.title": "Delete Review",
+  "command.revealRun.title": "Reveal in Explorer",
+  "viewContainer.title": "Swarm Review",
+  "view.history.name": "Review History",
+  "view.history.welcome": "No reviews yet.\nType /swarm-review in the chat to review files with every viewpoint in parallel. The results are saved in the history folder and shown here.",
   "config.title": "Swarm Review",
-  "config.notes.folder.description": "The workspace folder where notes are saved.",
-  "config.notes.author.description": "The author name written to notes. When empty, the desktop version uses the OS user name."
+  "config.historyFolder.description": "The workspace folder where review results are saved. Use the same folder as the --history option of the swarm-review skill."
 }

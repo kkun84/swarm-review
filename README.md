@@ -1,54 +1,63 @@
-# VS Code Extension Template
+# Swarm Review
 
-Effect v4で書くVS Code拡張機能の雛形です。デスクトップ版とWeb版の両方で動き、`.vsix`を作ってGitHubのReleaseで配布します。
+レビュー観点のMarkdownファイルを全部使って、エージェントのスキルでソースコードを並列にレビューし、結果を保存して後から見るためのVS Code拡張機能です。
 
-見本の機能として、ワークスペースにメモを作るコマンド「Create Note」が入っています。
+- チャットで`/swarm-review`を送ると、観点ファイル1件につきサブエージェントを1体起動し、同時に最大10体でレビューします
+- 結果は実行1回を1つのフォルダにして、ワークスペースの`.review-history`に保存します。形式はSARIF 2.1.0で、[docs/review-run-format.md](docs/review-run-format.md)にあります
+- 「レビュー履歴」ビューで、レビュー時点のコードを読み取り専用で開き、指摘をコメントで見られます。元のファイルを編集しても、指摘の位置はずれません
+- ファイル、フォルダ、2つのフォルダの差分をレビューできます。差分は差分ビューで開き、変更前と変更後の両方に指摘を出します
+
+## 使い方
+
+1. レビュー観点のMarkdownファイルを、ワークスペースの`review-criteria`フォルダに置きます。1ファイルが1観点で、最初の見出しが観点の名前になります。サブフォルダに分けても構いません
+2. チャットで`/swarm-review`を送り、続けて対象を書きます。例: `/swarm-review src/app`、`/swarm-review release/v1 release/v2 の差分`
+3. 終わると、アクティビティバーの「Swarm Review」の「レビュー履歴」に実行が増えます。ファイルや指摘を選ぶと、レビュー時点のコードが開きます
+
+- 観点フォルダを変える時は、依頼に書きます(例: `観点はdocs/review`)
+- UTF-8でないファイル(Shift_JISなど)があると、エージェントが文字コードを尋ねます
+- 履歴フォルダは設定`swarmReview.historyFolder`で変えられます。バージョン管理には入れないでください(SVNは`svn:ignore`、gitは`.gitignore`)
+- スキルはNode.jsで書き出しスクリプトを動かします。エージェントのターミナルで`node`が使える必要があります
+- スキルは他の道具からも使えます。結果の形式は[docs/review-run-format.md](docs/review-run-format.md)に従えば、どの道具が書いても履歴ビューで見られます
+
+### 既知の問題
+
+- web版(vscode.devなど)では、指摘のコメントが表示されません。範囲の強調と読み取り専用の表示は動きます
+- 拡張機能から配布したスキルが同梱のスクリプトを実行できるかは、エージェント製品がスキルのフォルダの場所をエージェントに渡すかによります。VS CodeのCopilotで動くことは、実機で確かめていません
 
 ## 構成
 
-| 分類             | 採用したもの                                                                               |
-| ---------------- | ------------------------------------------------------------------------------------------ |
-| 言語とライブラリ | TypeScript 7、Effect 4                                                                     |
-| ビルド           | rolldown（デスクトップ版はESM、Web版はCJS）                                                |
-| 型検査           | `@effect/tsgo`（Effectの診断を含む）                                                       |
-| lintと整形       | oxlint（型情報あり）、oxfmt、fallow、rumdl、カスタムlint 3種                               |
-| テスト           | Vitest（単体と結合）、Playwright（実際のエディタでE2E）、mutator（ミューテーションテスト） |
-| パッケージ       | `@vscode/vsce`                                                                             |
-| 開発環境         | Nix flake、pnpm、lefthook、direnv（任意）                                                  |
-| CI               | GitHub Actions（LinuxとWindows）、CodeQL、Dependabot                                       |
+[vscode-ext-template](https://github.com/kkun84/vscode-ext-template)から作りました。
+
+| 分類             | 採用したもの                                                                                                                 |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| 言語とライブラリ | TypeScript 7、Effect 4                                                                                                       |
+| ビルド           | rolldown（デスクトップ版はESM、Web版はCJS、スキルのスクリプトはESM）                                                         |
+| 型検査           | `@effect/tsgo`（Effectの診断を含む）                                                                                         |
+| lintと整形       | oxlint（型情報あり）、oxfmt、fallow、rumdl、カスタムlint 3種                                                                 |
+| テスト           | Vitest（単体と結合）、TanStack Oracles（法則のテスト）、Playwright（実際のエディタでE2E）、mutator（ミューテーションテスト） |
+| パッケージ       | `@vscode/vsce`                                                                                                               |
+| 開発環境         | Nix flake、pnpm、hk（miseで入れる）、direnv（任意）                                                                          |
+| CI               | GitHub Actions（LinuxとWindows）、CodeQL、Dependabot                                                                         |
 
 採用しなかったものと、その理由は[docs/design.md](docs/design.md)にあります。
-
-## 使い始める
-
-1. GitHubで「Use this template」からリポジトリを作ります。
-2. 名前を置き換えます。
-
-   ```sh
-   node scripts/init.ts --name my-extension --publisher me --prefix myExtension \
-     --display-name "My Extension" --display-name-ja "私の拡張機能" --repository me/my-extension
-   ```
-
-3. このREADME.md、LICENSE、見本の機能を、自分の拡張機能に合わせて書き直します。
-4. GitHubのリポジトリ設定を反映します（任意）。
-
-   ```sh
-   scripts/github-settings.sh me/my-extension
-   ```
 
 ## 開発
 
 ```sh
 nix develop          # またはdirenvで自動に
-pnpm install
+mise install         # hk(Gitのフック)を入れる。版はmise.toml
+pnpm install         # hkがあれば、Gitのフックも入る
 pnpm check           # lint、型検査、テスト、ビルド、サイズの上限、.vsixの中身
 pnpm test:e2e        # E2E。LinuxではNixの`.#e2e`シェルの中でxvfb-run -aを付ける
 pnpm mutation:diff   # origin/mainとの分岐点と比べ、テストを弱めた変更なら失敗する
 pnpm mutation        # ミューテーションテストを全件。レポートは.mutator/report/index.html
+pnpm oracle:gaps     # TanStack Oraclesの法則が見分けられない変異を数える。レポートは.oracle-gaps/summary.md
 pnpm package         # .vsixを作る
 ```
 
-Nixを使わない場合は、`.node-version`の版のNode.jsと、`package.json`の`packageManager`の版のpnpmを入れます。
+Nixを使わない場合は、`.node-version`の版のNode.jsと、`package.json`の`packageManager`の版のpnpmと、`mise.toml`の版のhkを入れます。hkは[mise](https://mise.jdx.dev/)で入れるのが簡単です。WindowsではGit for Windowsが要ります。
+
+`pnpm build`が、スキルの書き出しスクリプトを`skills/swarm-review/scripts/swarm-review.mjs`に作ります。生成物なのでGitには入れません。
 
 ## ミューテーションテスト
 
@@ -62,14 +71,14 @@ Nixを使わない場合は、`.node-version`の版のNode.jsと、`package.json
 - 差分の実行には、いつも`--kill-matrix`を付けます。mutatorは、前に検出したテストのどれかが変わっていなければ前の「検出した」を使い回すので、負荷で関係の無いテストがたまたま落ちた基準では、テストを弱めた変更を見逃すことがありました。`--kill-matrix`を付けると、範囲の中の「検出した」は必ず実行し直されます。何も検出しない新しいテストも、手元で警告します
 - モジュールの直下にある正規表現など、読み込みの時に一度だけ動くコードのミュータントは、差分の実行に選ばれません。基準で検出したテストに変えたテストを含み、今回確かめていないミュータントは、`--only`で実行し直し、検出されなければ失敗にします。結果が`Killed`、`Timeout`、`RuntimeError`、`CompileError`なら検出とみなします。`CompileError`は、ソースの型を変えて、前は`Killed`だったミュータントがコンパイルできなくなった場合で、テストは弱くなっていません。`Ignored`、`Pending`と結果が無い場合は、確かめられないので失敗にします。変えたテストには、mutatorが挙げたもの（レポートの`testChanges`と`selectionReasons`）に加えて、テストのファイルか、それが読み込むファイル（ヘルパーなど）が分岐点からの差分にあるものを数えます。ヘルパーだけを弱めた変更も、これで見つけます
 - `mutator.config.*`に`since`、`timeBudget`、`mutantsPerLine`、`shard`、`reportDir`、`sharedCache`、`runner`、`vitestConfig`、`jestConfig`、`playwrightConfig`があれば、基準を作る前に、名前を挙げて失敗にします。実行するミュータントを減らすか、結果の置き場所を変えるか（`sharedCache`は、基準と今が`.git/mutator`の同じ結果を読み書きします）、判定がテストを集める設定（既定のVitestと`vitest.config.*`）と食い違うためです。それでも基準の全件に実行しなかったミュータント（`Pending`）が残れば、比較の基準を作れなかったとして失敗にします。差分の実行で実行しなかったミュータントがあっても失敗にします。`.mutator`がGitで追跡されていても失敗にします
-- 手元では、pre-pushが`pnpm mutation:diff`（`--skip-without-base`付き）を実行し、テストを弱めた変更があればpushを止めます。`origin/main`が無いclone（雛形から作った直後など）とGitの外では何もしません。同じ作業ツリーで2つ同時には動かせず、後から動かした方が、ロックのパスを示して失敗します。強制終了で残ったロックと一時ディレクトリは、次の実行が消します。一時ディレクトリは、ロックに書いたパスで消すので、`nix develop`などで`TMPDIR`がシェルごとに変わっても消せます。この雛形を手元で測ると、変更が無いときに約30秒、テストを変えたときに約50秒かかります。テストやmutatorの設定が分岐点と違うときは、上の数え直しの分だけ長くなります
+- 手元では、pre-pushが`pnpm mutation:diff`（`--skip-without-base`付き）を実行し、テストを弱めた変更があればpushを止めます。`origin/main`が無いclone（雛形から作った直後など）とGitの外では何もしません。同じ作業ツリーで2つ同時には動かせず、後から動かした方が、ロックのパスを示して失敗します。強制終了で残ったロックと一時ディレクトリは、次の実行が消します。一時ディレクトリは、ロックに書いたパスで消すので、`nix develop`などで`TMPDIR`がシェルごとに変わっても消せます。雛形の時点で手元で測ると、変更が無いときに約30秒、テストを変えたときに約50秒かかります。テストやmutatorの設定が分岐点と違うときは、上の数え直しの分だけ長くなります
 - CIでは、`check (Linux)`がPRで`node scripts/mutation-diff.ts`を直接実行し、テストを弱めた変更があれば失敗します。`package.json`の`scripts`を書き換えるだけで判定を外せないように、`pnpm mutation:diff`は通しません。基準のrefが無ければ失敗します。`check (Linux)`はマージに必須のチェックです。変更した行の検出漏れ（どのテストも届かないものを含む）は、PRの差分に警告として表示します。変更の中で飛ばしたテスト（`it.skip`など）も警告します。続けて、一時的なGitリポジトリで、何も変えなければ成功し、テストやアサーションを消すか、判定を外す設定を足せば失敗することを確かめます（`pnpm mutation:selftest`、約2分）。モジュールの直下のコードを確かめるアサーションを、テストから消す場合とヘルパーから消す場合、`mutator.config.*`に`since`か`timeBudget`を足す場合、`excludedMutators`でミュータントを消す場合、`tsconfig.json`でミュータントを`CompileError`にしてテストを消す場合を含みます。`excludedMutators`を足してテストが読み込むソースのコメントを変えるだけなら、成功することも確かめます。テストの題名だけを変えると、警告を出して成功することも確かめます。Dependabotがmutatorを上げたPRでも、判定が黙って外れていないことが分かります。続けて、`.mutator`を消してから全件を実行し、全体のスコアをジョブの概要（Summary）に出します。mainへのpushでは全件だけを実行します。判定が失敗しても、スコアは出します
 - 分岐点のテストが今の依存で落ちるなど、比べる相手を作れなかったときは、テストを弱めたかを確かめられないので、原因と直し方を出して失敗にします。多くは依存の更新でテストが壊れたときで、そのときは普段のテストも落ちます。作ったのにmutatorが比べられなかったとき（レポートの`comparison`が`unavailable`）も、仕組みの故障として失敗にします
 - 次のファイルを変えると、テストを弱めずに判定を外せます。機械では防ぎきれないので、CIは警告を出し、PRでは人が確かめます
   - テストの設定と準備のファイル（`vitest.config.*`と、それが読む`setupFiles`と`globalSetup`）。たとえば`setupFiles`で`expect`を無力化すると、基準も同じ準備で作るので検出できません
   - mutatorの設定（`mutator.config.*`）と`mutator.accepted.json`。ミュータントの種類を減らす変更は上のとおり機械でも確かめますが、検出していたテストが変わっていなければ警告に留めます
   - TypeScriptの設定（`tsconfig*.json`）。型の合わないミュータントは`CompileError`になって比べる対象から外れます。上のとおり機械でも確かめます
-  - 判定のスクリプト（`scripts/mutation-diff.ts`、`scripts/mutation-report.ts`）と、それを呼ぶ`package.json`、`lefthook.yml`、`.github/workflows`
+  - 判定のスクリプト（`scripts/mutation-diff.ts`、`scripts/mutation-report.ts`）と、それを呼ぶ`package.json`、`hk.pkl`、`.github/workflows`
   - Vitestの`testNamePattern`など、テストファイルは集めたままテストを外す設定。テストファイルを集めなくなったときだけを機械で確かめるので、これは警告と人の確認に頼ります
 - 次の場合は、方針の帰結として失敗しません、または検出しません
   - 関数を書き換えて、そのテストも消した場合。書き換えた箇所は変わったコードなので、検出できないミュータントの警告になり、失敗にはなりません
@@ -92,7 +101,7 @@ Nixを使わない場合は、`.node-version`の版のNode.jsと、`package.json
 次を消し、`pnpm remove @mizchi/mutator`を実行します。
 
 - `package.json`の`mutation`、`mutation:diff`、`mutation:selftest`、`scripts/mutation-diff.ts`、`scripts/mutation-diff-selftest.ts`、`scripts/mutation-report.ts`とそのテスト、`scripts/fixtures/mutation-report-*.json`
-- `lefthook.yml`の`mutation`と、`.github/workflows/ci.yml`の`Mutation tests`の3ステップと`fetch-depth: 0`
+- `hk.pkl`の`mutation`と、`.github/workflows/ci.yml`の`Mutation tests`の3ステップと`fetch-depth: 0`
 - `scripts/lint/no-suppress/rule.ts`の`mutator-disable`と`Stryker disable`、そのテストとREADMEの記述（残しても害はない）
 - `mutator.config.json`と`mutator.accepted.json`
 - `.mutator`の除外（`.gitignore`、`.oxlintrc.json`、`.rumdl.toml`、`.fallowrc.json`、`scripts/lint/shared/files.ts`）
@@ -108,6 +117,7 @@ Nixを使わない場合は、`.node-version`の版のNode.jsと、`package.json
 
 ## 文書
 
+- [docs/review-run-format.md](docs/review-run-format.md): レビュー結果の保存形式
 - [docs/design.md](docs/design.md): 設計と、採用しなかったもの
 - [docs/lint-history.md](docs/lint-history.md): lintの設定を既定から変えた理由
 - [AGENTS.md](AGENTS.md): AIエージェント向けの指示

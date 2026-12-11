@@ -1,7 +1,7 @@
 import * as vscode from "vscode"
 import { Effect, Layer, Schema } from "effect"
 import { Settings } from "../../services/ports.ts"
-import { DEFAULT_NOTES_FOLDER, NotesAuthor, NotesFolder } from "../../services/settings.ts"
+import { DEFAULT_HISTORY_FOLDER, HistoryFolder } from "../../services/settings.ts"
 
 /** 設定値をdecodeする。不正なら、拒んだ理由と値を警告としてログに残し、既定値を使う。 */
 const decodeSetting = <A>(key: string, schema: Schema.Codec<A>, fallback: A): Effect.Effect<A> => {
@@ -15,9 +15,6 @@ const decodeSetting = <A>(key: string, schema: Schema.Codec<A>, fallback: A): Ef
 
 export const SettingsLive = Layer.succeed(Settings, {
   read: Effect.gen(function* () {
-    return {
-      folder: yield* decodeSetting("notes.folder", NotesFolder, DEFAULT_NOTES_FOLDER),
-      author: yield* decodeSetting("notes.author", NotesAuthor, "")
-    }
+    return { historyFolder: yield* decodeSetting("historyFolder", HistoryFolder, DEFAULT_HISTORY_FOLDER) }
   })
 })

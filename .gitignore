@@ -10,3 +10,5 @@ playwright-report/
 .direnv/
 .fallow/
 .mutator/
+.oracle-gaps/
+skills/swarm-review/scripts/

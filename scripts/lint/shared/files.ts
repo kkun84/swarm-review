@@ -14,6 +14,7 @@ const SKIP_DIRS: ReadonlySet<string> = new Set([
   ".direnv",
   ".fallow",
   ".mutator",
+  ".oracle-gaps",
   ".rumdl_cache",
   "playwright-report",
   "test-results"
