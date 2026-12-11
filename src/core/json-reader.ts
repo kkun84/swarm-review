@@ -9,13 +9,8 @@ export const fail = (path: string, expected: string): Read<never> => Result.fail
 const accept = <A>(valid: boolean, value: A, path: string, expected: string): Read<A> =>
   valid ? Result.succeed(value) : fail(path, expected)
 
-export const parseJson = (text: string, path: string): Read<unknown> => {
-  try {
-    return Result.succeed(JSON.parse(text) as unknown)
-  } catch (error) {
-    return fail(path, `JSONとして読めません(${String(error)})`)
-  }
-}
+export const parseJson = (text: string, path: string): Read<unknown> =>
+  Result.try({ try: (): unknown => JSON.parse(text), catch: (error) => `${path}: JSONとして読めません(${String(error)})` })
 
 export const isObject = (value: unknown): value is JsonObject => typeof value === "object" && value !== null && !Array.isArray(value)
 

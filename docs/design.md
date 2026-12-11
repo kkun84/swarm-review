@@ -62,49 +62,23 @@ entrypoints ──▶ layers ──▶ services ──▶ core
 
 ## 型と設計の原則
 
-次の5つに従って書く。新しいコードを足す時も、同じ置き場所と同じ形に揃える。
+次の5つの原則を、文章ではなく型とlintで守らせる。
 
-### 検証せず、解析する(Parse, don't validate)
+| 原則                                                                | 守らせるもの                                                                                                                                                                                  |
+| ------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 検証せず、解析する(Parse, don't validate)                           | `JSON.parse`は`core/json-reader.ts`の外で使えない。`src`では`as`で型を決め付けられない(oxlintの`no-restricted-properties`と`consistent-type-assertions`)                                      |
+| 不正な状態を表せない型にする(Make illegal states unrepresentable)   | 判別共用体の型と、tsconfigの`exactOptionalPropertyTypes`と`noUncheckedIndexedAccess`                                                                                                          |
+| 誤りは値で返す(Errors as values)                                    | `core`と`services`で`throw`と`try`を使えない(`errors-as-values`)。型付きのエラーを握りつぶすEffectの関数を使えない(oxlintの`no-restricted-properties`)                                        |
+| 純粋な中核と、外とやりとりする殻(Functional core, imperative shell) | `core`は`effect`から`Array`、`Order`、`Option`、`Predicate`、`Result`だけを読める(oxlintの`no-restricted-imports`)。`vscode`とNode.jsの組み込みモジュールに依存できない(fallowの`boundaries`) |
+| 作り方を限った関数で値を作る(Smart constructor)                     | 道具では止めていない。判別共用体で足りない制約がある値にだけ使う                                                                                                                              |
 
-外から入る値は、使う前に一度だけ解析し、正しいことが型に表れた値にする。解析した後のコードは、同じ確認を繰り返さない。
+当てはめた場所は次のとおり。
 
-- 設定値、`globalState`などの保存データ、コマンドの引数は、EffectのSchemaでdecodeする。設定値の不正な値は既定値に戻し、警告をログに残す。コマンドは他の拡張やキー割り当てからも任意の値で呼ばれるので、引数も外からの値として扱う
-- `results.sarif`と作業状態のJSON(`.work/manifest.json`と指摘ファイル)は、`core/json-reader.ts`の読み取り関数で読む。`core`を`Schema`に依存させずに保つためと、誤りの場所をJSONのパス(`runs[0].results[3].guid`)で日本語の理由と一緒に返し、エージェントが一度で直せるようにするためである
-- レビューの対象は、`core/plan-run.ts`の`parseTargets`で正規化し、種類ごとの`ReviewTargets`にする
-
-### 不正な状態を表せない型にする(Make illegal states unrepresentable)
-
-組み合わせに制約のある値は、判別共用体で表し、成り立たない組み合わせを型で書けなくする。
-
-- `ReviewRun`は`kind`で分かれ、差分の情報(`diff`)は`kind`が`diff`の時だけ持つ
-- `DiffPair`は`status`で分かれる。`added`は変更前を持たず、`deleted`は変更後を持たず、`modified`は両方を持つ
-- `Manifest`も`kind`で分かれ、差分のレビューの時だけ、ファイルが変更前と変更後のどちらか(`side`)を持つ。差分の組はファイルの番号で持ち、組を作る時点で`side`と`status`が合うように組み立てる
-
-保存形式は文書に従った形のまま変えず、読む時に共用体へ解析する。保存形式で表せても型で表せない組み合わせ(`added`なのに変更前のファイルがあるなど)は、読む時に誤りとして返す。
-
-### 誤りは値で返す(Errors as values)
-
-失敗しうる処理は、例外を投げずに失敗を値で返す。
-
-- `core`は`Result`を返す。`json-reader.ts`の読み取り関数は`Read<A>`(`Result<A, string>`)を返し、`Result.gen`と`Result.all`で組み合わせる。複数の誤りを一度に返したい所(指摘ファイルの各指摘)では、誤りを集めてから返す
-- `services`は型付きのエラー(`Schema.TaggedError`)で失敗するEffectを返す。`core`の`Result`は`Effect.fromResult`で受け、エラーの型に移す
-- 型付きのエラーを手順の中で握りつぶさない。通知に変えるのは`entrypoints/shared/commands.ts`だけである
-- 例外を使うのは、`JSON.parse`のように外の関数が投げる所を包む時だけにする
-
-### 純粋な中核と、外とやりとりする殻(Functional core, imperative shell)
-
-判断は`core`の純粋な関数に置き、`services`はファイルの読み書きなど外とのやりとりと、その順番だけを持つ。
-
-- レビューを始める処理(`begin`)は、`services/begin-run.ts`がファイルを集めて読み、`core/plan-run.ts`が、差分の組み立て、文字コードの判定、スナップショットの割り振り、`manifest.json`の組み立てを決める
-- 指摘をまとめる処理(`finish`)は、`services/finish-run.ts`がファイルを読み書きし、`core/findings.ts`と`core/assemble.ts`が検証とまとめを決める
-- 純粋な関数は、TanStack Oraclesの法則と単体テストで、Effectの層を使わずに確かめる
-
-### 作り方を限った関数で値を作る(Smart constructor)
-
-制約のある値は、制約を確かめる関数を通して作る。制約を満たさない時は、値を返さない。
-
-- `core/review-run.ts`の`diffPair`は、`status`と変更前と変更後の有無が合う時だけ`DiffPair`を返し、合わない時は`undefined`を返す
-- `core/plan-run.ts`の`parseTargets`は、対象のパスを正規化して重複を除き、ワークスペースの外を指すパスや足りない指定を誤りとして返す
+- 外から入る値: 設定値、`globalState`などの保存データ、コマンドの引数、スナップショットのURIは、EffectのSchemaでdecodeする。`results.sarif`と作業状態のJSONは、`core/json-reader.ts`の読み取り関数で読む。`core`を`Schema`に依存させずに保つためと、誤りの場所をJSONのパス(`runs[0].results[3].guid`)で日本語の理由と一緒に返し、エージェントが一度で直せるようにするためである
+- 判別共用体: `ReviewRun`と`Manifest`は`kind`で、`DiffPair`は`status`で分かれる。保存形式は文書の形のまま変えず、読む時に共用体へ解析し、型で表せない組み合わせ(`added`なのに変更前のファイルがあるなど)は誤りとして返す
+- 誤りの値: `core`は`Result`を返し、`services`は`Effect.fromResult`で受けて型付きのエラーに移す。複数の誤りを一度に返したい所(指摘ファイルの各指摘)では、誤りを集めてから返す。外の関数が投げる例外は`Result.try`で包む
+- 中核と殻: `begin`は`services/begin-run.ts`がファイルを読み、`core/plan-run.ts`が差分の組み立て、文字コードの判定、スナップショットの割り振り、`manifest.json`の組み立てを決める。`finish`は`services/finish-run.ts`が読み書きし、`core/findings.ts`と`core/assemble.ts`が検証とまとめを決める
+- 作り方を限った関数: `core/review-run.ts`の`diffPair`と、`core/plan-run.ts`の`parseTargets`
 
 ## 機能の組み立て
 
@@ -217,13 +191,14 @@ VS Codeの実行ファイルは、環境変数`VSCODE_EXECUTABLE`があればそ
 - oxfmtで整形する
 - fallowで、層の境界、禁止した呼び出し、未使用のコード、循環参照、重複を検査する
 - rumdlでMarkdownを検査する
-- oxlintの`no-restricted-properties`で、`core`と`services`の`Date.now`、`Math.random`と、型付きのエラーを握りつぶすEffectの関数を禁じる
+- oxlintの`no-restricted-properties`、`no-restricted-imports`、`typescript/consistent-type-assertions`で、「型と設計の原則」と、`AGENTS.md`の表にある決まりを守らせる。それぞれの理由は[lint-history.md](lint-history.md)にある
 - 文書の例とCIの設定は、`scripts`のテストで実装と突き合わせる
-- 自作のlintを4つ持つ
+- 自作のlintを5つ持つ
   - `ja-space`は、和文と英数字の間の半角空白を検出し、直す
   - `no-suppress`は、lintや型検査、ミューテーションテストを黙らせるコメントを禁止する
   - `no-comments`は、TypeScriptとJavaScriptのソースのコメントを全て禁止する
   - `pnpm-policy`は、供給網対策のpnpmの設定が消えたり緩められたりしていないかを検査する
+  - `errors-as-values`は、`core`と`services`の`throw`と`try`を禁止する
 
 ## 開発環境
 

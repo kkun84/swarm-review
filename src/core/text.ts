@@ -1,13 +1,9 @@
+import { Result } from "effect"
+
 export const isBinary = (bytes: Uint8Array): boolean => bytes.includes(0)
 
-export const canDecode = (bytes: Uint8Array, encoding: string): boolean => {
-  try {
-    new TextDecoder(encoding, { fatal: true }).decode(bytes)
-    return true
-  } catch {
-    return false
-  }
-}
+export const canDecode = (bytes: Uint8Array, encoding: string): boolean =>
+  Result.isSuccess(Result.try(() => new TextDecoder(encoding, { fatal: true }).decode(bytes)))
 
 export const isKnownEncoding = (encoding: string): boolean => canDecode(new Uint8Array(0), encoding)
 

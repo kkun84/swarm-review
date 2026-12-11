@@ -1,8 +1,8 @@
-import { differs, oracleProperty, pass } from "@tanstack/oracles"
+import { differs, pass } from "@tanstack/oracles"
 import { Result } from "effect"
 import * as fc from "fast-check"
 import { describe, expect, it } from "vitest"
-import { observeOutcome } from "../layers/test/oracles.ts"
+import { observeOutcome, oracleProperty } from "../layers/test/oracles.ts"
 import { buildManifest, diffChanges, parseTargets, prepareSnapshots, targetLabels, type Collected, type Snapshot } from "./plan-run.ts"
 
 const CONTENTS = ["same", "old", "new", "bin"] as const
@@ -57,46 +57,48 @@ const observed = ({ old, current }: Folders): ReadonlyArray<readonly [string, st
   })
 }
 
-oracleProperty({
-  id: "plan-run/diff-changes",
-  law: {
-    statement:
-      "差分では、片側にしか無いファイルは追加か削除、内容が違うファイルは変更とし、同じ内容のファイルは載せない。どちらかの側がバイナリのファイルは対ごと外し、外したと知らせる",
-    authority: "skills/swarm-review/SKILL.mdの差分レビューの手順と、docs/review-run-format.md「差分レビューの追加項目」",
-    limits: "両側とも同じバイナリのファイルは、内容が同じなので変更なしとして扱う"
+oracleProperty(
+  {
+    id: "plan-run/diff-changes",
+    law: {
+      statement:
+        "差分では、片側にしか無いファイルは追加か削除、内容が違うファイルは変更とし、同じ内容のファイルは載せない。どちらかの側がバイナリのファイルは対ごと外し、外したと知らせる",
+      authority: "skills/swarm-review/SKILL.mdの差分レビューの手順と、docs/review-run-format.md「差分レビューの追加項目」",
+      limits: "両側とも同じバイナリのファイルは、内容が同じなので変更なしとして扱う"
+    },
+    owns: ["src/core/plan-run.ts#diffChanges"],
+    histories: {
+      arbitrary: rawFolders,
+      runs: 150,
+      fixedSeeds: [41],
+      states: ["added", "deleted", "modified", "binary"],
+      constructed: [
+        {
+          name: "追加と削除と変更",
+          enters: ["added", "deleted", "modified"],
+          build: () => ({
+            files: [
+              { before: undefined, after: "new" },
+              { before: "old", after: undefined },
+              { before: "old", after: "new" }
+            ]
+          })
+        },
+        { name: "片側がバイナリ", enters: ["binary"], build: () => ({ files: [{ before: "old", after: "bin" }] }) }
+      ]
+    },
+    resolve: toFolders,
+    model: (folders) => folders.expected.filter(([, status]) => status !== "absent"),
+    driver: (folders, observe) => {
+      for (const [, status] of folders.expected) {
+        if (REACHED.has(status)) observe("reach", status)
+      }
+      observeOutcome(observe, "changes", () => observed(folders))
+    },
+    check: (_folders, observations, expected) =>
+      differs("changes", "status per file", observations.find((entry) => entry.checkpoint === "changes")?.value, expected) ?? pass
   },
-  owns: ["src/core/plan-run.ts#diffChanges"],
-  histories: {
-    arbitrary: rawFolders,
-    runs: 150,
-    fixedSeeds: [41],
-    states: ["added", "deleted", "modified", "binary"],
-    constructed: [
-      {
-        name: "追加と削除と変更",
-        enters: ["added", "deleted", "modified"],
-        build: () => ({
-          files: [
-            { before: undefined, after: "new" },
-            { before: "old", after: undefined },
-            { before: "old", after: "new" }
-          ]
-        })
-      },
-      { name: "片側がバイナリ", enters: ["binary"], build: () => ({ files: [{ before: "old", after: "bin" }] }) }
-    ]
-  },
-  resolve: toFolders,
-  model: (folders) => folders.expected.filter(([, status]) => status !== "absent"),
-  driver: (folders, observe) => {
-    for (const [, status] of folders.expected) {
-      if (REACHED.has(status)) observe("reach", status)
-    }
-    observeOutcome(observe, "changes", () => observed(folders))
-  },
-  check: (_folders, observations, expected) =>
-    differs("changes", "status per file", observations.find((entry) => entry.checkpoint === "changes")?.value, expected) ?? pass,
-  calibrations: [
+  [
     {
       name: "バイナリを外さない答え",
       law: "status per file",
@@ -122,7 +124,7 @@ oracleProperty({
         )
     }
   ]
-})
+)
 
 const layoutOf = ({ old, current }: Folders): unknown => {
   const { changes, skipped } = diffChanges(FOLDERS, old, current)
@@ -148,45 +150,47 @@ const layoutOf = ({ old, current }: Folders): unknown => {
   })
 }
 
-oracleProperty({
-  id: "plan-run/diff-layout",
-  law: {
-    statement: "差分の作業状態では、変更前と変更後の対応が、同じパスで側の合うfilesの要素をちょうど1回ずつ指す",
-    authority: "docs/review-run-format.md「差分レビューの追加項目」のpairsとartifactsの対応",
-    limits: "テキストが1つも無い差分は、作業状態を作らずに拒むので対象にしない"
+oracleProperty(
+  {
+    id: "plan-run/diff-layout",
+    law: {
+      statement: "差分の作業状態では、変更前と変更後の対応が、同じパスで側の合うfilesの要素をちょうど1回ずつ指す",
+      authority: "docs/review-run-format.md「差分レビューの追加項目」のpairsとartifactsの対応",
+      limits: "テキストが1つも無い差分は、作業状態を作らずに拒むので対象にしない"
+    },
+    owns: ["src/core/plan-run.ts#prepareSnapshots"],
+    histories: {
+      arbitrary: rawFolders,
+      runs: 150,
+      fixedSeeds: [43],
+      states: ["laid-out"],
+      constructed: [
+        {
+          name: "追加と削除と変更",
+          enters: ["laid-out"],
+          build: () => ({
+            files: [
+              { before: undefined, after: "new" },
+              { before: "old", after: undefined },
+              { before: "old", after: "new" }
+            ]
+          })
+        }
+      ]
+    },
+    resolve: toFolders,
+    model: (folders) =>
+      folders.expected.some(([, status]) => status === "added" || status === "deleted" || status === "modified")
+        ? { everyFileOnce: true, sidesMatch: true }
+        : "NoText",
+    driver: (folders, observe) => {
+      if (folders.expected.some(([, status]) => status === "modified")) observe("reach", "laid-out")
+      observeOutcome(observe, "layout", () => layoutOf(folders))
+    },
+    check: (_folders, observations, expected) =>
+      differs("layout", "pairs point at files", observations.find((entry) => entry.checkpoint === "layout")?.value, expected) ?? pass
   },
-  owns: ["src/core/plan-run.ts#prepareSnapshots"],
-  histories: {
-    arbitrary: rawFolders,
-    runs: 150,
-    fixedSeeds: [43],
-    states: ["laid-out"],
-    constructed: [
-      {
-        name: "追加と削除と変更",
-        enters: ["laid-out"],
-        build: () => ({
-          files: [
-            { before: undefined, after: "new" },
-            { before: "old", after: undefined },
-            { before: "old", after: "new" }
-          ]
-        })
-      }
-    ]
-  },
-  resolve: toFolders,
-  model: (folders) =>
-    folders.expected.some(([, status]) => status === "added" || status === "deleted" || status === "modified")
-      ? { everyFileOnce: true, sidesMatch: true }
-      : "NoText",
-  driver: (folders, observe) => {
-    if (folders.expected.some(([, status]) => status === "modified")) observe("reach", "laid-out")
-    observeOutcome(observe, "layout", () => layoutOf(folders))
-  },
-  check: (_folders, observations, expected) =>
-    differs("layout", "pairs point at files", observations.find((entry) => entry.checkpoint === "layout")?.value, expected) ?? pass,
-  calibrations: [
+  [
     {
       name: "側を取り違えた答え",
       law: "pairs point at files",
@@ -195,7 +199,7 @@ oracleProperty({
         trace.map((entry) => (entry.checkpoint === "layout" ? { ...entry, value: { everyFileOnce: true, sidesMatch: false } } : entry))
     }
   ]
-})
+)
 
 const snapshot = (path: string, bytes: Uint8Array): Snapshot => ({ path, original: path, snapshot: `snapshot/${path}`, bytes })
 const utf8 = (text: string): Uint8Array => new TextEncoder().encode(text)
