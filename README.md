@@ -15,7 +15,8 @@
 
 - 観点フォルダを変える時は、依頼に書きます(例: `観点はdocs/review`)
 - UTF-8でないファイル(Shift_JISなど)があると、エージェントが文字コードを尋ねます
-- 履歴フォルダは設定`swarmReview.historyFolder`で変えられます。バージョン管理には入れないでください(SVNは`svn:ignore`、gitは`.gitignore`)
+- マルチルートのワークスペースでは、フォルダごとに履歴を表示します。スキルは、エージェントが作業するフォルダに保存します
+- 履歴フォルダは設定`swarmReview.historyFolder`で変えられます。フォルダごとに設定できます。バージョン管理には入れないでください(SVNは`svn:ignore`、gitは`.gitignore`)
 - スキルはNode.jsで書き出しスクリプトを動かします。エージェントのターミナルで`node`が使える必要があります
 - スキルは他の道具からも使えます。結果の形式は[docs/review-run-format.md](docs/review-run-format.md)に従えば、どの道具が書いても履歴ビューで見られます
 
@@ -33,7 +34,7 @@
 | 言語とライブラリ | TypeScript 7、Effect 4                                                                                                       |
 | ビルド           | rolldown（デスクトップ版はESM、Web版はCJS、スキルのスクリプトはESM）                                                         |
 | 型検査           | `@effect/tsgo`（Effectの診断を含む）                                                                                         |
-| lintと整形       | oxlint（型情報あり）、oxfmt、fallow、rumdl、カスタムlint 3種                                                                 |
+| lintと整形       | oxlint（型情報あり）、oxfmt、fallow、rumdl、カスタムlint 4種                                                                 |
 | テスト           | Vitest（単体と結合）、TanStack Oracles（法則のテスト）、Playwright（実際のエディタでE2E）、mutator（ミューテーションテスト） |
 | パッケージ       | `@vscode/vsce`                                                                                                               |
 | 開発環境         | Nix flake、pnpm、hk（miseで入れる）、direnv（任意）                                                                          |
@@ -109,7 +110,7 @@ Nixを使わない場合は、`.node-version`の版のNode.jsと、`package.json
 
 ## Web版をやめるとき
 
-`package.json`の`browser`、`scripts/build.ts`のWeb版の出力、`src/layers/web`と`src/entrypoints/web`、`playwright.config.ts`の`web`プロジェクトを消します。Node.jsの組み込みモジュールは`src/layers/node`の中でだけ使う、という境界は残しておくと、後でWeb版に戻しやすくなります。
+`package.json`の`browser`、`scripts/build.ts`のWeb版の出力、`src/entrypoints/web`、`playwright.config.ts`の`web`プロジェクトを消します。Node.jsの組み込みモジュールは`src/layers/node`の中でだけ使う、という境界は残しておくと、後でWeb版に戻しやすくなります。
 
 ## リリース
 

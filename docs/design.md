@@ -22,7 +22,6 @@ src/
   layers/
     vscode/      VS Code APIで書いたLive実装。desktop版とweb版の両方で動く
     node/        Node.jsの組み込みモジュールを使うLive実装。desktop版だけで使う
-    web/         web版で、node/の代わりに渡す実装
     test/        インメモリのTest実装
   entrypoints/
     shared/      activateの共通部分。実行環境の組み立て、ビュー、コマンドの登録
@@ -36,7 +35,7 @@ e2e/
   fixtures.ts    テストに渡すフィクスチャ
   pages/         VS Codeの画面を操作するページオブジェクト
   *.spec.ts      E2Eのテスト
-scripts/         ビルド、パッケージ化、自作lint、初期化
+scripts/         ビルド、パッケージ化、自作lint
 l10n/            実行時の文言の翻訳
 ```
 
@@ -50,7 +49,7 @@ entrypoints ──▶ layers ──▶ services ──▶ core
 
 - `core`は`effect`だけに依存する。`vscode`、Node.jsの組み込みモジュール、時刻と乱数の取得を使わない。時刻は引数で受け取る
 - `services`は`core`と`effect`だけに依存する。`vscode`もNode.jsの組み込みモジュールも使わない
-- `layers/vscode`、`layers/web`、`layers/test`はNode.jsの組み込みモジュールを使わない
+- `layers/vscode`、`layers/test`はNode.jsの組み込みモジュールを使わない。web版だけの実装が要るようになったら`layers/web`に置く。今は無い
 - Node.jsの組み込みモジュールを使ってよいのは`layers/node`、`scripts`、`e2e`だけにする
 - `entrypoints/node`と`entrypoints/web`は互いに依存しない。`entrypoints/web`は`layers/node`に依存しない
 - `entrypoints/cli`は、`layers/node`、`services`、`core`だけに依存する
@@ -58,6 +57,8 @@ entrypoints ──▶ layers ──▶ services ──▶ core
 ## EffectとVS Codeのつなぎ方
 
 `entrypoints/shared`が、`activate`の中で`ManagedRuntime`を作る。コマンドの処理はすべてこの実行環境の上で動かし、`deactivate`で`ManagedRuntime`を破棄する。破棄すると、層が`Effect.acquireRelease`で確保した出力チャネルなどの資源が逆順に解放される。
+
+`ManagedRuntime`が持つのはロガーだけである。`FileStore`と`Settings`はワークスペースフォルダごとに違うので、処理を動かす時に`layers/vscode/workspace.ts`の`inFolder`でそのフォルダの層を渡す。
 
 - コマンドは、ID、引数のSchema、処理のEffectを1組にした定義で登録する。`vscode.commands.registerCommand`に渡す関数は、引数をSchemaでdecodeしてから処理のEffectを実行する
 - 処理が型付きのエラーで失敗したら、エラーの種類に応じた翻訳済みの文言を通知する。想定外の欠陥で失敗したら、詳細をログに残し、一般的な文言を通知する
@@ -68,20 +69,22 @@ entrypoints ──▶ layers ──▶ services ──▶ core
 
 外から入る値は、使う前にすべてSchemaでdecodeする。
 
+例外は`results.sarif`と作業状態のJSON(`.work/manifest.json`と指摘ファイル)である。これらは`core/json-reader.ts`の小さな読み取り関数で読む。`core`を`effect`の`Schema`に依存させずに保つためと、誤りの場所をJSONのパス(`runs[0].results[3].guid`)で日本語の理由と一緒に返し、エージェントが一度で直せるようにするためである。
+
 - 設定値。不正な値は既定値に戻し、警告をログに残す
 - `globalState`などの保存データ
 - コマンドの引数。コマンドは他の拡張やキー割り当てからも任意の値で呼ばれる
 
 ## 機能の組み立て
 
-| 部分           | 置き場所                                                   | 役割                                                                 |
-| -------------- | ---------------------------------------------------------- | -------------------------------------------------------------------- |
-| 保存形式       | `core/review-run.ts`、`core/parse-run.ts`                  | `ReviewRun`と`results.sarif`の相互変換と検証                         |
-| 作業状態       | `core/manifest.ts`、`core/findings.ts`、`core/assemble.ts` | レビュー中の割り振りと、サブエージェントの指摘の検証とまとめ         |
-| 始める・終える | `services/begin-run.ts`、`services/finish-run.ts`          | スキルの書き出しスクリプトの`begin`と`finish`                        |
-| 履歴を読む     | `services/history.ts`                                      | 実行の一覧、スナップショットの読み込み、削除                         |
-| ファイル       | `services/ports.ts`の`FileStore`                           | 拡張機能は`vscode.workspace.fs`、スクリプトはNode.jsの`fs`で実装する |
-| ビューアー     | `layers/vscode/viewer`                                     | 履歴ツリー、読み取り専用の文書、コメント、差分ビュー                 |
+| 部分           | 置き場所                                                   | 役割                                                                                           |
+| -------------- | ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| 保存形式       | `core/review-run.ts`、`core/parse-run.ts`                  | `ReviewRun`と`results.sarif`の相互変換と検証                                                   |
+| 作業状態       | `core/manifest.ts`、`core/findings.ts`、`core/assemble.ts` | レビュー中の割り振りと、サブエージェントの指摘の検証とまとめ                                   |
+| 始める・終える | `services/begin-run.ts`、`services/finish-run.ts`          | スキルの書き出しスクリプトの`begin`と`finish`                                                  |
+| 履歴を読む     | `services/history.ts`                                      | 実行の一覧、スナップショットの読み込み、削除。読めない実行は一覧に「開けない実行」として載せる |
+| ファイル       | `services/ports.ts`の`FileStore`                           | 拡張機能は`vscode.workspace.fs`、スクリプトはNode.jsの`fs`で実装する                           |
+| ビューアー     | `layers/vscode/viewer`                                     | 履歴ツリー、読み取り専用の文書、コメント、差分ビュー                                           |
 
 ### スキルと書き出しスクリプト
 
@@ -97,7 +100,9 @@ entrypoints ──▶ layers ──▶ services ──▶ core
 - スナップショットは、専用のURIスキーム(`swarm-review:`)の`TextDocumentContentProvider`で返す。この文書は編集できない。文字コードは保存形式の`encoding`で復号し、VS Codeの設定に依存させない
 - 指摘はComments APIのスレッドで表示し、返信はできなくする(`canReply = false`)。スレッドは文書を開いた時に作り、閉じた時に消す。開いていない実行の指摘がコメントパネルに並ばないようにするため。範囲の端を見せるために、装飾も付ける
 - 差分レビューは`vscode.diff`で開き、指摘が指す側の文書にスレッドを作る
-- 履歴ルートを`FileSystemWatcher`で見張り、`results.sarif`ができたら読み直す。`results.sarif`が最後に置かれるので、書きかけの実行は「未完成」と表示される
+- 履歴ルートを`FileSystemWatcher`で見張り、実行ディレクトリか`results.sarif`が増減したら読み直す。スナップショットや`.work/`の変化では読み直さない。`results.sarif`が最後に置かれるので、書きかけの実行は「未完成」と表示される
+- マルチルートのワークスペースでは、フォルダごとに履歴を読み、見張る。ツリーは、フォルダが2つ以上ある時だけフォルダの節を挟む。読み直しには世代の番号を付け、古い読み込みの結果で新しい結果を上書きしない
+- 実行の削除は、確認してからごみ箱へ移す。ごみ箱が使えない環境(リモートやweb版)では、もう一度確認してから完全に消す。履歴フォルダの直下の実行ディレクトリ以外は消さない
 - 既知の問題: web版の拡張ホストでは、コメントのスレッドが表示されない(VSCodium 1.116で確認)。装飾と読み取り専用の表示は動く。E2Eではweb版のコメントの確認だけを`test.fixme`にしている
 
 ## 文言の翻訳
@@ -106,7 +111,8 @@ entrypoints ──▶ layers ──▶ services ──▶ core
 
 - package.jsonに書く文言は`package.nls.json`と`package.nls.ja.json`に置く
 - 実行時の文言は`vscode.l10n.t`で翻訳し、`l10n/bundle.l10n.ja.json`に置く
-- `core`と`services`は文言を持たない。何を伝えるかをタグ付きの値で返し、`layers/vscode`の実装が翻訳する
+- 拡張機能が利用者に見せる文言は、`core`と`services`に持たせない。何を伝えるかをタグ付きの値で返し、`layers/vscode`の実装が翻訳する
+- 例外として、エージェントに向けた文言は`core`と`services`に日本語で持つ。`results.sarif`と作業状態のJSONの検証理由と、スキルの書き出しスクリプトの誤りである。決まった規則から作る文で、エージェントが読んで直すためのものなので翻訳しない。拡張機能は、開けない実行の理由としてこの文をそのまま表示する
 
 ## ビルド
 
