@@ -119,7 +119,7 @@
       },
       {
         "from": "unit-tests",
-        "allow": ["core", "services", "layers-test", "unit-tests"]
+        "allow": ["core", "services", "layers-test", "layers-node", "unit-tests"]
       },
       {
         "from": "e2e",

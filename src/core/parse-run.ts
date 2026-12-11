@@ -15,6 +15,7 @@ import {
   type JsonObject
 } from "./json-reader.ts"
 import { isSafeRelativePath } from "./paths.ts"
+import { isKnownEncoding } from "./text.ts"
 import {
   FORMAT_VERSION,
   type Artifact,
@@ -32,6 +33,7 @@ export type ParseResult =
   | { readonly ok: false; readonly reason: string; readonly newerFormat: boolean }
 
 const KINDS: ReadonlyArray<ReviewKind> = ["file", "folder", "diff"]
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu
 
 const reviewRunProperties = (value: unknown, path: string): JsonObject =>
   object(object(object(value, path)["properties"], `${path}.properties`)["reviewRun"], `${path}.properties.reviewRun`)
@@ -64,11 +66,30 @@ export const readRegion = (value: unknown, path: string): Region => {
 
 const readCriterion = (value: unknown, path: string): Criterion => {
   const json = object(value, path)
+  const props = reviewRunProperties(json, path)
   return {
     id: nonEmptyString(json["id"], `${path}.id`),
     name: optional(json["name"], (v) => string(v, `${path}.name`)) ?? nonEmptyString(json["id"], `${path}.id`),
-    snapshot: relativeUri(reviewRunProperties(json, path)["criteriaSnapshot"], `${path}.properties.reviewRun.criteriaSnapshot`)
+    snapshot: relativeUri(props["criteriaSnapshot"], `${path}.properties.reviewRun.criteriaSnapshot`),
+    completed: optional(props["completed"], (v) => boolean(v, `${path}.properties.reviewRun.completed`)) ?? true
   }
+}
+
+const encodingOf = (value: unknown, path: string): string => {
+  const encoding = nonEmptyString(value, path)
+  return isKnownEncoding(encoding) ? encoding : fail(path, `知らない文字コードです(${encoding})`)
+}
+
+const unique = <A>(items: ReadonlyArray<A>, key: (item: A) => string, path: (at: number) => string, what: string): ReadonlyArray<A> => {
+  const seen = new Set<string>()
+  for (const [at, item] of items.entries()) {
+    const value = key(item)
+    if (seen.has(value)) {
+      return fail(path(at), `${what}が重複しています(${value})`)
+    }
+    seen.add(value)
+  }
+  return items
 }
 
 const readArtifact = (value: unknown, path: string): Artifact => {
@@ -77,13 +98,21 @@ const readArtifact = (value: unknown, path: string): Artifact => {
   return {
     uri: relativeUri(object(json["location"], `${path}.location`)["uri"], `${path}.location.uri`),
     originalPath: nonEmptyString(props["originalPath"], `${path}.properties.reviewRun.originalPath`),
-    encoding: optional(json["encoding"], (v) => nonEmptyString(v, `${path}.encoding`)) ?? "utf-8",
+    encoding: optional(json["encoding"], (v) => encodingOf(v, `${path}.encoding`)) ?? "utf-8",
     snapshotStored: boolean(props["snapshotStored"], `${path}.properties.reviewRun.snapshotStored`)
   }
 }
 
-const readFinding = (value: unknown, path: string, artifacts: ReadonlyArray<Artifact>): Finding => {
+const readFinding = (value: unknown, path: string, artifacts: ReadonlyArray<Artifact>, criteria: ReadonlyArray<Criterion>): Finding => {
   const json = object(value, path)
+  const guid = nonEmptyString(json["guid"], `${path}.guid`)
+  if (!UUID.test(guid)) {
+    return fail(`${path}.guid`, `UUIDではありません(${guid})`)
+  }
+  const criterionId = nonEmptyString(json["ruleId"], `${path}.ruleId`)
+  if (!criteria.some((criterion) => criterion.id === criterionId)) {
+    return fail(`${path}.ruleId`, `tool.driver.rulesにありません(${criterionId})`)
+  }
   const locations = array(json["locations"], `${path}.locations`)
   if (locations.length !== 1) {
     return fail(`${path}.locations`, "要素が1つではありません")
@@ -98,20 +127,22 @@ const readFinding = (value: unknown, path: string, artifacts: ReadonlyArray<Arti
     return fail(`${locationPath}.artifactLocation.uri`, `artifacts[${artifactIndex}]のuriと一致しません`)
   }
   const message = object(json["message"], `${path}.message`)
+  const text = string(message["text"], `${path}.message.text`)
   return {
-    guid: nonEmptyString(json["guid"], `${path}.guid`),
-    criterionId: nonEmptyString(json["ruleId"], `${path}.ruleId`),
+    guid,
+    criterionId,
     level: optional(json["level"], (v) => oneOf(v, ["error", "warning", "note"], `${path}.level`)) ?? "warning",
-    message: optional(message["markdown"], (v) => string(v, `${path}.message.markdown`)) ?? string(message["text"], `${path}.message.text`),
+    message: optional(message["markdown"], (v) => string(v, `${path}.message.markdown`)) ?? text,
     artifactIndex,
     region: readRegion(physical["region"], `${locationPath}.region`)
   }
 }
 
-const side = (value: unknown, path: string, artifacts: ReadonlyArray<Artifact>): number | null => {
+const side = (value: unknown, path: string, artifacts: ReadonlyArray<Artifact>, name: "before" | "after"): number | null => {
   if (value === null) return null
   const at = index(value, path)
-  return at < artifacts.length ? at : fail(path, "artifactsの範囲の外です")
+  const artifact = artifacts[at] ?? fail(path, "artifactsの範囲の外です")
+  return artifact.uri.startsWith(`snapshot/${name}/`) ? at : fail(path, `artifacts[${at}]のuriがsnapshot/${name}/で始まりません`)
 }
 
 const readPair = (value: unknown, path: string, artifacts: ReadonlyArray<Artifact>): DiffPair => {
@@ -119,8 +150,8 @@ const readPair = (value: unknown, path: string, artifacts: ReadonlyArray<Artifac
   const pair: DiffPair = {
     path: nonEmptyString(json["path"], `${path}.path`),
     status: oneOf(json["status"], ["added", "deleted", "modified"], `${path}.status`),
-    before: side(json["before"], `${path}.before`, artifacts),
-    after: side(json["after"], `${path}.after`, artifacts)
+    before: side(json["before"], `${path}.before`, artifacts, "before"),
+    after: side(json["after"], `${path}.after`, artifacts, "after")
   }
   const expected = { added: [false, true], deleted: [true, false], modified: [true, true] }[pair.status]
   if ((pair.before !== null) !== expected[0] || (pair.after !== null) !== expected[1]) {
@@ -129,12 +160,18 @@ const readPair = (value: unknown, path: string, artifacts: ReadonlyArray<Artifac
   return pair
 }
 
-const readDiff = (props: JsonObject, artifacts: ReadonlyArray<Artifact>): DiffInfo => {
+const readDiff = (props: JsonObject, artifacts: ReadonlyArray<Artifact>, findings: ReadonlyArray<Finding>): DiffInfo => {
   const path = "runs[0].properties.reviewRun"
+  const pairs = array(props["pairs"], `${path}.pairs`).map((pair, at) => readPair(pair, `${path}.pairs[${at}]`, artifacts))
+  const paired = new Set(pairs.flatMap((pair) => [pair.before, pair.after]))
+  const unpaired = findings.findIndex((finding) => !paired.has(finding.artifactIndex))
+  if (unpaired !== -1) {
+    return fail(`runs[0].results[${unpaired}]`, "pairsに無いファイルを指しています")
+  }
   return {
     before: nonEmptyString(object(props["before"], `${path}.before`)["path"], `${path}.before.path`),
     after: nonEmptyString(object(props["after"], `${path}.after`)["path"], `${path}.after.path`),
-    pairs: array(props["pairs"], `${path}.pairs`).map((pair, at) => readPair(pair, `${path}.pairs[${at}]`, artifacts))
+    pairs
   }
 }
 
@@ -147,14 +184,37 @@ const readRun = (log: JsonObject): ReviewRun => {
     return fail("runs", "要素が1つではありません")
   }
   const run = object(runs[0], "runs[0]")
+  if (run["columnKind"] !== "utf16CodeUnits") {
+    return fail("runs[0].columnKind", "utf16CodeUnitsではありません")
+  }
   const props = reviewRunProperties(run, "runs[0]")
   const kind = oneOf(props["kind"], KINDS, "runs[0].properties.reviewRun.kind")
   const driver = object(object(run["tool"], "runs[0].tool")["driver"], "runs[0].tool.driver")
   const invocation = object(array(run["invocations"], "runs[0].invocations")[0], "runs[0].invocations[0]")
-  const artifacts = array(run["artifacts"], "runs[0].artifacts").map((artifact, at) => readArtifact(artifact, `runs[0].artifacts[${at}]`))
-  const criteria = array(driver["rules"], "runs[0].tool.driver.rules").map((rule, at) =>
-    readCriterion(rule, `runs[0].tool.driver.rules[${at}]`)
+  const artifacts = unique(
+    array(run["artifacts"], "runs[0].artifacts").map((artifact, at) => readArtifact(artifact, `runs[0].artifacts[${at}]`)),
+    (artifact) => artifact.uri,
+    (at) => `runs[0].artifacts[${at}].location.uri`,
+    "uri"
   )
+  const criteria = unique(
+    array(driver["rules"], "runs[0].tool.driver.rules").map((rule, at) => readCriterion(rule, `runs[0].tool.driver.rules[${at}]`)),
+    (criterion) => criterion.id,
+    (at) => `runs[0].tool.driver.rules[${at}].id`,
+    "id"
+  )
+  const findings = unique(
+    array(run["results"], "runs[0].results").map((result, at) => readFinding(result, `runs[0].results[${at}]`, artifacts, criteria)),
+    (finding) => finding.guid.toLowerCase(),
+    (at) => `runs[0].results[${at}].guid`,
+    "guid"
+  )
+  if (kind === "diff") {
+    const outside = artifacts.findIndex((artifact) => !/^snapshot\/(?:before|after)\//u.test(artifact.uri))
+    if (outside !== -1) {
+      return fail(`runs[0].artifacts[${outside}].location.uri`, "差分のレビューでは、snapshot/before/かsnapshot/after/で始めてください")
+    }
+  }
   return {
     kind,
     tool: {
@@ -169,8 +229,8 @@ const readRun = (log: JsonObject): ReviewRun => {
     ),
     criteria,
     artifacts,
-    findings: array(run["results"], "runs[0].results").map((result, at) => readFinding(result, `runs[0].results[${at}]`, artifacts)),
-    ...(kind === "diff" ? { diff: readDiff(props, artifacts) } : {})
+    findings,
+    ...(kind === "diff" ? { diff: readDiff(props, artifacts, findings) } : {})
   }
 }
 

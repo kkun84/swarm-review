@@ -99,7 +99,9 @@ describe("finishRun", () => {
       })
     }).pipe(Effect.provide(testLayer({ files: workspace })))
   )
+})
 
+describe("finishRun の指摘ファイルの検証", () => {
   it.effect("指摘ファイルの誤りを全部挙げ、何も書かない", () =>
     Effect.gen(function* () {
       const { finished, files } = yield* review(
@@ -114,10 +116,22 @@ describe("finishRun", () => {
         errors: [
           ".work/findings/naming.json: findings[0].file: レビュー対象のファイルではありません(x.c)",
           ".work/findings/security__input.json: .work/findings/security__input.json: オブジェクトではありません"
-        ]
+        ],
+        missing: []
       })
       expect(files.has(`${RUN}/results.sarif`)).toBe(false)
       expect(files.has(`${RUN}/.work/manifest.json`)).toBe(true)
+    }).pipe(Effect.provide(testLayer({ files: workspace })))
+  )
+
+  it.effect("指摘ファイルの誤りと、指摘ファイルの無い観点を一度に挙げる", () =>
+    Effect.gen(function* () {
+      const { finished } = yield* review({}, { ".work/findings/naming.json": "broken" })
+      expect(failureOf(finished)).toMatchObject({
+        _tag: "InvalidFindings",
+        errors: [".work/findings/naming.json: .work/findings/naming.json: オブジェクトではありません"],
+        missing: ["security/input"]
+      })
     }).pipe(Effect.provide(testLayer({ files: workspace })))
   )
 
@@ -131,6 +145,10 @@ describe("finishRun", () => {
       const files = yield* (yield* TestFiles).read
       const parsed = parseSarif(text(files, `${RUN}/results.sarif`) ?? "")
       expect(parsed.ok && parsed.run.successful).toBe(false)
+      expect(parsed.ok && parsed.run.criteria.map((criterion) => [criterion.id, criterion.completed])).toStrictEqual([
+        ["naming", true],
+        ["security/input", false]
+      ])
     }).pipe(Effect.provide(testLayer({ files: workspace })))
   )
 })
@@ -166,6 +184,8 @@ describe("finishRun の差分と失敗", () => {
       yield* writeFile(".review-history/bad/.work/manifest.json", "{}")
       const bad = yield* Effect.exit(finishRun({ runDirectory: ".review-history/bad", partial: false }))
       expect(failureOf(bad)).toMatchObject({ _tag: "InvalidManifest", detail: "tool: オブジェクトではありません" })
+      const outside = yield* Effect.exit(finishRun({ runDirectory: "../elsewhere", partial: false }))
+      expect(failureOf(outside)).toMatchObject({ _tag: "InvalidManifest", runDirectory: "../elsewhere" })
     }).pipe(Effect.provide(testLayer({ files: workspace })))
   )
 })

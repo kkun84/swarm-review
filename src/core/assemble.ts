@@ -9,33 +9,29 @@ export interface Assembled {
 
 const keptFiles = (manifest: Manifest, findings: ReadonlyArray<FindingDraft>): ReadonlySet<number> => {
   const withFindings = new Set(findings.map((finding) => finding.fileIndex))
-  const kept = new Set(withFindings)
-  for (const [at, file] of manifest.files.entries()) {
-    if (manifest.kind === "diff" && manifest.files.some((other, otherAt) => other.path === file.path && withFindings.has(otherAt))) {
-      kept.add(at)
-    }
+  if (manifest.kind !== "diff") {
+    return withFindings
   }
-  return kept
+  const reviewedPaths = new Set(manifest.files.flatMap((file, at) => (withFindings.has(at) ? [file.path] : [])))
+  return new Set(manifest.files.flatMap((file, at) => (reviewedPaths.has(file.path) ? [at] : [])))
 }
 
-const diffPairs = (pairs: ReadonlyArray<ManifestPair>, files: Manifest["files"]): ReadonlyArray<DiffPair> =>
-  pairs.map((pair) => {
-    const at = (side: "before" | "after"): number | null => {
-      const found = files.findIndex((file) => file.path === pair.path && file.side === side)
-      return found === -1 ? null : found
-    }
-    return { path: pair.path, status: pair.status, before: at("before"), after: at("after") }
-  })
+const diffPairs = (pairs: ReadonlyArray<ManifestPair>, files: Manifest["files"]): ReadonlyArray<DiffPair> => {
+  const indexes = new Map(files.map((file, at) => [`${file.side ?? ""}:${file.path}`, at]))
+  const at = (side: "before" | "after", path: string): number | null => indexes.get(`${side}:${path}`) ?? null
+  return pairs.map((pair) => ({ path: pair.path, status: pair.status, before: at("before", pair.path), after: at("after", pair.path) }))
+}
 
 export interface AssembleInput {
   readonly manifest: Manifest
   readonly findings: ReadonlyArray<FindingDraft & { readonly guid: string }>
   readonly endTime: string
-  readonly successful: boolean
+  readonly missing: ReadonlyArray<string>
 }
 
-export const assemble = ({ manifest, findings, endTime, successful }: AssembleInput): Assembled => {
+export const assemble = ({ manifest, findings, endTime, missing }: AssembleInput): Assembled => {
   const kept = keptFiles(manifest, findings)
+  const keptSnapshots = new Set(manifest.files.flatMap((file, at) => (kept.has(at) ? [file.snapshot] : [])))
   const artifacts: ReadonlyArray<Artifact> = manifest.files.map((file, at) => ({
     uri: file.snapshot,
     originalPath: file.path,
@@ -56,15 +52,15 @@ export const assemble = ({ manifest, findings, endTime, successful }: AssembleIn
       tool: manifest.tool,
       startTime: manifest.startTime,
       endTime,
-      successful,
+      successful: missing.length === 0,
       targets: manifest.targets,
-      criteria: manifest.criteria.map(({ id, name, snapshot }) => ({ id, name, snapshot })),
+      criteria: manifest.criteria.map(({ id, name, snapshot }) => ({ id, name, snapshot, completed: !missing.includes(id) })),
       artifacts,
       findings: assembled,
       ...(manifest.diff === undefined
         ? {}
         : { diff: { before: manifest.diff.before, after: manifest.diff.after, pairs: diffPairs(manifest.diff.pairs, manifest.files) } })
     },
-    unusedSnapshots: manifest.files.filter((_, at) => !kept.has(at)).map((file) => file.snapshot)
+    unusedSnapshots: manifest.files.map((file) => file.snapshot).filter((snapshot) => !keptSnapshots.has(snapshot))
   }
 }

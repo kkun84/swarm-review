@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest"
-import { JsonError } from "./json-reader.ts"
 import { parseManifest, renderManifest, type Manifest } from "./manifest.ts"
 
 describe("manifest", () => {
@@ -15,21 +14,30 @@ describe("manifest", () => {
   }
 
   it("書いた作業状態を読み戻せる", () => {
-    expect(parseManifest(renderManifest(manifest))).toStrictEqual(manifest)
+    expect(parseManifest(renderManifest(manifest))).toStrictEqual({ ok: true, manifest })
     const { diff: _diff, ...folder } = manifest
-    expect(
-      parseManifest(renderManifest({ ...folder, kind: "folder", files: [{ path: "a.c", snapshot: "snapshot/a.c", encoding: "utf-8" }] }))
-    ).toStrictEqual({
-      ...folder,
-      kind: "folder",
-      files: [{ path: "a.c", snapshot: "snapshot/a.c", encoding: "utf-8" }]
+    const files = [{ path: "a.c", snapshot: "snapshot/a.c", encoding: "utf-8" }]
+    expect(parseManifest(renderManifest({ ...folder, kind: "folder", files }))).toStrictEqual({
+      ok: true,
+      manifest: { ...folder, kind: "folder", files }
     })
   })
 
   it("壊れた作業状態は場所を挙げて拒む", () => {
-    expect(() => parseManifest(renderManifest(manifest).replace('"kind": "diff"', '"kind": "other"'))).toThrow(
-      "kind: file、folder、diffのどれでもありません"
-    )
-    expect(() => parseManifest("[]")).toThrow(JsonError)
+    expect(parseManifest(renderManifest(manifest).replace('"kind": "diff"', '"kind": "other"'))).toStrictEqual({
+      ok: false,
+      reason: "kind: file、folder、diffのどれでもありません"
+    })
+    expect(parseManifest("[]")).toMatchObject({ ok: false })
+  })
+
+  it.each([
+    ['"snapshot/before/a.c"', '"../../src"', "files[0].snapshot"],
+    ['"snapshot/before/a.c"', '"criteria/a.c"', "files[0].snapshot"],
+    ['"criteria/naming.md"', '"snapshot/naming.md"', "criteria[0].snapshot"],
+    ['".work/findings/naming.json"', '"../../../x.json"', "criteria[0].findings"]
+  ])("消したり読んだりするパスが決まった場所の外なら拒む(%s → %s)", (from, to, path) => {
+    const result = parseManifest(renderManifest(manifest).replace(from, to))
+    expect(result.ok ? undefined : result.reason).toMatch(new RegExp(`^${path.replaceAll(/[.[\]]/gu, "\\$&")}: `, "u"))
   })
 })

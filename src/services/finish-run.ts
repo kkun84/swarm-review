@@ -2,7 +2,7 @@ import { Clock, Effect } from "effect"
 import { assemble } from "../core/assemble.ts"
 import { parseFindings, type FindingDraft } from "../core/findings.ts"
 import { MANIFEST_FILE, parseManifest, WORK_DIR, type Manifest } from "../core/manifest.ts"
-import { joinPath, normalizePath } from "../core/paths.ts"
+import { isSafeRelativePath, joinPath, normalizePath } from "../core/paths.ts"
 import { renderSarif, RESULTS_FILE } from "../core/review-run.ts"
 import { uuidFromBytes } from "../core/run-id.ts"
 import { decodeText } from "../core/text.ts"
@@ -23,17 +23,14 @@ export interface FinishResult {
 
 const readManifest = Effect.fn("readManifest")(function* (runDirectory: string) {
   const store = yield* FileStore
+  if (!isSafeRelativePath(runDirectory)) {
+    return yield* new InvalidManifest({ runDirectory, detail: "ワークスペースの中の相対パスではありません" })
+  }
   const bytes = yield* store
     .read(joinPath(runDirectory, MANIFEST_FILE))
-    .pipe(
-      Effect.mapError(
-        (error) => new InvalidManifest({ runDirectory, detail: error._tag === "FileAccessFailed" ? error.detail : error._tag })
-      )
-    )
-  return yield* Effect.try({
-    try: () => parseManifest(decodeText(bytes, "utf-8")),
-    catch: (error) => new InvalidManifest({ runDirectory, detail: error instanceof Error ? error.message : String(error) })
-  })
+    .pipe(Effect.catchTag("FileAccessFailed", (error) => Effect.fail(new InvalidManifest({ runDirectory, detail: error.detail }))))
+  const parsed = parseManifest(decodeText(bytes, "utf-8"))
+  return parsed.ok ? parsed.manifest : yield* new InvalidManifest({ runDirectory, detail: parsed.reason })
 })
 
 const readAllFindings = Effect.fn("readAllFindings")(function* (runDirectory: string, manifest: Manifest) {
@@ -63,7 +60,7 @@ export const finishRun = Effect.fn("finishRun")(function* (options: FinishOption
   const manifest = yield* readManifest(runDirectory)
   const { findings, missing, errors } = yield* readAllFindings(runDirectory, manifest)
   if (errors.length > 0) {
-    return yield* new InvalidFindings({ errors })
+    return yield* new InvalidFindings({ errors, missing: options.partial ? [] : missing })
   }
   if (missing.length > 0 && !options.partial) {
     return yield* new MissingFindings({ criteria: missing })
@@ -74,7 +71,7 @@ export const finishRun = Effect.fn("finishRun")(function* (options: FinishOption
     entropy.bytes(16).pipe(Effect.map((bytes) => ({ ...finding, guid: uuidFromBytes(bytes) })))
   )
   const endTime = new Date(yield* Clock.currentTimeMillis).toISOString()
-  const { run, unusedSnapshots } = assemble({ manifest, findings: withGuids, endTime, successful: missing.length === 0 })
+  const { run, unusedSnapshots } = assemble({ manifest, findings: withGuids, endTime, missing })
 
   yield* Effect.forEach(unusedSnapshots, (snapshot) => store.remove(joinPath(runDirectory, snapshot)), { discard: true })
   const temporary = joinPath(runDirectory, `${RESULTS_FILE}.tmp`)

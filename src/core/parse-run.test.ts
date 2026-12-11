@@ -115,6 +115,17 @@ const sarifOf = (run: Parameters<typeof renderSarif>[0]): unknown => {
 const parseEdited = (path: ReadonlyArray<Key>, replacement: unknown) =>
   parseSarif(JSON.stringify(setAt(sarifOf(sampleRun), path, replacement)))
 
+const finding = (file: number) => ({
+  criterion: 0,
+  file,
+  level: "warning" as const,
+  message: "m",
+  startLine: 1,
+  lines: 0,
+  startColumn: undefined,
+  width: undefined
+})
+
 const LOCATION: ReadonlyArray<Key> = ["runs", 0, "results", 0, "locations", 0, "physicalLocation"]
 
 describe("toSarif", () => {
@@ -160,7 +171,9 @@ describe("parseSarif", () => {
       reason: "runs[0].results[0].guid: 文字列ではありません"
     })
   })
+})
 
+describe("parseSarif の指摘の検証", () => {
   it("artifactsの範囲の外を指す指摘を拒む", () => {
     expect(parseEdited([...LOCATION, "artifactLocation"], { uri: "snapshot/src/app/main.c", index: 9 })).toMatchObject({
       ok: false,
@@ -169,23 +182,134 @@ describe("parseSarif", () => {
   })
 
   it("artifactsとuriが一致しない指摘を拒む", () => {
-    expect(parseEdited([...LOCATION, "artifactLocation"], { uri: "snapshot/src/app/clean.c", index: 0 })).toMatchObject({ ok: false })
+    expect(parseEdited([...LOCATION, "artifactLocation"], { uri: "snapshot/src/app/clean.c", index: 0 })).toMatchObject({
+      ok: false,
+      reason: "runs[0].results[0].locations[0].physicalLocation.artifactLocation.uri: artifacts[0]のuriと一致しません"
+    })
   })
 
   it.each(["../outside.c", "/abs/main.c", "file:///main.c", "snapshot\\main.c", "snapshot/./main.c"])(
     "実行ディレクトリの外を指しうるuri(%s)を拒む",
     (uri) => {
-      expect(parseEdited(["runs", 0, "artifacts", 0, "location"], { uri })).toMatchObject({ ok: false })
+      expect(parseEdited(["runs", 0, "artifacts", 1, "location"], { uri })).toStrictEqual({
+        ok: false,
+        reason: `runs[0].artifacts[1].location.uri: 実行ディレクトリの中を指す相対パスではありません(${uri})`,
+        newerFormat: false
+      })
     }
   )
 
   it("開始が終了より後ろの範囲を拒む", () => {
-    expect(parseEdited([...LOCATION, "region"], { startLine: 5, endLine: 4 })).toMatchObject({ ok: false })
-    expect(parseEdited([...LOCATION, "region"], { startLine: 5, startColumn: 9, endColumn: 3 })).toMatchObject({ ok: false })
+    expect(parseEdited([...LOCATION, "region"], { startLine: 5, endLine: 4 })).toMatchObject({
+      ok: false,
+      reason: "runs[0].results[0].locations[0].physicalLocation.region: 終了行が開始行より前です"
+    })
+    expect(parseEdited([...LOCATION, "region"], { startLine: 5, startColumn: 9, endColumn: 3 })).toMatchObject({
+      ok: false,
+      reason: "runs[0].results[0].locations[0].physicalLocation.region: 終了列が開始列より前です"
+    })
   })
 
   it("0行目を拒む", () => {
-    expect(parseEdited([...LOCATION, "region"], { startLine: 0 })).toMatchObject({ ok: false })
+    expect(parseEdited([...LOCATION, "region"], { startLine: 0 })).toMatchObject({
+      ok: false,
+      reason: "runs[0].results[0].locations[0].physicalLocation.region.startLine: 1以上の整数ではありません"
+    })
+  })
+
+  it("rulesに無い観点の指摘を拒む", () => {
+    expect(parseEdited(["runs", 0, "results", 0, "ruleId"], "other")).toMatchObject({
+      ok: false,
+      reason: "runs[0].results[0].ruleId: tool.driver.rulesにありません(other)"
+    })
+  })
+
+  it("UUIDでないguidと、重複したguidを拒む", () => {
+    expect(parseEdited(["runs", 0, "results", 0, "guid"], "g0")).toMatchObject({
+      ok: false,
+      reason: "runs[0].results[0].guid: UUIDではありません(g0)"
+    })
+    const twice = { ...sampleRun, findings: [...sampleRun.findings, ...sampleRun.findings] }
+    expect(parseSarif(renderSarif(twice))).toMatchObject({
+      ok: false,
+      reason: "runs[0].results[1].guid: guidが重複しています(00000000-0000-4000-8000-000000000000)"
+    })
+  })
+
+  it("message.textの無い指摘を拒む", () => {
+    expect(parseEdited(["runs", 0, "results", 0, "message"], { markdown: "本文" })).toMatchObject({
+      ok: false,
+      reason: "runs[0].results[0].message.text: 文字列ではありません"
+    })
+  })
+})
+
+describe("parseSarif の実行の検証", () => {
+  it("columnKindがutf16CodeUnitsでなければ拒む", () => {
+    expect(parseEdited(["runs", 0, "columnKind"], "unicodeCodePoints")).toMatchObject({
+      ok: false,
+      reason: "runs[0].columnKind: utf16CodeUnitsではありません"
+    })
+  })
+
+  it("知らない文字コードのartifactを拒む", () => {
+    expect(parseEdited(["runs", 0, "artifacts", 0, "encoding"], "utf-7")).toMatchObject({
+      ok: false,
+      reason: "runs[0].artifacts[0].encoding: 知らない文字コードです(utf-7)"
+    })
+  })
+
+  it("encodingが無ければUTF-8、観点のcompletedが無ければ完了として読む", () => {
+    const withoutEncoding = setAt(sarifOf(sampleRun), ["runs", 0, "artifacts", 0, "encoding"], DELETE)
+    const log = setAt(withoutEncoding, ["runs", 0, "tool", "driver", "rules", 0, "properties", "reviewRun", "completed"], DELETE)
+    const result = parseSarif(JSON.stringify(log))
+    expect(result.ok && [result.run.artifacts[0]?.encoding, result.run.criteria[0]?.completed]).toStrictEqual(["utf-8", true])
+  })
+
+  it("uriの重複したartifactsと、idの重複したrulesを拒む", () => {
+    expect(parseEdited(["runs", 0, "artifacts", 1, "location", "uri"], "snapshot/src/app/main.c")).toMatchObject({
+      ok: false,
+      reason: "runs[0].artifacts[1].location.uri: uriが重複しています(snapshot/src/app/main.c)"
+    })
+    const rules = [
+      { id: "naming", properties: { reviewRun: { criteriaSnapshot: "criteria/a.md" } } },
+      { id: "naming", properties: { reviewRun: { criteriaSnapshot: "criteria/b.md" } } }
+    ]
+    expect(parseEdited(["runs", 0, "tool", "driver", "rules"], rules)).toMatchObject({
+      ok: false,
+      reason: "runs[0].tool.driver.rules[1].id: idが重複しています(naming)"
+    })
+  })
+
+  it("差分で、変更前の側にsnapshot/before/でないartifactを指す対を拒む", () => {
+    const diff = toRun({ kind: "diff", successful: true, criteria: ["naming"], files: ["a.c"], statuses: ["modified"], findings: [] })
+    const log = setAt(sarifOf(diff), ["runs", 0, "properties", "reviewRun", "pairs", 0], {
+      path: "a.c",
+      status: "modified",
+      before: 1,
+      after: 0
+    })
+    expect(parseSarif(JSON.stringify(log))).toMatchObject({
+      ok: false,
+      reason: "runs[0].properties.reviewRun.pairs[0].before: artifacts[1]のuriがsnapshot/before/で始まりません"
+    })
+  })
+
+  it("差分で、どの対にも無いファイルへの指摘と、snapshot/before/とsnapshot/after/の外のartifactを拒む", () => {
+    const diff = toRun({ kind: "diff", successful: true, criteria: ["naming"], files: ["a.c", "b.c"], findings: [finding(1)] })
+    const log = setAt(
+      sarifOf(diff),
+      ["runs", 0, "properties", "reviewRun", "pairs"],
+      [{ path: "a.c", status: "added", before: null, after: 0 }]
+    )
+    expect(parseSarif(JSON.stringify(log))).toMatchObject({ ok: false, reason: "runs[0].results[0]: pairsに無いファイルを指しています" })
+    const plain = toRun({ kind: "diff", successful: true, criteria: ["naming"], files: ["a.c"], findings: [] })
+    expect(parseSarif(JSON.stringify(setAt(sarifOf(plain), ["runs", 0, "artifacts", 0, "location", "uri"], "snapshot/a.c")))).toMatchObject(
+      {
+        ok: false,
+        reason: "runs[0].artifacts[0].location.uri: 差分のレビューでは、snapshot/before/かsnapshot/after/で始めてください"
+      }
+    )
   })
 
   it("差分の対応で、statusと側の有無が合わなければ拒む", () => {

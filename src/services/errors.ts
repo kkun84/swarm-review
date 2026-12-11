@@ -19,6 +19,19 @@ export class InvalidTarget extends Schema.TaggedError<InvalidTarget, { readonly 
 }) {}
 
 export class UnknownEncoding extends Schema.TaggedError<UnknownEncoding, { readonly brand: unique symbol }>()("UnknownEncoding", {
+  paths: Schema.Array(Schema.String),
+  encoding: Schema.optional(Schema.String)
+}) {}
+
+export class UnsupportedEncoding extends Schema.TaggedError<UnsupportedEncoding, { readonly brand: unique symbol }>()(
+  "UnsupportedEncoding",
+  {
+    encoding: Schema.String
+  }
+) {}
+
+export class InvalidCriteria extends Schema.TaggedError<InvalidCriteria, { readonly brand: unique symbol }>()("InvalidCriteria", {
+  reason: Schema.Literals(["conflict", "notUtf8"]),
   paths: Schema.Array(Schema.String)
 }) {}
 
@@ -28,7 +41,8 @@ export class InvalidManifest extends Schema.TaggedError<InvalidManifest, { reado
 }) {}
 
 export class InvalidFindings extends Schema.TaggedError<InvalidFindings, { readonly brand: unique symbol }>()("InvalidFindings", {
-  errors: Schema.Array(Schema.String)
+  errors: Schema.Array(Schema.String),
+  missing: Schema.Array(Schema.String)
 }) {}
 
 export class MissingFindings extends Schema.TaggedError<MissingFindings, { readonly brand: unique symbol }>()("MissingFindings", {
@@ -43,12 +57,23 @@ export class InvalidCommandArguments extends Schema.TaggedError<InvalidCommandAr
   }
 ) {}
 
+export class NotARun extends Schema.TaggedError<NotARun, { readonly brand: unique symbol }>()("NotARun", {
+  directory: Schema.String
+}) {}
+
 export class UnexpectedFailure extends Schema.TaggedError<UnexpectedFailure, { readonly brand: unique symbol }>()("UnexpectedFailure", {
   command: Schema.String
 }) {}
 
-export type BeginError = NoWorkspaceFolder | FileAccessFailed | NoCriteria | InvalidTarget | UnknownEncoding
+export type BeginError =
+  | NoWorkspaceFolder
+  | FileAccessFailed
+  | NoCriteria
+  | InvalidCriteria
+  | InvalidTarget
+  | UnknownEncoding
+  | UnsupportedEncoding
 
 export type FinishError = NoWorkspaceFolder | FileAccessFailed | InvalidManifest | InvalidFindings | MissingFindings
 
-export type CommandError = NoWorkspaceFolder | FileAccessFailed | InvalidCommandArguments | UnexpectedFailure
+export type CommandError = NoWorkspaceFolder | FileAccessFailed | NotARun | InvalidCommandArguments | UnexpectedFailure

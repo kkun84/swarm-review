@@ -5,6 +5,7 @@ import { baseName } from "../../../core/paths.ts"
 export const SCHEME = "swarm-review"
 
 export interface SnapshotRef {
+  readonly folder: string
   readonly directory: string
   readonly uri: string
   readonly encoding: string
@@ -20,9 +21,9 @@ export const parseSnapshotUri = (uri: vscode.Uri): SnapshotRef | undefined => {
   try {
     const value: unknown = JSON.parse(uri.query)
     if (!isObject(value)) return undefined
-    const { directory, uri: path, encoding } = value
-    return typeof directory === "string" && typeof path === "string" && typeof encoding === "string"
-      ? { directory, uri: path, encoding }
+    const { folder, directory, uri: path, encoding } = value
+    return typeof folder === "string" && typeof directory === "string" && typeof path === "string" && typeof encoding === "string"
+      ? { folder, directory, uri: path, encoding }
       : undefined
   } catch {
     return undefined

@@ -8,7 +8,11 @@ export const runId = (time: Date, random: number): string =>
 const RUN_ID = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z-[0-9a-f]{4}$/u
 
 export const runIdTime = (id: string): Date | undefined => {
-  return RUN_ID.test(id) ? new Date(id.replace(RUN_ID, "$1-$2-$3T$4:$5:$6Z")) : undefined
+  if (!RUN_ID.test(id)) {
+    return undefined
+  }
+  const time = new Date(id.replace(RUN_ID, "$1-$2-$3T$4:$5:$6Z"))
+  return Number.isNaN(time.getTime()) || runId(time, 0).slice(0, 16) !== id.slice(0, 16) ? undefined : time
 }
 
 export const uuidFromBytes = (bytes: ReadonlyArray<number>): string => {

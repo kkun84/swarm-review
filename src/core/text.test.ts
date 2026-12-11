@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { decodeText, isBinary, isKnownEncoding, isUtf8, sameBytes } from "./text.ts"
+import { canDecode, decodeText, isBinary, isKnownEncoding, isUtf8, sameBytes } from "./text.ts"
 
 describe("text", () => {
   const sjis = new Uint8Array([0x82, 0xa0, 0x0a])
@@ -20,6 +20,10 @@ describe("text", () => {
 
   it("文字コードの名前を確かめる", () => {
     expect([isKnownEncoding("shift_jis"), isKnownEncoding("euc-jp"), isKnownEncoding("nope")]).toStrictEqual([true, true, false])
+  })
+
+  it("指定の文字コードで誤り無く読めるかを確かめる", () => {
+    expect([canDecode(sjis, "shift_jis"), canDecode(new Uint8Array([0xff, 0xff]), "shift_jis")]).toStrictEqual([true, false])
   })
 
   it("バイト列を比べる", () => {

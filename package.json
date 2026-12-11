@@ -163,6 +163,7 @@
         "swarmReview.historyFolder": {
           "type": "string",
           "default": ".review-history",
+          "scope": "resource",
           "description": "%config.historyFolder.description%"
         }
       }
@@ -181,5 +182,11 @@
     "pnpm": "12.9.0",
     "vscode": "^1.116.0"
   },
-  "packageManager": "pnpm@12.9.0"
+  "packageManager": "pnpm@12.9.0",
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": true
+    },
+    "virtualWorkspaces": true
+  }
 }

@@ -3,29 +3,31 @@ import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/p
 import { dirname, join } from "node:path"
 import { Effect, Layer } from "effect"
 import { FileAccessFailed } from "../../services/errors.ts"
-import { Entropy, FileStore } from "../../services/ports.ts"
-
-const resolve = (root: string, path: string): string => join(root, ...path.split("/"))
-
-const attempt = <A>(path: string, run: () => Promise<A>): Effect.Effect<A, FileAccessFailed> =>
-  Effect.tryPromise({ try: run, catch: (error) => new FileAccessFailed({ path, detail: String(error) }) })
+import { accessFile, moveFile } from "../../services/file-access.ts"
+import { Entropy, FileStore, type EntryType } from "../../services/ports.ts"
 
 const isMissing = (error: unknown): boolean => typeof error === "object" && error !== null && "code" in error && error.code === "ENOENT"
 
-export const nodeFileStoreLayer = (root: string): Layer.Layer<FileStore | Entropy> =>
-  Layer.mergeAll(
+const typeOf = (entry: { isFile: () => boolean; isDirectory: () => boolean }): EntryType =>
+  entry.isFile() ? "file" : entry.isDirectory() ? "directory" : "other"
+
+export const nodeFileStoreLayer = (root: string): Layer.Layer<FileStore | Entropy> => {
+  const resolve = (path: string): string => join(root, ...path.split("/"))
+  const attempt = <A>(path: string, run: (absolute: string) => Promise<A>): Effect.Effect<A, FileAccessFailed> =>
+    accessFile(path, () => run(resolve(path)))
+  return Layer.mergeAll(
     Layer.succeed(FileStore, {
-      read: (path) => attempt(path, () => readFile(resolve(root, path))).pipe(Effect.map((buffer) => new Uint8Array(buffer))),
+      read: (path) => attempt(path, (absolute) => readFile(absolute)),
       write: (path, data) =>
-        attempt(path, async () => {
-          await mkdir(dirname(resolve(root, path)), { recursive: true })
-          await writeFile(resolve(root, path), data)
+        attempt(path, async (absolute) => {
+          await mkdir(dirname(absolute), { recursive: true })
+          await writeFile(absolute, data)
         }),
       list: (path) =>
-        attempt(path, async () => {
+        attempt(path, async (absolute) => {
           try {
-            const entries = await readdir(resolve(root, path), { withFileTypes: true })
-            return entries.map((entry) => ({ name: entry.name, directory: entry.isDirectory() }))
+            const entries = await readdir(absolute, { withFileTypes: true })
+            return entries.map((entry) => ({ name: entry.name, type: typeOf(entry) }))
           } catch (error) {
             if (isMissing(error)) {
               return []
@@ -34,14 +36,25 @@ export const nodeFileStoreLayer = (root: string): Layer.Layer<FileStore | Entrop
           }
         }),
       exists: (path) =>
-        Effect.promise(() =>
-          stat(resolve(root, path)).then(
+        attempt(path, (absolute) =>
+          stat(absolute).then(
             () => true,
-            () => false
+            (error: unknown) => {
+              if (isMissing(error)) {
+                return false
+              }
+              throw error
+            }
           )
         ),
-      rename: (from, to) => attempt(from, () => rename(resolve(root, from), resolve(root, to))),
-      remove: (path) => attempt(path, () => rm(resolve(root, path), { recursive: true, force: true }))
+      makeDirectory: (path) =>
+        attempt(path, async (absolute) => {
+          await mkdir(absolute, { recursive: true })
+        }),
+      rename: (from, to) => moveFile(from, to, () => rename(resolve(from), resolve(to))),
+      remove: (path) => attempt(path, (absolute) => rm(absolute, { recursive: true, force: true })),
+      trash: (path) => Effect.fail(new FileAccessFailed({ path, detail: "ごみ箱には移せません" }))
     }),
     Layer.succeed(Entropy, { bytes: (count) => Effect.sync(() => [...randomBytes(count)]) })
   )
+}
