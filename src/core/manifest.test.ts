@@ -38,6 +38,6 @@ describe("manifest", () => {
     ['".work/findings/naming.json"', '"../../../x.json"', "criteria[0].findings"]
   ])("消したり読んだりするパスが決まった場所の外なら拒む(%s → %s)", (from, to, path) => {
     const result = parseManifest(renderManifest(manifest).replace(from, to))
-    expect(result.ok ? undefined : result.reason).toMatch(new RegExp(`^${path.replaceAll(/[.[\]]/gu, "\\$&")}: `, "u"))
+    expect(result.ok ? undefined : result.reason.slice(0, path.length + 2)).toBe(`${path}: `)
   })
 })
