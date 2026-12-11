@@ -1,63 +1,77 @@
 import * as vscode from "vscode"
-import type { Artifact, ReviewRun } from "../../../core/review-run.ts"
-import type { RunCache } from "./run-cache.ts"
+import type { Artifact, Finding, ReviewRun } from "../../../core/review-run.ts"
+import { localTimeLabel } from "../../../core/run-view.ts"
 import { findingRange } from "./snapshot-documents.ts"
 import { snapshotUri } from "./snapshot-uri.ts"
 
 export interface OpenTarget {
+  readonly folder: string
   readonly directory: string
   readonly artifact?: number | undefined
   readonly pair?: number | undefined
   readonly finding?: string | undefined
 }
 
-const uriOf = (directory: string, artifact: Artifact | undefined, displayPath: string): vscode.Uri =>
+const uriOf = (target: OpenTarget, artifact: Artifact | undefined, displayPath: string): vscode.Uri =>
   snapshotUri(
     artifact?.snapshotStored === true
-      ? { directory, uri: artifact.uri, encoding: artifact.encoding }
-      : { directory, uri: "", encoding: "utf-8" },
+      ? { folder: target.folder, directory: target.directory, uri: artifact.uri, encoding: artifact.encoding }
+      : { folder: target.folder, directory: target.directory, uri: "", encoding: "utf-8" },
     displayPath
   )
 
-const reveal = async (run: ReviewRun, directory: string, guid: string | undefined): Promise<void> => {
-  const finding = run.findings.find((candidate) => candidate.guid === guid)
-  const artifact = finding === undefined ? undefined : run.artifacts[finding.artifactIndex]
-  if (finding === undefined || artifact === undefined) {
-    return
-  }
-  const target = uriOf(directory, artifact, artifact.uri).query
-  const editor = vscode.window.visibleTextEditors.find((candidate) => candidate.document.uri.query === target)
-  if (editor === undefined) {
-    return
-  }
+const select = (editor: vscode.TextEditor, finding: Finding): void => {
   const { range } = findingRange(editor.document, finding)
   editor.selection = new vscode.Selection(range.start, range.end)
   editor.revealRange(range, vscode.TextEditorRevealType.InCenterIfOutsideViewport)
-  await vscode.window.showTextDocument(editor.document, editor.viewColumn)
 }
 
-export const openTarget = async (cache: RunCache, target: OpenTarget): Promise<void> => {
-  const run = cache.run(target.directory)
-  if (run === undefined) {
-    return
+const findingOf = (run: ReviewRun, guid: string | undefined): Finding | undefined =>
+  guid === undefined ? undefined : run.findings.find((candidate) => candidate.guid === guid)
+
+const openArtifact = async (run: ReviewRun, target: OpenTarget, at: number): Promise<boolean> => {
+  const artifact = run.artifacts[at]
+  if (artifact === undefined) {
+    return false
   }
-  const pair = target.pair === undefined ? undefined : run.diff?.pairs[target.pair]
+  const editor = await vscode.window.showTextDocument(uriOf(target, artifact, artifact.uri), { preview: true })
+  const finding = findingOf(run, target.finding)
+  if (finding !== undefined) {
+    select(editor, finding)
+  }
+  return true
+}
+
+const openPair = async (run: ReviewRun, target: OpenTarget, at: number): Promise<boolean> => {
+  const pair = run.diff?.pairs[at]
   if (pair === undefined) {
-    const artifact = target.artifact === undefined ? undefined : run.artifacts[target.artifact]
-    if (artifact === undefined) {
-      return
-    }
-    await vscode.window.showTextDocument(uriOf(target.directory, artifact, artifact.uri), { preview: true })
-  } else {
-    const before = pair.before === null ? undefined : run.artifacts[pair.before]
-    const after = pair.after === null ? undefined : run.artifacts[pair.after]
-    await vscode.commands.executeCommand(
-      "vscode.diff",
-      uriOf(target.directory, before, before?.uri ?? `snapshot/before/${pair.path}`),
-      uriOf(target.directory, after, after?.uri ?? `snapshot/after/${pair.path}`),
-      vscode.l10n.t("{0} (review {1})", pair.path, run.startTime.slice(0, 16).replace("T", " ")),
-      { preview: true }
-    )
+    return false
   }
-  await reveal(run, target.directory, target.finding)
+  const before = pair.before === null ? undefined : run.artifacts[pair.before]
+  const after = pair.after === null ? undefined : run.artifacts[pair.after]
+  const beforeUri = uriOf(target, before, before?.uri ?? `snapshot/before/${pair.path}`)
+  const afterUri = uriOf(target, after, after?.uri ?? `snapshot/after/${pair.path}`)
+  await vscode.commands.executeCommand(
+    "vscode.diff",
+    beforeUri,
+    afterUri,
+    vscode.l10n.t("{0} (review {1})", pair.path, localTimeLabel(new Date(run.startTime))),
+    { preview: true }
+  )
+  const finding = findingOf(run, target.finding)
+  if (finding !== undefined) {
+    const side = finding.artifactIndex === pair.before ? beforeUri : afterUri
+    const editor = vscode.window.visibleTextEditors.find((candidate) => candidate.document.uri.toString() === side.toString())
+    if (editor !== undefined) {
+      select(editor, finding)
+    }
+  }
+  return true
+}
+
+export const openTarget = (run: ReviewRun, target: OpenTarget): Promise<boolean> => {
+  if (target.pair === undefined) {
+    return target.artifact === undefined ? Promise.resolve(false) : openArtifact(run, target, target.artifact)
+  }
+  return openPair(run, target, target.pair)
 }

@@ -1,15 +1,17 @@
 import { Effect } from "effect"
 import { parseSarif } from "../core/parse-run.ts"
-import { isSafeRelativePath, joinPath, normalizePath } from "../core/paths.ts"
+import { isDirectChild, isSafeRelativePath, joinPath } from "../core/paths.ts"
 import { RESULTS_FILE, type ReviewRun } from "../core/review-run.ts"
-import { decodeText } from "../core/text.ts"
-import { FileAccessFailed } from "./errors.ts"
+import { decodeText, isKnownEncoding } from "../core/text.ts"
+import { FileAccessFailed, NotARun } from "./errors.ts"
 import { FileStore, Settings } from "./ports.ts"
 
 export type RunEntry =
   | { readonly status: "complete"; readonly id: string; readonly directory: string; readonly run: ReviewRun }
   | { readonly status: "incomplete"; readonly id: string; readonly directory: string }
-  | { readonly status: "invalid"; readonly id: string; readonly directory: string; readonly reason: string }
+  | { readonly status: "invalid"; readonly id: string; readonly directory: string; readonly reason: string; readonly newerFormat: boolean }
+
+const byId = (left: RunEntry, right: RunEntry): number => (left.id < right.id ? 1 : left.id > right.id ? -1 : 0)
 
 const loadEntry = Effect.fn("loadEntry")(function* (directory: string, id: string) {
   const store = yield* FileStore
@@ -20,35 +22,53 @@ const loadEntry = Effect.fn("loadEntry")(function* (directory: string, id: strin
   const parsed = parseSarif(decodeText(yield* store.read(results), "utf-8"))
   return parsed.ok
     ? ({ status: "complete", id, directory, run: parsed.run } satisfies RunEntry)
-    : ({ status: "invalid", id, directory, reason: parsed.reason } satisfies RunEntry)
+    : ({ status: "invalid", id, directory, reason: parsed.reason, newerFormat: parsed.newerFormat } satisfies RunEntry)
+})
+
+const historyRoot = Effect.gen(function* () {
+  return (yield* (yield* Settings).read).historyFolder
 })
 
 export const listRuns = Effect.fn("listRuns")(function* () {
   const store = yield* FileStore
-  const root = normalizePath((yield* (yield* Settings).read).historyFolder)
+  const root = yield* historyRoot
   const entries = yield* store.list(root)
   const runs = yield* Effect.forEach(
-    entries.filter((entry) => entry.directory),
+    entries.filter((entry) => entry.type === "directory"),
     (entry) => {
       const directory = joinPath(root, entry.name)
       return loadEntry(directory, entry.name).pipe(
         Effect.catchTag("FileAccessFailed", (error) =>
-          Effect.succeed<RunEntry>({ status: "invalid", id: entry.name, directory, reason: error.detail })
+          Effect.succeed<RunEntry>({ status: "invalid", id: entry.name, directory, reason: error.detail, newerFormat: false })
         )
       )
     }
   )
-  return runs.toSorted((left, right) => right.id.localeCompare(left.id))
+  return runs.toSorted(byId)
+})
+
+const runDirectory = Effect.fn("runDirectory")(function* (directory: string) {
+  return isDirectChild(directory, yield* historyRoot) ? directory : yield* new NotARun({ directory })
 })
 
 export const readSnapshot = Effect.fn("readSnapshot")(function* (directory: string, uri: string, encoding: string) {
+  const run = yield* runDirectory(directory)
   if (!isSafeRelativePath(uri)) {
     return yield* new FileAccessFailed({ path: uri, detail: "実行ディレクトリの外を指しています" })
   }
-  const bytes = yield* (yield* FileStore).read(joinPath(directory, uri))
+  if (!isKnownEncoding(encoding)) {
+    return yield* new FileAccessFailed({ path: uri, detail: `知らない文字コードです(${encoding})` })
+  }
+  const bytes = yield* (yield* FileStore).read(joinPath(run, uri))
   return decodeText(bytes, encoding)
 })
 
-export const deleteRun = Effect.fn("deleteRun")(function* (directory: string) {
-  yield* (yield* FileStore).remove(directory)
+export const checkRun = Effect.fn("checkRun")(function* (directory: string) {
+  return yield* runDirectory(directory)
+})
+
+export const deleteRun = Effect.fn("deleteRun")(function* (directory: string, options: { readonly trash: boolean }) {
+  const run = yield* runDirectory(directory)
+  const store = yield* FileStore
+  yield* options.trash ? store.trash(run) : store.remove(run)
 })

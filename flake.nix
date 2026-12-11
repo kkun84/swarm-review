@@ -22,8 +22,6 @@
         pkgs.git
         pkgs.shellcheck
         pkgs.actionlint
-        # hkはnixpkgsに無い。mise.tomlの版を`mise install`で入れる。
-        pkgs.mise
       ];
     in
     {

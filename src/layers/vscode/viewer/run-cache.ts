@@ -1,21 +1,36 @@
-import type { RunEntry } from "../../../services/history.ts"
 import type { ReviewRun } from "../../../core/review-run.ts"
+import type { RunEntry } from "../../../services/history.ts"
+import type { FolderRef } from "../workspace.ts"
+
+export interface FolderRuns {
+  readonly folder: FolderRef
+  readonly runs: ReadonlyArray<RunEntry>
+}
 
 export class RunCache {
-  private entries: ReadonlyArray<RunEntry> = []
+  private groups: ReadonlyArray<FolderRuns> = []
+  private generation = 0
   private readonly listeners = new Set<() => void>()
 
-  get all(): ReadonlyArray<RunEntry> {
-    return this.entries
+  get all(): ReadonlyArray<FolderRuns> {
+    return this.groups
   }
 
-  set(entries: ReadonlyArray<RunEntry>): void {
-    this.entries = entries
+  begin(): number {
+    this.generation += 1
+    return this.generation
+  }
+
+  set(generation: number, groups: ReadonlyArray<FolderRuns>): void {
+    if (generation !== this.generation) {
+      return
+    }
+    this.groups = groups
     for (const listener of this.listeners) listener()
   }
 
-  run(directory: string): ReviewRun | undefined {
-    const entry = this.entries.find((candidate) => candidate.directory === directory)
+  run(folder: string, directory: string): ReviewRun | undefined {
+    const entry = this.groups.find((group) => group.folder.key === folder)?.runs.find((candidate) => candidate.directory === directory)
     return entry?.status === "complete" ? entry.run : undefined
   }
 

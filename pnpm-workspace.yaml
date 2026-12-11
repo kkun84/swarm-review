@@ -25,6 +25,10 @@ blockExoticSubdeps: true
 #    is allowed today. Do not add one unless an install warning shows that it
 #    truly needs a build step.
 allowBuilds:
+  # Not needed: its postinstall only runs `lefthook install`, which the
+  # `prepare` script (scripts/install-hooks.ts) already does. The binary itself
+  # comes from a platform package in optionalDependencies.
+  lefthook: false
   # Not needed: its install script only downloads the signing binary for
   # packaging, and this template never signs .vsix files or publishes to the
   # Marketplace. Pinned to false so pnpm stops reporting it as an ignored build.
@@ -35,4 +39,4 @@ allowBuilds:
 #    unchanged `minimatch(path, pattern, options)` API. Remove this override
 #    once vsce itself depends on a fixed minimatch.
 overrides:
-  "@vscode/vsce>minimatch": 11.0.4
+  "@vscode/vsce>minimatch": 11.0.10

@@ -1,21 +1,17 @@
 export const isBinary = (bytes: Uint8Array): boolean => bytes.includes(0)
 
-export const isUtf8 = (bytes: Uint8Array): boolean => {
+export const canDecode = (bytes: Uint8Array, encoding: string): boolean => {
   try {
-    new TextDecoder("utf-8", { fatal: true }).decode(bytes)
+    new TextDecoder(encoding, { fatal: true }).decode(bytes)
     return true
   } catch {
     return false
   }
 }
 
-export const isKnownEncoding = (encoding: string): boolean => {
-  try {
-    return new TextDecoder(encoding).encoding !== ""
-  } catch {
-    return false
-  }
-}
+export const isKnownEncoding = (encoding: string): boolean => canDecode(new Uint8Array(0), encoding)
+
+export const isUtf8 = (bytes: Uint8Array): boolean => canDecode(bytes, "utf-8")
 
 export const decodeText = (bytes: Uint8Array, encoding: string): string => new TextDecoder(encoding).decode(bytes)
 

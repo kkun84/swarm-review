@@ -1,0 +1,58 @@
+# 全件のミューテーションテストと、TanStack Oraclesのgap。
+#
+# どちらも指標で、検出できなかったミュータントやgapがあっても失敗にしない。
+# 全件の実行は時間がかかるので、PRでは動かさず、1日1回と手動で動かし、スコアをジョブの概要に書く。
+# PRでは、ci.ymlが変更した行だけを動かす。
+#
+# Actionsはタグではなくコミットのハッシュで固定する。更新はDependabotが行う。
+name: Mutation
+
+on:
+  schedule:
+    - cron: "43 18 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  mutation:
+    name: mutation (all)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: nix develop --command bash -euo pipefail {0}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@75c75c31ebece974e48ebc36b4ad125bd97bd97b # v31.11.3
+      - uses: DeterminateSystems/magic-nix-cache-action@84c0677f58dcedf3b91f8223ce36a9ea5b3c84b7 # v15
+      - name: Install
+        id: install
+        run: pnpm install --frozen-lockfile
+      - name: Mutation tests (all)
+        run: |
+          pnpm mutation | tee "$RUNNER_TEMP/mutation.txt"
+          {
+            echo "### ミューテーションテスト（全件）"
+            echo '```text'
+            grep -E '^(mutants|Killed|score)' "$RUNNER_TEMP/mutation.txt" || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      # oracle-gaps自体が失敗(拒否や内部エラー)したら失敗にする。
+      - name: Oracle gaps
+        if: ${{ !cancelled() && steps.install.conclusion == 'success' }}
+        run: |
+          pnpm oracle:gaps --seed 1 | tee "$RUNNER_TEMP/oracle-gaps.txt" | grep '^oracle-gaps: \(baseline\|done\)'
+          {
+            echo "### TanStack Oraclesのgap"
+            echo '```text'
+            grep '^oracle-gaps: done' "$RUNNER_TEMP/oracle-gaps.txt" | tail -1
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

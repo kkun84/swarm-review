@@ -18,6 +18,7 @@ export interface Criterion {
   readonly id: string
   readonly name: string
   readonly snapshot: string
+  readonly completed: boolean
 }
 
 export interface Artifact {
@@ -87,7 +88,7 @@ export const toSarif = (run: ReviewRun) => ({
           rules: run.criteria.map((criterion) => ({
             id: criterion.id,
             name: criterion.name,
-            properties: { reviewRun: { criteriaSnapshot: criterion.snapshot } }
+            properties: { reviewRun: { criteriaSnapshot: criterion.snapshot, completed: criterion.completed } }
           }))
         }
       },

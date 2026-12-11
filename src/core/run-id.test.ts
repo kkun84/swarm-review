@@ -10,6 +10,8 @@ describe("runId", () => {
     const time = new Date(Date.UTC(2026, 0, 2, 3, 4, 5))
     expect(runIdTime(runId(time, 65535))?.toISOString()).toBe(time.toISOString())
     expect(runIdTime("not-a-run")).toBeUndefined()
+    expect(runIdTime("20261399T000000Z-0000")).toBeUndefined()
+    expect(runIdTime("20260230T000000Z-0000")).toBeUndefined()
   })
 
   it("名前の順が時刻の順になる", () => {

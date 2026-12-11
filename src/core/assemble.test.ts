@@ -126,7 +126,7 @@ oracleProperty({
         manifest: plan.manifest,
         findings: plan.findings.map((finding, at) => ({ ...finding, guid: `g${at}` })),
         endTime: "2026-12-11T08:20:00.000Z",
-        successful: true
+        missing: []
       })
     observeOutcome(observe, "kept", () => assembled().run.artifacts.map((artifact) => artifact.snapshotStored))
     observeOutcome(observe, "removed", () => assembled().unusedSnapshots)
@@ -171,7 +171,7 @@ describe("assemble", () => {
       manifest,
       findings: [{ criterionId: "naming", level: "error", message: "m", fileIndex: 1, region: { startLine: 2 }, guid: "g0" }],
       endTime: "2026-12-11T08:20:00.000Z",
-      successful: false
+      missing: ["naming"]
     })
     expect(unusedSnapshots).toStrictEqual(["snapshot/src/a.c"])
     expect(run.artifacts.map((artifact) => [artifact.uri, artifact.encoding, artifact.snapshotStored])).toStrictEqual([
@@ -184,7 +184,7 @@ describe("assemble", () => {
     expect(run).toMatchObject({
       successful: false,
       endTime: "2026-12-11T08:20:00.000Z",
-      criteria: [{ id: "naming", name: "命名", snapshot: "criteria/naming.md" }]
+      criteria: [{ id: "naming", name: "命名", snapshot: "criteria/naming.md", completed: false }]
     })
     expect(run.diff).toBeUndefined()
   })

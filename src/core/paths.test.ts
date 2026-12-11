@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest"
-import { baseName, isSafeRelativePath, joinPath, normalizePath } from "./paths.ts"
+import { baseName, isDirectChild, isSafeRelativePath, isWorkspacePath, joinPath, normalizePath } from "./paths.ts"
 
 describe("paths", () => {
-  it.each(["a", "a/b.c", "日本語/ファイル 1.txt", "a..b/c"])("%sは安全", (path) => {
+  it.each(["a", "a/b.c", "日本語/ファイル 1.txt", "a..b/c", "a/b:c"])("%sは安全", (path) => {
     expect(isSafeRelativePath(path)).toBe(true)
   })
 
@@ -10,9 +10,38 @@ describe("paths", () => {
     expect(isSafeRelativePath(path)).toBe(false)
   })
 
-  it("区切りをそろえる", () => {
+  it("区切りをそろえ、.の区間を落とす", () => {
     expect(normalizePath(".\\src\\app\\")).toBe("src/app")
     expect(normalizePath("././a/")).toBe("a")
+    expect(normalizePath("a/./b//c")).toBe("a/b/c")
+    expect(normalizePath(".")).toBe("")
+    expect(normalizePath("./")).toBe("")
+  })
+
+  it("..と絶対パスは、正規化しても残す", () => {
+    expect(normalizePath("../x/a.c")).toBe("../x/a.c")
+    expect(normalizePath("/abs/a.c")).toBe("/abs/a.c")
+    expect(normalizePath("C:\\abs")).toBe("C:/abs")
+  })
+
+  it("ワークスペースのパスは、ルートか安全な相対パス", () => {
+    expect([isWorkspacePath(""), isWorkspacePath("src"), isWorkspacePath("../x"), isWorkspacePath("/a")]).toStrictEqual([
+      true,
+      true,
+      false,
+      false
+    ])
+  })
+
+  it("直下の1区間だけを子とみなす", () => {
+    expect(isDirectChild(".review-history/run", ".review-history")).toBe(true)
+    expect(isDirectChild(".review-history/run/x", ".review-history")).toBe(false)
+    expect(isDirectChild(".review-history/..", ".review-history")).toBe(false)
+    expect(isDirectChild(".review-history", ".review-history")).toBe(false)
+    expect(isDirectChild(".review-historyx/run", ".review-history")).toBe(false)
+  })
+
+  it("パスをつなぎ、最後の区間を取り出す", () => {
     expect(joinPath("a/", "", "/b", "c")).toBe("a/b/c")
     expect(baseName("a/b/c.ts")).toBe("c.ts")
     expect(baseName("c.ts")).toBe("c.ts")

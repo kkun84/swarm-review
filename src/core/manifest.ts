@@ -1,4 +1,5 @@
-import { array, nonEmptyString, object, oneOf, optional, parseJson, string } from "./json-reader.ts"
+import { array, fail, JsonError, nonEmptyString, object, oneOf, optional, parseJson, string } from "./json-reader.ts"
+import { isSafeRelativePath } from "./paths.ts"
 import type { DiffSide, DiffStatus, ReviewKind } from "./review-run.ts"
 
 export const WORK_DIR = ".work"
@@ -37,12 +38,19 @@ export interface Manifest {
 
 export const renderManifest = (manifest: Manifest): string => `${JSON.stringify(manifest, undefined, 2)}\n`
 
+const pathUnder = (value: unknown, prefix: string, path: string): string => {
+  const text = nonEmptyString(value, path)
+  return isSafeRelativePath(text) && text.startsWith(`${prefix}/`)
+    ? text
+    : fail(path, `${prefix}/の中を指す相対パスではありません(${text})`)
+}
+
 const readFile = (value: unknown, path: string): ManifestFile => {
   const json = object(value, path)
   const side = optional(json["side"], (v) => oneOf(v, ["before", "after"], `${path}.side`))
   return {
     path: nonEmptyString(json["path"], `${path}.path`),
-    snapshot: nonEmptyString(json["snapshot"], `${path}.snapshot`),
+    snapshot: pathUnder(json["snapshot"], "snapshot", `${path}.snapshot`),
     encoding: nonEmptyString(json["encoding"], `${path}.encoding`),
     ...(side === undefined ? {} : { side })
   }
@@ -53,8 +61,8 @@ const readCriterion = (value: unknown, path: string): ManifestCriterion => {
   return {
     id: nonEmptyString(json["id"], `${path}.id`),
     name: string(json["name"], `${path}.name`),
-    snapshot: nonEmptyString(json["snapshot"], `${path}.snapshot`),
-    findings: nonEmptyString(json["findings"], `${path}.findings`)
+    snapshot: pathUnder(json["snapshot"], "criteria", `${path}.snapshot`),
+    findings: pathUnder(json["findings"], FINDINGS_DIR, `${path}.findings`)
   }
 }
 
@@ -73,7 +81,9 @@ const readDiff = (value: unknown): Manifest["diff"] => {
   }
 }
 
-export const parseManifest = (text: string): Manifest => {
+export type ManifestResult = { readonly ok: true; readonly manifest: Manifest } | { readonly ok: false; readonly reason: string }
+
+const readManifest = (text: string): Manifest => {
   const json = object(parseJson(text, MANIFEST_FILE), MANIFEST_FILE)
   const tool = object(json["tool"], "tool")
   const diff = optional(json["diff"], readDiff)
@@ -86,5 +96,16 @@ export const parseManifest = (text: string): Manifest => {
     criteria: array(json["criteria"], "criteria").map((criterion, at) => readCriterion(criterion, `criteria[${at}]`)),
     files: array(json["files"], "files").map((file, at) => readFile(file, `files[${at}]`)),
     ...(diff === undefined ? {} : { diff })
+  }
+}
+
+export const parseManifest = (text: string): ManifestResult => {
+  try {
+    return { ok: true, manifest: readManifest(text) }
+  } catch (error) {
+    if (error instanceof JsonError) {
+      return { ok: false, reason: error.message }
+    }
+    throw error
   }
 }

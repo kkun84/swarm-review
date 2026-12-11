@@ -19,11 +19,14 @@ export const snapshotContentProvider = (read: ReadSnapshot): vscode.TextDocument
 const findingsOf = (run: ReviewRun, ref: SnapshotRef): ReadonlyArray<Finding> =>
   run.findings.filter((finding) => run.artifacts[finding.artifactIndex]?.uri === ref.uri)
 
+const lineLengthsOf = (document: vscode.TextDocument): ReadonlyArray<number> =>
+  Array.from({ length: document.lineCount }, (_, line) => document.lineAt(line).text.length)
+
 export const findingRange = (
   document: vscode.TextDocument,
-  finding: Finding
+  finding: Finding,
+  lineLengths: ReadonlyArray<number> = lineLengthsOf(document)
 ): { readonly range: vscode.Range; readonly outOfRange: boolean } => {
-  const lineLengths = Array.from({ length: document.lineCount }, (_, line) => document.lineAt(line).text.length)
   const fitted = fitRange(regionToRange(finding.region), lineLengths)
   const end = fitted.range.endCharacter ?? lineLengths[fitted.range.endLine] ?? 0
   return {
@@ -39,9 +42,10 @@ const createThread = (
   controller: vscode.CommentController,
   document: vscode.TextDocument,
   run: ReviewRun,
-  finding: Finding
+  finding: Finding,
+  lineLengths: ReadonlyArray<number>
 ): vscode.CommentThread => {
-  const { range, outOfRange } = findingRange(document, finding)
+  const { range, outOfRange } = findingRange(document, finding, lineLengths)
   const criterion = run.criteria.find((candidate) => candidate.id === finding.criterionId)
   const body = new vscode.MarkdownString(
     outOfRange
@@ -52,8 +56,7 @@ const createThread = (
     author: { name: criterion?.name ?? finding.criterionId },
     body,
     mode: vscode.CommentMode.Preview,
-    label: levelLabel(finding),
-    contextValue: finding.guid
+    label: levelLabel(finding)
   }
   const thread = controller.createCommentThread(document.uri, range, [comment])
   thread.canReply = false
@@ -62,9 +65,11 @@ const createThread = (
   return thread
 }
 
+const runKey = (run: ReviewRun): string => `${run.endTime}|${run.findings.map((finding) => finding.guid).join(",")}`
+
 export const snapshotComments = (cache: RunCache): vscode.Disposable => {
   const controller = vscode.comments.createCommentController("swarmReview", vscode.l10n.t("Swarm Review"))
-  const threads = new Map<string, ReadonlyArray<vscode.CommentThread>>()
+  const threads = new Map<string, { readonly key: string; readonly threads: ReadonlyArray<vscode.CommentThread> }>()
   const decoration = vscode.window.createTextEditorDecorationType({
     backgroundColor: new vscode.ThemeColor("editor.rangeHighlightBackground"),
     borderColor: new vscode.ThemeColor("editorWarning.foreground"),
@@ -73,39 +78,48 @@ export const snapshotComments = (cache: RunCache): vscode.Disposable => {
   })
   const located = (document: vscode.TextDocument): { readonly ref: SnapshotRef; readonly run: ReviewRun } | undefined => {
     const ref = parseSnapshotUri(document.uri)
-    const run = ref === undefined ? undefined : cache.run(ref.directory)
+    const run = ref === undefined ? undefined : cache.run(ref.folder, ref.directory)
     return ref === undefined || run === undefined ? undefined : { ref, run }
   }
-  const show = (document: vscode.TextDocument): void => {
-    const found = located(document)
-    if (found === undefined || threads.has(document.uri.toString())) {
-      return
-    }
-    threads.set(
-      document.uri.toString(),
-      findingsOf(found.run, found.ref).map((finding) => createThread(controller, document, found.run, finding))
-    )
-  }
   const hide = (document: vscode.TextDocument): void => {
-    for (const thread of threads.get(document.uri.toString()) ?? []) {
+    for (const thread of threads.get(document.uri.toString())?.threads ?? []) {
       thread.dispose()
     }
     threads.delete(document.uri.toString())
   }
+  const show = (document: vscode.TextDocument): void => {
+    const found = located(document)
+    const shown = threads.get(document.uri.toString())
+    if (found !== undefined && shown?.key === runKey(found.run)) {
+      return
+    }
+    hide(document)
+    if (found === undefined) {
+      return
+    }
+    const lineLengths = lineLengthsOf(document)
+    threads.set(document.uri.toString(), {
+      key: runKey(found.run),
+      threads: findingsOf(found.run, found.ref).map((finding) => createThread(controller, document, found.run, finding, lineLengths))
+    })
+  }
   const decorate = (): void => {
     for (const editor of vscode.window.visibleTextEditors) {
-      const found = located(editor.document)
-      if (found !== undefined) {
-        editor.setDecorations(
-          decoration,
-          findingsOf(found.run, found.ref).map((finding) => findingRange(editor.document, finding).range)
-        )
+      if (editor.document.uri.scheme !== SCHEME) {
+        continue
       }
+      const found = located(editor.document)
+      const lineLengths = lineLengthsOf(editor.document)
+      editor.setDecorations(
+        decoration,
+        found === undefined
+          ? []
+          : findingsOf(found.run, found.ref).map((finding) => findingRange(editor.document, finding, lineLengths).range)
+      )
     }
   }
   const refresh = (): void => {
     for (const document of vscode.workspace.textDocuments) {
-      hide(document)
       show(document)
     }
     decorate()

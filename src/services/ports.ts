@@ -3,9 +3,11 @@ import type { Effect } from "effect"
 import type { FileAccessFailed, NoWorkspaceFolder } from "./errors.ts"
 import type { ViewerSettings } from "./settings.ts"
 
+export type EntryType = "file" | "directory" | "other"
+
 export interface DirectoryEntry {
   readonly name: string
-  readonly directory: boolean
+  readonly type: EntryType
 }
 
 export class FileStore extends Context.Service<
@@ -14,9 +16,11 @@ export class FileStore extends Context.Service<
     readonly read: (path: string) => Effect.Effect<Uint8Array, FileAccessFailed | NoWorkspaceFolder>
     readonly write: (path: string, data: Uint8Array) => Effect.Effect<void, FileAccessFailed | NoWorkspaceFolder>
     readonly list: (path: string) => Effect.Effect<ReadonlyArray<DirectoryEntry>, FileAccessFailed | NoWorkspaceFolder>
-    readonly exists: (path: string) => Effect.Effect<boolean, NoWorkspaceFolder>
+    readonly exists: (path: string) => Effect.Effect<boolean, FileAccessFailed | NoWorkspaceFolder>
+    readonly makeDirectory: (path: string) => Effect.Effect<void, FileAccessFailed | NoWorkspaceFolder>
     readonly rename: (from: string, to: string) => Effect.Effect<void, FileAccessFailed | NoWorkspaceFolder>
     readonly remove: (path: string) => Effect.Effect<void, FileAccessFailed | NoWorkspaceFolder>
+    readonly trash: (path: string) => Effect.Effect<void, FileAccessFailed | NoWorkspaceFolder>
   }
 >()("swarm-review/FileStore") {}
 
