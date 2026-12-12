@@ -65,13 +65,14 @@ const layout = (raw: RawRun): Layout => {
   const artifacts: Array<Omit<Artifact, "snapshotStored">> = []
   const pairs = raw.files.map((path, at): DiffPair => {
     const status = raw.statuses?.[at] ?? "added"
-    const side = (name: "before" | "after", present: boolean): number | null => {
-      if (!present) return null
+    const push = (name: "before" | "after"): number => {
       artifacts.push({ uri: `snapshot/${name}/${path}`, originalPath: path, encoding: "utf-8" })
       return artifacts.length - 1
     }
-    const before = side("before", status !== "added")
-    return { path, status, before, after: side("after", status !== "deleted") }
+    if (status === "added") return { path, status, before: null, after: push("after") }
+    if (status === "deleted") return { path, status, before: push("before"), after: null }
+    const before = push("before")
+    return { path, status, before, after: push("after") }
   })
   return { artifacts, pairs }
 }
@@ -79,8 +80,7 @@ const layout = (raw: RawRun): Layout => {
 export const toRun = (raw: RawRun): ReviewRun => {
   const { artifacts, pairs } = layout(raw)
   const used = new Set(raw.findings.map((finding) => finding.file % artifacts.length))
-  return {
-    kind: raw.kind,
+  const record = {
     tool: { name: "swarm-review", version: "0.1.0" },
     startTime: "2026-12-11T08:13:00.000Z",
     endTime: "2026-12-11T08:21:40.000Z",
@@ -100,9 +100,9 @@ export const toRun = (raw: RawRun): ReviewRun => {
       message: finding.message,
       artifactIndex: finding.file % artifacts.length,
       region: region(finding)
-    })),
-    ...(raw.kind === "diff" ? { diff: { before: "v1", after: "v2", pairs } } : {})
+    }))
   }
+  return raw.kind === "diff" ? { ...record, kind: raw.kind, diff: { before: "v1", after: "v2", pairs } } : { ...record, kind: raw.kind }
 }
 
 export const sampleRun: ReviewRun = toRun({

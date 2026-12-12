@@ -37,6 +37,10 @@
 | `pnpm check`の検査を、CIでも1つずつのステップで動かす                   | `scripts/ci-steps.test.ts`                                                            |
 | `docs/review-run-format.md`と`SKILL.md`のJSONの例が、実装で読める       | `scripts/docs-examples.test.ts`                                                       |
 | TanStack Oraclesの法則に`calibrations`を付ける                          | `src/layers/test/oracles.ts`の`oracleProperty`の型と、oxlintの`no-restricted-imports` |
+| `src/core`と`src/services`で`throw`と`try`を使わず、失敗を値で返す      | `scripts/lint/errors-as-values`                                                       |
+| `src`で`JSON.parse`を`core/json-reader.ts`の外で使わない                | oxlintの`no-restricted-properties`                                                    |
+| `src`で`as`による型の決め付けをしない                                   | oxlintの`typescript/consistent-type-assertions`                                       |
+| `src/core`は`effect`から値を扱うモジュールだけを読む                    | oxlintの`no-restricted-imports`                                                       |
 
 決まりを破りたくなったら、規則を避けずに、設定を変える理由を[docs/lint-history.md](docs/lint-history.md)に書いてから設定を直します。新しい決まりは、文章で足す前に、型、lint、テストで止められないかを考えます。
 
@@ -47,4 +51,4 @@
 - `src/entrypoints`には、`activate`とコマンドの登録だけを書きます
 - 型付きのエラーを利用者への通知に変えるのは、`src/entrypoints/shared/commands.ts`だけです
 - インストールが通らないときは、`pnpm-workspace.yaml`の設定もコマンドの引数も緩めずに報告します
-- テストの置き場所と書き方、TanStack Oraclesの法則の書き方は、[docs/design.md](docs/design.md)の「テスト」の節に従います
+- 型と設計の原則の当てはめ方は[docs/design.md](docs/design.md)の「型と設計の原則」の節に、テストの置き場所と書き方、TanStack Oraclesの法則の書き方は「テスト」の節に従います

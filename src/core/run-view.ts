@@ -20,9 +20,9 @@ export const filesWithFindings = (run: ReviewRun): ReadonlyArray<FileFindings> =
   const findingsOf = (indexes: ReadonlyArray<number | null>): ReadonlyArray<Finding> =>
     indexes.flatMap((at) => (at === null ? [] : (grouped.get(at) ?? [])))
   const files: ReadonlyArray<FileFindings> =
-    run.diff === undefined
-      ? run.artifacts.map((artifact, at) => ({ path: artifact.originalPath, artifact: at, findings: findingsOf([at]) }))
-      : run.diff.pairs.map((pair, at) => ({ path: pair.path, pair: at, findings: findingsOf([pair.before, pair.after]) }))
+    run.kind === "diff"
+      ? run.diff.pairs.map((pair, at) => ({ path: pair.path, pair: at, findings: findingsOf([pair.before, pair.after]) }))
+      : run.artifacts.map((artifact, at) => ({ path: artifact.originalPath, artifact: at, findings: findingsOf([at]) }))
   return files.filter((file) => file.findings.length > 0)
 }
 

@@ -1,6 +1,6 @@
 import type { FindingDraft } from "./findings.ts"
-import type { Manifest, ManifestPair } from "./manifest.ts"
-import type { Artifact, DiffPair, Finding, ReviewRun } from "./review-run.ts"
+import type { Manifest } from "./manifest.ts"
+import type { Artifact, Finding, ReviewRun } from "./review-run.ts"
 
 export interface Assembled {
   readonly run: ReviewRun
@@ -9,14 +9,8 @@ export interface Assembled {
 
 const keptFiles = (manifest: Manifest, findings: ReadonlyArray<FindingDraft>): ReadonlySet<number> => {
   const withFindings = new Set(findings.map((finding) => finding.fileIndex))
-  const reviewedPaths = new Set(manifest.files.flatMap((file, at) => (withFindings.has(at) ? [file.path] : [])))
+  const reviewedPaths = new Set(manifest.files.filter((_file, at) => withFindings.has(at)).map((file) => file.path))
   return new Set(manifest.files.flatMap((file, at) => (reviewedPaths.has(file.path) ? [at] : [])))
-}
-
-const diffPairs = (pairs: ReadonlyArray<ManifestPair>, files: Manifest["files"]): ReadonlyArray<DiffPair> => {
-  const indexes = new Map(files.map((file, at) => [`${file.side ?? ""}:${file.path}`, at]))
-  const at = (side: "before" | "after", path: string): number | null => indexes.get(`${side}:${path}`) ?? null
-  return pairs.map((pair) => ({ path: pair.path, status: pair.status, before: at("before", pair.path), after: at("after", pair.path) }))
 }
 
 export interface AssembleInput {
@@ -28,7 +22,7 @@ export interface AssembleInput {
 
 export const assemble = ({ manifest, findings, endTime, missing }: AssembleInput): Assembled => {
   const kept = keptFiles(manifest, findings)
-  const keptSnapshots = new Set(manifest.files.flatMap((file, at) => (kept.has(at) ? [file.snapshot] : [])))
+  const keptSnapshots = new Set(manifest.files.filter((_file, at) => kept.has(at)).map((file) => file.snapshot))
   const artifacts: ReadonlyArray<Artifact> = manifest.files.map((file, at) => ({
     uri: file.snapshot,
     originalPath: file.path,
@@ -43,21 +37,18 @@ export const assemble = ({ manifest, findings, endTime, missing }: AssembleInput
     artifactIndex: finding.fileIndex,
     region: finding.region
   }))
+  const record = {
+    tool: manifest.tool,
+    startTime: manifest.startTime,
+    endTime,
+    successful: missing.length === 0,
+    targets: manifest.targets,
+    criteria: manifest.criteria.map(({ id, name, snapshot }) => ({ id, name, snapshot, completed: !missing.includes(id) })),
+    artifacts,
+    findings: assembled
+  }
   return {
-    run: {
-      kind: manifest.kind,
-      tool: manifest.tool,
-      startTime: manifest.startTime,
-      endTime,
-      successful: missing.length === 0,
-      targets: manifest.targets,
-      criteria: manifest.criteria.map(({ id, name, snapshot }) => ({ id, name, snapshot, completed: !missing.includes(id) })),
-      artifacts,
-      findings: assembled,
-      ...(manifest.diff === undefined
-        ? {}
-        : { diff: { before: manifest.diff.before, after: manifest.diff.after, pairs: diffPairs(manifest.diff.pairs, manifest.files) } })
-    },
+    run: manifest.kind === "diff" ? { ...record, kind: manifest.kind, diff: manifest.diff } : { ...record, kind: manifest.kind },
     unusedSnapshots: manifest.files.map((file) => file.snapshot).filter((snapshot) => !keptSnapshots.has(snapshot))
   }
 }

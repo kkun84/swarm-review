@@ -41,6 +41,40 @@
   "ignorePatterns": ["dist", "out", ".ref", "coverage", ".mutator", ".oracle-gaps", "test-results", ".vscode-test"],
   "overrides": [
     {
+      "files": ["src/**"],
+      "rules": {
+        "typescript/consistent-type-assertions": [
+          "error",
+          {
+            "assertionStyle": "never"
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/core/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "effect",
+                "allowImportNames": ["Array", "Order", "Option", "Predicate", "Result"],
+                "message": "coreは純粋な関数だけにする。ファイルや時刻などの外とのやりとりと、Effectで組む手順はservicesに置く。coreでeffectから使えるのは、値を扱うArray、Order、Option、Predicate、Resultだけ"
+              }
+            ],
+            "patterns": [
+              {
+                "group": ["effect/*"],
+                "message": "coreは純粋な関数だけにする。effectのサブパスは使わず、effectからArray、Order、Option、Predicate、Resultを読む"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
       "files": ["src/**/*.test.ts"],
       "rules": {
         "no-restricted-imports": [
@@ -59,6 +93,92 @@
     },
     {
       "files": ["src/core/**", "src/services/**"],
+      "rules": {
+        "no-restricted-properties": [
+          "error",
+          {
+            "object": "JSON",
+            "property": "parse",
+            "message": "外から入るJSONは、使う前に解析して型の付いた値にする。coreとservicesでは、json-reader.tsのparseJsonと読み取り関数で読む。layersとentrypointsでは、EffectのSchema.fromJsonStringでdecodeする"
+          },
+          {
+            "object": "Date",
+            "property": "now",
+            "message": "時刻はEffectのClockから取る。テストで固定できるように、coreとservicesではDate.nowを使わない"
+          },
+          {
+            "object": "Math",
+            "property": "random",
+            "message": "乱数はports.tsのEntropyから取る。テストで固定できるように、coreとservicesではMath.randomを使わない"
+          },
+          {
+            "object": "Effect",
+            "property": "catch",
+            "message": "型付きのエラーを握りつぶさない。エラーはそのまま返し、別のエラーや値に移す時はcatchTagで種類を名指しする。利用者への通知に変えるのはsrc/entrypoints/shared/commands.tsだけ"
+          },
+          {
+            "object": "Effect",
+            "property": "catchCause",
+            "message": "型付きのエラーを握りつぶさない。エラーはそのまま返し、別のエラーや値に移す時はcatchTagで種類を名指しする。利用者への通知に変えるのはsrc/entrypoints/shared/commands.tsだけ"
+          },
+          {
+            "object": "Effect",
+            "property": "catchDefect",
+            "message": "型付きのエラーを握りつぶさない。エラーはそのまま返し、別のエラーや値に移す時はcatchTagで種類を名指しする。利用者への通知に変えるのはsrc/entrypoints/shared/commands.tsだけ"
+          },
+          {
+            "object": "Effect",
+            "property": "ignore",
+            "message": "型付きのエラーを握りつぶさない。エラーはそのまま返し、別のエラーや値に移す時はcatchTagで種類を名指しする。利用者への通知に変えるのはsrc/entrypoints/shared/commands.tsだけ"
+          },
+          {
+            "object": "Effect",
+            "property": "ignoreCause",
+            "message": "型付きのエラーを握りつぶさない。エラーはそのまま返し、別のエラーや値に移す時はcatchTagで種類を名指しする。利用者への通知に変えるのはsrc/entrypoints/shared/commands.tsだけ"
+          },
+          {
+            "object": "Effect",
+            "property": "orElseSucceed",
+            "message": "型付きのエラーを握りつぶさない。エラーはそのまま返し、別のエラーや値に移す時はcatchTagで種類を名指しする。利用者への通知に変えるのはsrc/entrypoints/shared/commands.tsだけ"
+          },
+          {
+            "object": "Effect",
+            "property": "orDie",
+            "message": "型付きのエラーを握りつぶさない。エラーはそのまま返し、別のエラーや値に移す時はcatchTagで種類を名指しする。利用者への通知に変えるのはsrc/entrypoints/shared/commands.tsだけ"
+          },
+          {
+            "object": "Effect",
+            "property": "option",
+            "message": "型付きのエラーを握りつぶさない。エラーはそのまま返し、別のエラーや値に移す時はcatchTagで種類を名指しする。利用者への通知に変えるのはsrc/entrypoints/shared/commands.tsだけ"
+          },
+          {
+            "object": "Effect",
+            "property": "result",
+            "message": "型付きのエラーを握りつぶさない。エラーはそのまま返し、別のエラーや値に移す時はcatchTagで種類を名指しする。利用者への通知に変えるのはsrc/entrypoints/shared/commands.tsだけ"
+          },
+          {
+            "object": "Effect",
+            "property": "exit",
+            "message": "型付きのエラーを握りつぶさない。エラーはそのまま返し、別のエラーや値に移す時はcatchTagで種類を名指しする。利用者への通知に変えるのはsrc/entrypoints/shared/commands.tsだけ"
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/layers/**", "src/entrypoints/**"],
+      "rules": {
+        "no-restricted-properties": [
+          "error",
+          {
+            "object": "JSON",
+            "property": "parse",
+            "message": "外から入るJSONは、使う前に解析して型の付いた値にする。coreとservicesでは、json-reader.tsのparseJsonと読み取り関数で読む。layersとentrypointsでは、EffectのSchema.fromJsonStringでdecodeする"
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/core/json-reader.ts"],
       "rules": {
         "no-restricted-properties": [
           "error",
@@ -126,8 +246,9 @@
       }
     },
     {
-      "files": ["src/core/**/*.test.ts", "src/services/**/*.test.ts"],
+      "files": ["src/**/*.test.ts"],
       "rules": {
+        "typescript/consistent-type-assertions": "off",
         "no-restricted-properties": [
           "error",
           {

@@ -6,6 +6,7 @@
 - [no-suppress](../scripts/lint/no-suppress/README.md)
 - [no-comments](../scripts/lint/no-comments/README.md)
 - [pnpm-policy](../scripts/lint/pnpm-policy/README.md)
+- [errors-as-values](../scripts/lint/errors-as-values/README.md)
 
 設定を変えるときは、ここに理由を書き足します。lintに掛かる書き方を別の書き方で避けるのではなく、設定を変えるべきかをここで判断します。
 
@@ -34,6 +35,18 @@ Effectのタグ付きの型は`_tag`で判別するので、この名前は避�
 ### `no-restricted-imports`: テストで`@tanstack/oracles`の`oracleProperty`を直接使うことを禁止
 
 法則には、わざと間違えた答えを拒むことを確かめる`calibrations`が要ります。`@tanstack/oracles`では省略できるので、`src/layers/test/oracles.ts`に`calibrations`を必須の引数にした`oracleProperty`を置き、テストはそちらを使うようにしました。以前は`AGENTS.md`の文章だけで求めていました。
+
+### `no-restricted-properties`: `src`で`JSON.parse`を禁止(`core/json-reader.ts`を除く)
+
+外から入るJSONは、使う前に解析して型の付いた値にします。`core`と`services`では`json-reader.ts`の読み取り関数で、`layers`と`entrypoints`ではEffectの`Schema.fromJsonString`で読みます。`JSON.parse`の結果を手で確かめる書き方を塞ぐためです。テストは作った値を読み戻すので、掛けません。
+
+### `no-restricted-imports`: `src/core`で`effect`から読めるものを限る
+
+`core`を純粋な関数だけに保つため、`effect`から読めるのを、値を扱う`Array`、`Order`、`Option`、`Predicate`、`Result`だけにしました。`Effect`、`Context`、`Layer`のような、外とのやりとりや手順を組むものは`services`に置きます。`Schema`も読めません。`core`の読み取りは`json-reader.ts`で行い、誤りの場所を日本語の理由で返すためです。
+
+### `typescript/consistent-type-assertions`: `src`で`as`を禁止
+
+`as`で型を決め付けると、解析しないまま正しい値として扱えてしまいます。値は型ガードや読み取り関数で絞ります。`as const`は禁止されません。テストでは掛けません。
 
 ## fallow（[.fallowrc.json](../.fallowrc.json)）
 
