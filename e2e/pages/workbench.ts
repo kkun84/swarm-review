@@ -20,14 +20,17 @@ export class Workbench {
     const icon = activityBar.getByRole("tab", { name: /^Swarm Review/u })
     const overflow = activityBar.getByRole("tab", { name: "Additional Views" })
     await expect(icon.or(overflow).first()).toBeVisible()
+
     if (await icon.isVisible()) {
       await icon.click()
     } else {
       await overflow.click()
       await this.window.getByRole("menuitemcheckbox", { name: "Swarm Review" }).click()
     }
+
     const view = this.window.locator(".part.sidebar")
     await expect(view.getByRole("heading", { name: /Review History/u })).toBeVisible()
+
     return view
   }
 

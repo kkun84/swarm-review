@@ -1,12 +1,12 @@
 import { resolve } from "node:path"
-import { lintFiles, runAsCli, typeScriptUnder } from "../shared/files.ts"
+import { lintFiles, runAsCli, typeScriptUnder, type CliRun } from "../shared/files.ts"
 import { findUnboundCatches } from "./rule.ts"
 
 const REPO_ROOT = resolve(import.meta.dirname, "../../..")
 
 export const isInScope = typeScriptUnder(REPO_ROOT, [["src"], ["scripts"], ["e2e"]], true)
 
-export const run = (args: ReadonlyArray<string>): { readonly output: string; readonly exitCode: number } =>
+export const run = (args: ReadonlyArray<string>): CliRun =>
   lintFiles(
     "require-catch-binding",
     args,

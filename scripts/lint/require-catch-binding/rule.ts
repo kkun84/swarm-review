@@ -14,6 +14,7 @@ export const findUnboundCatches = (fileName: string, source: string): ReadonlyAr
       }
     }
   }).visit(program)
+
   return [
     ...errors.map((error) => at(source, error.labels[0]?.start ?? 0, `cannot parse: ${error.message}`)),
     ...unbound.map((start) => at(source, start, "catch does not bind the caught error"))

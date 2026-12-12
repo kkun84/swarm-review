@@ -6,6 +6,7 @@ import { observeOutcome, oracleProperty } from "../layers/test/oracles.ts"
 import { buildManifest, diffChanges, parseTargets, prepareSnapshots, targetLabels, type Collected, type Snapshot } from "./plan-run.ts"
 
 const CONTENTS = ["same", "old", "new", "bin"] as const
+
 type Content = (typeof CONTENTS)[number]
 
 const bytesOf = (content: Content): Uint8Array =>
@@ -16,6 +17,7 @@ interface RawFolders {
 }
 
 const content = fc.option(fc.constantFrom(...CONTENTS), { nil: undefined })
+
 const rawFolders: fc.Arbitrary<RawFolders> = fc.record({
   files: fc.array(fc.record({ before: content, after: content }), { minLength: 1, maxLength: 6 })
 })
@@ -31,16 +33,22 @@ const REACHED: ReadonlySet<string> = new Set(["added", "deleted", "modified", "b
 
 const expectedOf = (before: Content | undefined, after: Content | undefined): string => {
   if (before === undefined && after === undefined) return "absent"
+
   if (before === "bin" || after === "bin") return before === after ? "unchanged" : "binary"
+
   if (before === undefined) return "added"
+
   if (after === undefined) return "deleted"
+
   return before === after ? "unchanged" : "modified"
 }
 
 const toFolders = (raw: RawFolders): Folders => {
   const entries = raw.files.map((file, at) => ({ path: `f${at}.c`, ...file }))
+
   const present = (side: "before" | "after") =>
     new Map(entries.flatMap((entry) => (entry[side] === undefined ? [] : [[entry.path, bytesOf(entry[side])] as const])))
+
   return {
     old: present("before"),
     current: present("after"),
@@ -50,9 +58,12 @@ const toFolders = (raw: RawFolders): Folders => {
 
 const observed = ({ old, current }: Folders): ReadonlyArray<readonly [string, string]> => {
   const { changes, skipped } = diffChanges(FOLDERS, old, current)
+
   return [...new Set([...old.keys(), ...current.keys()])].toSorted().map((path) => {
     const change = changes.find((candidate) => candidate.path === path)
+
     if (change !== undefined) return [path, change.status] as const
+
     return [path, skipped.some((entry) => entry.path.endsWith(`/${path}`)) ? "binary" : "unchanged"] as const
   })
 }
@@ -93,6 +104,7 @@ oracleProperty(
       for (const [, status] of folders.expected) {
         if (REACHED.has(status)) observe("reach", status)
       }
+
       observeOutcome(observe, "changes", () => observed(folders))
     },
     check: (_folders, observations, expected) =>
@@ -126,25 +138,35 @@ oracleProperty(
   ]
 )
 
-const layoutOf = ({ old, current }: Folders): unknown => {
+interface LayoutCheck {
+  readonly everyFileOnce: boolean
+  readonly sidesMatch: boolean
+}
+
+const layoutOf = ({ old, current }: Folders): LayoutCheck | string => {
   const { changes, skipped } = diffChanges(FOLDERS, old, current)
+
   return Result.match(prepareSnapshots({ kind: "diff", ...FOLDERS, changes, skipped }), {
-    onFailure: (error) => error._tag,
+    onFailure: (error) => error.kind,
     onSuccess: ({ layout }) => {
       if (layout.kind !== "diff") return "not diff"
+
       const referenced = layout.diff.pairs.flatMap((pair) =>
-        [
-          ["before", pair.before],
-          ["after", pair.after]
-        ].flatMap(([side, at]) => (typeof at === "number" ? [{ side, at, path: pair.path }] : []))
+        (
+          [
+            ["before", pair.before],
+            ["after", pair.after]
+          ] as const
+        ).flatMap(([side, at]) => (at === null ? [] : [{ side, at, path: pair.path }]))
       )
+
       return {
         everyFileOnce:
           referenced
             .map(({ at }) => at)
             .toSorted((left, right) => left - right)
             .join() === layout.files.map((_, at) => at).join(),
-        sidesMatch: referenced.every(({ side, at, path }) => layout.files[at]?.side === side && layout.files[at]?.path === path)
+        sidesMatch: referenced.every(({ side, at, path }) => layout.files[at]?.side === side && layout.files[at].path === path)
       }
     }
   })
@@ -246,6 +268,7 @@ describe("prepareSnapshots", () => {
         { path: "a.lnk", reason: "unsupported" }
       ]
     }
+
     const prepared = prepareSnapshots(collected)
     expect(Result.map(prepared, ({ layout, skipped }) => ({ layout, skipped }))).toStrictEqual(
       Result.succeed({
@@ -260,13 +283,14 @@ describe("prepareSnapshots", () => {
   })
 
   it("テキストが1つも無ければ拒む", () => {
-    expect(prepareSnapshots(folder([snapshot("b.png", new Uint8Array([0]))]))).toStrictEqual(Result.fail({ _tag: "NoText" }))
+    expect(prepareSnapshots(folder([snapshot("b.png", new Uint8Array([0]))]))).toStrictEqual(Result.fail({ kind: "NoText" }))
   })
 
   it("UTF-8でないファイルは、指定の文字コードで読めればその文字コードを記録する", () => {
     const files = Result.map(prepareSnapshots(folder([snapshot("a.c", utf8("x")), snapshot("s.c", SJIS)]), "shift_jis"), ({ layout }) =>
       layout.files.map((file) => [file.path, file.encoding])
     )
+
     expect(files).toStrictEqual(
       Result.succeed([
         ["a.c", "utf-8"],
@@ -276,9 +300,9 @@ describe("prepareSnapshots", () => {
   })
 
   it("UTF-8でないファイルは、文字コードの指定が無いか、指定で読めなければ拒む", () => {
-    expect(prepareSnapshots(folder([snapshot("s.c", SJIS)]))).toStrictEqual(Result.fail({ _tag: "UnknownEncoding", paths: ["s.c"] }))
+    expect(prepareSnapshots(folder([snapshot("s.c", SJIS)]))).toStrictEqual(Result.fail({ kind: "UnknownEncoding", paths: ["s.c"] }))
     expect(prepareSnapshots(folder([snapshot("s.c", new Uint8Array([0xff, 0xfe, 0x0a]))]), "shift_jis")).toStrictEqual(
-      Result.fail({ _tag: "UnknownEncoding", paths: ["s.c"], encoding: "shift_jis" })
+      Result.fail({ kind: "UnknownEncoding", paths: ["s.c"], encoding: "shift_jis" })
     )
   })
 
@@ -294,6 +318,7 @@ describe("prepareSnapshots", () => {
         ["mod.c", utf8("new")]
       ])
     )
+
     const prepared = prepareSnapshots({ kind: "diff", ...FOLDERS, changes, skipped })
     const record = { runId: "r", startTime: "t", targets: ["v1", "v2"], tool: { name: "n", version: "v" }, criteria: [] }
     expect(Result.map(prepared, (value) => buildManifest(value, record))).toStrictEqual(

@@ -1,8 +1,10 @@
 import { parseArgs } from "node:util"
 import { Cause, Effect, Exit, Match, Option } from "effect"
+import type { Skipped } from "../../core/plan-run.ts"
+import type { DiffSide } from "../../core/review-run.ts"
 import { beginRun } from "../../services/begin-run.ts"
 import type { BeginError, FinishError } from "../../services/errors.ts"
-import { finishRun } from "../../services/finish-run.ts"
+import { finishRun, type FinishResult } from "../../services/finish-run.ts"
 import { DEFAULT_HISTORY_FOLDER } from "../../services/settings.ts"
 import { nodeFileStoreLayer } from "./file-store.ts"
 
@@ -42,20 +44,33 @@ const explain = Match.type<BeginError | FinishError>().pipe(
   })
 )
 
+interface BeginOutput {
+  readonly ok: true
+  readonly runDirectory: string
+  readonly criteria: ReadonlyArray<{ readonly id: string; readonly name: string; readonly file: string; readonly findings: string }>
+  readonly files: ReadonlyArray<{ readonly path: string; readonly side?: DiffSide; readonly snapshot: string }>
+  readonly skipped: ReadonlyArray<Skipped>
+}
+
+type CliOutput = { readonly ok: false; readonly error: string } | BeginOutput | ({ readonly ok: true } & FinishResult)
+
 export interface CliResult {
   readonly exitCode: number
-  readonly output: unknown
+  readonly output: CliOutput
 }
 
 const usage = (detail: string): Promise<CliResult> =>
   Promise.resolve({ exitCode: EXIT_USAGE, output: { ok: false, error: `${detail}\n${USAGE}` } })
 
-const run = async <A>(effect: Effect.Effect<A, BeginError | FinishError>, render: (value: A) => unknown): Promise<CliResult> => {
+const run = async <A>(effect: Effect.Effect<A, BeginError | FinishError>, render: (value: A) => CliOutput): Promise<CliResult> => {
   const exit = await Effect.runPromiseExit(effect)
+
   if (Exit.isSuccess(exit)) {
     return { exitCode: 0, output: render(exit.value) }
   }
+
   const failure = Cause.findErrorOption(exit.cause)
+
   return { exitCode: EXIT_FAILED, output: { ok: false, error: Option.isSome(failure) ? explain(failure.value) : Cause.pretty(exit.cause) } }
 }
 
@@ -78,9 +93,11 @@ const begin = ({ values, positionals }: Parsed, layer: ReturnType<typeof nodeFil
   if (values.kind !== "file" && values.kind !== "folder" && values.kind !== "diff") {
     return usage("--kindにはfile、folder、diffのどれかを指定してください")
   }
+
   if (values.criteria === undefined) {
     return usage("--criteriaで観点のフォルダを指定してください")
   }
+
   const effect = beginRun({
     kind: values.kind,
     targets: positionals,
@@ -89,7 +106,8 @@ const begin = ({ values, positionals }: Parsed, layer: ReturnType<typeof nodeFil
     ...(values.encoding === undefined ? {} : { encoding: values.encoding }),
     tool: { name: "swarm-review", version }
   }).pipe(Effect.provide(layer))
-  return run(effect, (result) => ({
+
+  return run(effect, (result): BeginOutput => ({
     ok: true,
     runDirectory: result.runDirectory,
     criteria: result.manifest.criteria.map((criterion) => ({
@@ -109,23 +127,29 @@ const begin = ({ values, positionals }: Parsed, layer: ReturnType<typeof nodeFil
 
 const finish = ({ values, positionals }: Parsed, layer: ReturnType<typeof nodeFileStoreLayer>): Promise<CliResult> => {
   const [runDirectory, ...extra] = positionals
+
   if (runDirectory === undefined || extra.length > 0) {
     return usage("finishには実行ディレクトリを1つだけ指定してください")
   }
+
   return run(finishRun({ runDirectory, partial: values.partial }).pipe(Effect.provide(layer)), (result) => ({ ok: true, ...result }))
 }
 
 export const main = (argv: ReadonlyArray<string>, cwd: string, version: string): Promise<CliResult> => {
   const [command, ...rest] = argv
   let parsed: Parsed
+
   try {
     parsed = parse(rest)
   } catch (error) {
     return usage(error instanceof Error ? error.message : String(error))
   }
+
   const layer = nodeFileStoreLayer(cwd)
+
   if (command === "begin") {
     return begin(parsed, layer, version)
   }
+
   return command === "finish" ? finish(parsed, layer) : usage(`知らないコマンドです: ${command ?? "(なし)"}`)
 }

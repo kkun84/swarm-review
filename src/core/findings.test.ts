@@ -50,6 +50,7 @@ describe("parseFindings", () => {
     const result = parse(folder, [
       { file: "src/a.c", startLine: 3, startColumn: 2, endLine: 4, endColumn: 1, level: "error", message: "m" }
     ])
+
     assert(result.ok)
     expect(result.findings[0]).toMatchObject({
       level: "error",
@@ -96,6 +97,7 @@ describe("parseFindings", () => {
         { file: "m.c", side: "before", startLine: 1, message: "m" },
         { file: "m.c", side: "after", startLine: 1, message: "m" }
       ])
+
       assert(result.ok)
       expect(result.findings.map((finding) => finding.fileIndex)).toStrictEqual([0, 1])
     })

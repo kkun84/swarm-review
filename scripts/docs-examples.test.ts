@@ -11,6 +11,7 @@ const jsonBlockAfter = (path: string, heading: string): string => {
   const text = readFileSync(resolve(REPO_ROOT, path), "utf8")
   const section = text.slice(text.indexOf(heading))
   const start = section.indexOf("```json\n")
+
   return start === -1 ? "" : section.slice(start + "```json\n".length, section.indexOf("\n```", start))
 }
 

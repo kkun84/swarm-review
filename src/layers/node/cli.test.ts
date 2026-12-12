@@ -1,8 +1,7 @@
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
-import { afterEach, assert, beforeEach, describe, expect, it } from "vitest"
-import { isObject } from "../../core/json-reader.ts"
+import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import { parseSarif } from "../../core/parse-run.ts"
 import { main } from "./cli.ts"
 
@@ -22,9 +21,11 @@ const cli = (...argv: ReadonlyArray<string>) => main(argv, root, "0.0.0")
 const begun = async (...argv: ReadonlyArray<string>) => {
   const result = await cli("begin", ...argv)
   const output = result.output
-  if (typeof output !== "object" || output === null || !("runDirectory" in output) || typeof output.runDirectory !== "string") {
+
+  if (!("runDirectory" in output)) {
     throw new TypeError(JSON.stringify(output))
   }
+
   return { ...result, runDirectory: output.runDirectory, output }
 }
 
@@ -41,11 +42,11 @@ describe("main", () => {
   it("引数の誤りも、JSONのok: falseと終了コード2で返す", async () => {
     const cases = [["begin", "--bogus"], ["begin", "--kind", "x", "--criteria", "rc"], ["begin", "--kind", "file"], ["finish"], ["nope"]]
     const results = await Promise.all(cases.map((argv) => cli(...argv)))
+
     for (const result of results) {
       expect(result.exitCode).toBe(2)
-      assert(isObject(result.output))
-      expect(result.output["ok"]).toBe(false)
-      expect(String(result.output["error"])).toContain("使い方:")
+      expect(result.output).toMatchObject({ ok: false })
+      expect(JSON.stringify(result.output)).toContain("使い方:")
     }
   })
 
@@ -69,11 +70,13 @@ describe("main", () => {
     const results = await Promise.all(
       ["../outside.c", "/etc/hostname"].map((target) => cli("begin", "--kind", "file", "--criteria", "rc", target))
     )
+
     for (const result of results) {
       expect(result.exitCode).toBe(1)
-      assert(isObject(result.output))
-      expect(String(result.output["error"])).toContain("相対パスで指定してください")
+      expect(result.output).toMatchObject({ ok: false })
+      expect(JSON.stringify(result.output)).toContain("相対パスで指定してください")
     }
+
     const finished = await cli("finish", "../elsewhere")
     expect(finished).toMatchObject({ exitCode: 1, output: { ok: false } })
   })

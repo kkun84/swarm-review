@@ -35,9 +35,12 @@ const pickSide = (
 ): Read<number> => {
   if (side !== undefined) {
     const found = candidates.find((at) => files[at]?.side === side)
+
     return found === undefined ? fail(`${path}.side`, `このファイルの${side}側はレビュー対象にありません`) : Result.succeed(found)
   }
+
   const [only, ...rest] = candidates
+
   return only !== undefined && rest.length === 0
     ? Result.succeed(only)
     : fail(`${path}.side`, "変更前と変更後の両方があるので、beforeかafterを書いてください")
@@ -49,9 +52,11 @@ const fileOf = (manifest: Manifest, json: JsonObject, path: string): Read<number
     const side = yield* optional(json["side"], (v) => oneOf(v, ["before", "after"], `${path}.side`))
     const candidates = manifest.files.flatMap((entry, at) => (entry.path === file ? [at] : []))
     const [first] = candidates
+
     if (first === undefined) {
       return yield* fail(`${path}.file`, `レビュー対象のファイルではありません(${file})`)
     }
+
     return manifest.kind === "diff" ? yield* pickSide(manifest.files, candidates, side, path) : first
   })
 
@@ -60,6 +65,7 @@ const readFinding = (manifest: Manifest, criterion: ManifestCriterion, value: un
     const json = yield* object(value, path)
     const fileIndex = yield* fileOf(manifest, json, path)
     yield* positiveInteger(json["startLine"], `${path}.startLine`)
+
     return {
       criterionId: criterion.id,
       level: (yield* optional(json["level"], (v) => oneOf(v, ["error", "warning", "note"], `${path}.level`))) ?? "warning",
@@ -73,18 +79,24 @@ const readFindings = (manifest: Manifest, criterion: ManifestCriterion, text: st
   Result.gen(function* () {
     const json = yield* object(yield* parseJson(text, criterion.findings), criterion.findings)
     const declared = yield* nonEmptyString(json["criterion"], "criterion")
+
     if (declared !== criterion.id) {
       return yield* Result.fail(`criterion: ${criterion.id}であるべきところが${declared}です`)
     }
+
     const findings = yield* array(json["findings"], "findings")
+
     return findings.map((finding, at) => readFinding(manifest, criterion, finding, `findings[${at}]`))
   })
 
 export const parseFindings = (manifest: Manifest, criterion: ManifestCriterion, text: string): FindingsResult => {
   const read = readFindings(manifest, criterion, text)
+
   if (Result.isFailure(read)) {
     return { ok: false, errors: [read.failure] }
   }
+
   const [findings, errors] = Arr.separate(read.success)
+
   return errors.length > 0 ? { ok: false, errors } : { ok: true, findings }
 }

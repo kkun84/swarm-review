@@ -23,10 +23,13 @@ export interface FinishResult {
 
 const readManifest = Effect.fn("readManifest")(function* (runDirectory: string) {
   const store = yield* FileStore
+
   const bytes = yield* store
     .read(joinPath(runDirectory, MANIFEST_FILE))
     .pipe(Effect.catchTag("FileAccessFailed", (error) => Effect.fail(new InvalidManifest({ runDirectory, detail: error.detail }))))
+
   const parsed = parseManifest(decodeText(bytes, "utf-8"))
+
   return parsed.ok ? parsed.manifest : yield* new InvalidManifest({ runDirectory, detail: parsed.reason })
 })
 
@@ -35,19 +38,24 @@ const readAllFindings = Effect.fn("readAllFindings")(function* (runDirectory: st
   const findings: Array<FindingDraft> = []
   const missing: Array<string> = []
   const errors: Array<string> = []
+
   for (const criterion of manifest.criteria) {
     const path = joinPath(runDirectory, criterion.findings)
+
     if (!(yield* store.exists(path))) {
       missing.push(criterion.id)
       continue
     }
+
     const result = parseFindings(manifest, criterion, decodeText(yield* store.read(path), "utf-8"))
+
     if (result.ok) {
       findings.push(...result.findings)
     } else {
       errors.push(...result.errors.map((error) => `${criterion.findings}: ${error}`))
     }
   }
+
   return { findings, missing, errors }
 })
 
@@ -56,17 +64,21 @@ export const finishRun = Effect.fn("finishRun")(function* (options: FinishOption
   const runDirectory = normalizePath(options.runDirectory)
   const manifest = yield* readManifest(runDirectory)
   const { findings, missing, errors } = yield* readAllFindings(runDirectory, manifest)
+
   if (errors.length > 0) {
     return yield* new InvalidFindings({ errors, missing: options.partial ? [] : missing })
   }
+
   if (missing.length > 0 && !options.partial) {
     return yield* new MissingFindings({ criteria: missing })
   }
 
   const entropy = yield* Entropy
+
   const withGuids = yield* Effect.forEach(findings, (finding) =>
     entropy.bytes(16).pipe(Effect.map((bytes) => ({ ...finding, guid: uuidFromBytes(bytes) })))
   )
+
   const endTime = DateTime.formatIso(yield* DateTime.now)
   const { run, unusedSnapshots } = assemble({ manifest, findings: withGuids, endTime, missing })
 
@@ -75,5 +87,6 @@ export const finishRun = Effect.fn("finishRun")(function* (options: FinishOption
   yield* store.write(temporary, new TextEncoder().encode(renderSarif(run)))
   yield* store.rename(temporary, joinPath(runDirectory, RESULTS_FILE))
   yield* store.remove(joinPath(runDirectory, WORK_DIR))
+
   return { runDirectory, successful: run.successful, findings: findings.length, missing } satisfies FinishResult
 }) satisfies (options: FinishOptions) => Effect.Effect<FinishResult, FinishError, FileStore | Entropy>

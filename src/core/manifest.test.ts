@@ -4,6 +4,7 @@ import { parseManifest, renderManifest, type Manifest } from "./manifest.ts"
 
 const json = (value: Manifest): Readonly<Record<string, unknown>> => {
   const parsed: unknown = JSON.parse(renderManifest(value))
+
   return isObject(parsed) ? parsed : {}
 }
 
@@ -19,6 +20,7 @@ const manifest: Manifest = {
   files: [{ path: "a.c", snapshot: "snapshot/before/a.c", encoding: "utf-8", side: "before" }],
   diff: { before: "v1", after: "v2", pairs: [{ path: "a.c", status: "deleted", before: 0, after: null }] }
 }
+
 const { diff: _diff, ...record } = manifest
 const folder: Manifest = { ...record, kind: "folder", files: [{ path: "a.c", snapshot: "snapshot/a.c", encoding: "utf-8" }] }
 
@@ -87,14 +89,17 @@ describe("manifest の誤りの場所", () => {
   })
 
   const written = json(manifest)
+
   const withFile = (field: string, value: unknown) => ({
     ...written,
     files: [{ path: "a.c", snapshot: "snapshot/before/a.c", encoding: "utf-8", side: "before", [field]: value }]
   })
+
   const withCriterion = (field: string, value: unknown) => ({
     ...written,
     criteria: [{ id: "naming", name: "", snapshot: "criteria/naming.md", findings: ".work/findings/naming.json", [field]: value }]
   })
+
   const withDiff = (value: Readonly<Record<string, unknown>>) => ({
     ...written,
     diff: { before: "v1", after: "v2", pairs: [{ path: "a.c", status: "deleted" }], ...value }

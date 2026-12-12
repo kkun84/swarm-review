@@ -6,6 +6,7 @@ import { TestFiles, testLayer, type TestOptions } from "../layers/test/index.ts"
 import { beginRun, type BeginOptions } from "./begin-run.ts"
 import { finishRun } from "./finish-run.ts"
 import { FileStore } from "./ports.ts"
+import { InvalidFindings, InvalidManifest, MissingFindings } from "./errors.ts"
 
 const START = Date.UTC(2026, 11, 11, 8, 13, 0)
 const RUN = ".review-history/20261211T081300Z-0001"
@@ -39,21 +40,30 @@ const options = (overrides: Partial<BeginOptions>): BeginOptions => ({
 
 const text = (files: ReadonlyMap<string, Uint8Array>, path: string): string | undefined => {
   const bytes = files.get(path)
+
   return bytes === undefined ? undefined : new TextDecoder().decode(bytes)
 }
 
-const failureOf = (exit: Exit.Exit<unknown, unknown>): unknown =>
+const failureOf = <A, E>(exit: Exit.Exit<A, E>): E | undefined =>
   Exit.isFailure(exit) ? Option.getOrUndefined(Cause.findErrorOption(exit.cause)) : undefined
 
-const review = (begin: Partial<BeginOptions>, findings: Readonly<Record<string, unknown>>, partial = false) =>
+interface FindingsFile {
+  readonly criterion: string
+  readonly findings: ReadonlyArray<Readonly<Record<string, string | number>>>
+}
+
+const review = (begin: Partial<BeginOptions>, findings: Readonly<Record<string, FindingsFile | string>>, partial = false) =>
   Effect.gen(function* () {
     yield* TestClock.setTime(START)
     const started = yield* beginRun(options(begin))
     yield* TestClock.adjust("8 minutes")
+
     for (const [path, content] of Object.entries(findings)) {
       yield* writeFile(`${started.runDirectory}/${path}`, JSON.stringify(content))
     }
+
     const finished = yield* Effect.exit(finishRun({ runDirectory: started.runDirectory, partial }))
+
     return { started, finished, files: yield* (yield* TestFiles).read }
   })
 
@@ -75,6 +85,7 @@ describe("finishRun", () => {
           ".work/findings/security__input.json": { criterion: "security/input", findings: [] }
         }
       )
+
       expect(finished).toStrictEqual(Exit.succeed({ runDirectory: RUN, successful: true, findings: 1, missing: [] }))
       expect([...files.keys()].filter((path) => path.startsWith(RUN)).toSorted()).toStrictEqual([
         `${RUN}/criteria/naming.md`,
@@ -111,14 +122,16 @@ describe("finishRun の指摘ファイルの検証", () => {
           ".work/findings/security__input.json": "broken"
         }
       )
-      expect(failureOf(finished)).toMatchObject({
-        _tag: "InvalidFindings",
-        errors: [
-          ".work/findings/naming.json: findings[0].file: レビュー対象のファイルではありません(x.c)",
-          ".work/findings/security__input.json: .work/findings/security__input.json: オブジェクトではありません"
-        ],
-        missing: []
-      })
+
+      expect(failureOf(finished)).toStrictEqual(
+        new InvalidFindings({
+          errors: [
+            ".work/findings/naming.json: findings[0].file: レビュー対象のファイルではありません(x.c)",
+            ".work/findings/security__input.json: .work/findings/security__input.json: オブジェクトではありません"
+          ],
+          missing: []
+        })
+      )
       expect(files.has(`${RUN}/results.sarif`)).toBe(false)
       expect(files.has(`${RUN}/.work/manifest.json`)).toBe(true)
     }).pipe(Effect.provide(testLayer({ files: workspace })))
@@ -127,18 +140,20 @@ describe("finishRun の指摘ファイルの検証", () => {
   it.effect("指摘ファイルの誤りと、指摘ファイルの無い観点を一度に挙げる", () =>
     Effect.gen(function* () {
       const { finished } = yield* review({}, { ".work/findings/naming.json": "broken" })
-      expect(failureOf(finished)).toMatchObject({
-        _tag: "InvalidFindings",
-        errors: [".work/findings/naming.json: .work/findings/naming.json: オブジェクトではありません"],
-        missing: ["security/input"]
-      })
+      expect(failureOf(finished)).toStrictEqual(
+        new InvalidFindings({
+          errors: [".work/findings/naming.json: .work/findings/naming.json: オブジェクトではありません"],
+          missing: ["security/input"]
+        })
+      )
     }).pipe(Effect.provide(testLayer({ files: workspace })))
   )
 
   it.effect("partialなら、指摘ファイルの誤りだけを挙げ、無い観点は挙げない", () =>
     Effect.gen(function* () {
       const { finished } = yield* review({}, { ".work/findings/naming.json": "broken" }, true)
-      expect(failureOf(finished)).toStrictEqual(expect.objectContaining({ _tag: "InvalidFindings", missing: [] }))
+      expect(failureOf(finished)).toBeInstanceOf(InvalidFindings)
+      expect(failureOf(finished)).toMatchObject({ missing: [] })
     }).pipe(Effect.provide(testLayer({ files: workspace })))
   )
 
@@ -146,7 +161,7 @@ describe("finishRun の指摘ファイルの検証", () => {
     Effect.gen(function* () {
       const findings = { ".work/findings/naming.json": { criterion: "naming", findings: [] } }
       const stopped = yield* review({}, findings)
-      expect(failureOf(stopped.finished)).toMatchObject({ _tag: "MissingFindings", criteria: ["security/input"] })
+      expect(failureOf(stopped.finished)).toStrictEqual(new MissingFindings({ criteria: ["security/input"] }))
       const saved = yield* finishRun({ runDirectory: RUN, partial: true })
       expect(saved).toStrictEqual({ runDirectory: RUN, successful: false, findings: 0, missing: ["security/input"] })
       const files = yield* (yield* TestFiles).read
@@ -170,6 +185,7 @@ describe("finishRun の差分と失敗", () => {
           ".work/findings/security__input.json": { criterion: "security/input", findings: [] }
         }
       )
+
       expect(Exit.isSuccess(finished)).toBe(true)
       expect([...files.keys()].filter((path) => path.startsWith(`${RUN}/snapshot`)).toSorted()).toStrictEqual([
         `${RUN}/snapshot/after/mod.c`,
@@ -187,12 +203,15 @@ describe("finishRun の差分と失敗", () => {
   it.effect("作業状態が無い実行ディレクトリは拒む", () =>
     Effect.gen(function* () {
       const exit = yield* Effect.exit(finishRun({ runDirectory: ".review-history/none", partial: false }))
-      expect(failureOf(exit)).toMatchObject({ _tag: "InvalidManifest", runDirectory: ".review-history/none" })
+      expect(failureOf(exit)).toBeInstanceOf(InvalidManifest)
+      expect(failureOf(exit)).toMatchObject({ runDirectory: ".review-history/none" })
       yield* writeFile(".review-history/bad/.work/manifest.json", "{}")
       const bad = yield* Effect.exit(finishRun({ runDirectory: ".review-history/bad", partial: false }))
-      expect(failureOf(bad)).toMatchObject({ _tag: "InvalidManifest", detail: "tool: オブジェクトではありません" })
+      expect(failureOf(bad)).toBeInstanceOf(InvalidManifest)
+      expect(failureOf(bad)).toMatchObject({ detail: "tool: オブジェクトではありません" })
       const outside = yield* Effect.exit(finishRun({ runDirectory: "../elsewhere", partial: false }))
-      expect(failureOf(outside)).toMatchObject({ _tag: "InvalidManifest", runDirectory: "../elsewhere" })
+      expect(failureOf(outside)).toBeInstanceOf(InvalidManifest)
+      expect(failureOf(outside)).toMatchObject({ runDirectory: "../elsewhere" })
     }).pipe(Effect.provide(testLayer({ files: workspace })))
   )
 })

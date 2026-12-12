@@ -13,6 +13,7 @@ describe("findThrows", () => {
       "}",
       ""
     ].join("\n")
+
     expect(findThrows("a.ts", source)).toStrictEqual([
       { line: 2, column: 3, message: "try is not allowed" },
       { line: 3, column: 5, message: "throw is not allowed" }
@@ -26,6 +27,7 @@ describe("findThrows", () => {
       'export const g = "throw"',
       ""
     ].join("\n")
+
     expect(findThrows("a.ts", source)).toStrictEqual([])
   })
 

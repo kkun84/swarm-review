@@ -45,6 +45,7 @@ export const rawRun: fc.Arbitrary<RawRun> = fc.record({
 
 const region = (finding: RawRun["findings"][number]): Region => {
   const endLine = finding.startLine + finding.lines
+
   return {
     startLine: finding.startLine,
     ...(finding.startColumn === undefined ? {} : { startColumn: finding.startColumn }),
@@ -62,24 +63,33 @@ const layout = (raw: RawRun): Layout => {
   if (raw.kind !== "diff") {
     return { artifacts: raw.files.map((path) => ({ uri: `snapshot/${path}`, originalPath: path, encoding: "utf-8" })), pairs: [] }
   }
+
   const artifacts: Array<Omit<Artifact, "snapshotStored">> = []
+
   const pairs = raw.files.map((path, at): DiffPair => {
     const status = raw.statuses?.[at] ?? "added"
+
     const push = (name: "before" | "after"): number => {
       artifacts.push({ uri: `snapshot/${name}/${path}`, originalPath: path, encoding: "utf-8" })
+
       return artifacts.length - 1
     }
+
     if (status === "added") return { path, status, before: null, after: push("after") }
+
     if (status === "deleted") return { path, status, before: push("before"), after: null }
     const before = push("before")
+
     return { path, status, before, after: push("after") }
   })
+
   return { artifacts, pairs }
 }
 
 export const toRun = (raw: RawRun): ReviewRun => {
   const { artifacts, pairs } = layout(raw)
   const used = new Set(raw.findings.map((finding) => finding.file % artifacts.length))
+
   const record = {
     tool: { name: "swarm-review", version: "0.1.0" },
     startTime: "2026-12-11T08:13:00.000Z",
@@ -102,6 +112,7 @@ export const toRun = (raw: RawRun): ReviewRun => {
       region: region(finding)
     }))
   }
+
   return raw.kind === "diff" ? { ...record, kind: raw.kind, diff: { before: "v1", after: "v2", pairs } } : { ...record, kind: raw.kind }
 }
 
