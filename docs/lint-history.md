@@ -31,9 +31,9 @@ Effectのタグ付きの型は`_tag`で判別するので、この名前は避�
 
 ### `no-restricted-properties`: `src/core`と`src/services`で、型付きのエラーを握りつぶすEffectの関数を禁止
 
-`Effect.catch`、`catchCause`、`catchDefect`、`ignore`、`ignoreCause`、`orElseSucceed`、`orDie`、`option`、`result`、`exit`を禁止します。サービスの関数はエラーをそのまま返し、利用者への通知に変えるのは`src/entrypoints/shared/commands.ts`だけにするためです。別のエラーや値に移す時は、`catchTag`で種類を名指しします。テストでは`Effect.exit`で失敗を確かめるので、テストファイルには掛けません。以前は`AGENTS.md`の文章だけで求めていました。
+`Effect.catch`、`catchCause`、`catchDefect`、`ignore`、`ignoreCause`、`orElseSucceed`、`orDie`、`option`、`result`、`exit`を禁止します。サービスの関数はエラーをそのまま返し、利用者への通知に変えるのは`src/entrypoints/extension/commands.ts`だけにするためです。別のエラーや値に移す時は、`catchTag`で種類を名指しします。テストでは`Effect.exit`で失敗を確かめるので、テストファイルには掛けません。以前は`AGENTS.md`の文章だけで求めていました。
 
-`src/layers`と`src/entrypoints`にも同じ禁止を掛け、`src/entrypoints/shared/commands.ts`では、使っている`catchCause`だけを許しています。`AGENTS.md`の「型付きのエラーを利用者への通知に変えるのは`commands.ts`だけ」という決まりに近づけるためです。ただし、`catchTag`で受けて通知を出す書き方や、`effect/Effect`から関数を直に読む書き方は止められないので、この決まりは`AGENTS.md`の文章にも残しています。
+`src/layers`と`src/entrypoints`にも同じ禁止を掛け、`src/entrypoints/extension/commands.ts`では、使っている`catchCause`だけを許しています。`AGENTS.md`の「型付きのエラーを利用者への通知に変えるのは`commands.ts`だけ」という決まりに近づけるためです。ただし、`catchTag`で受けて通知を出す書き方や、`effect/Effect`から関数を直に読む書き方は止められないので、この決まりは`AGENTS.md`の文章にも残しています。
 
 ### `src`で外との通信、`process.env`、同期のファイル操作を禁止
 

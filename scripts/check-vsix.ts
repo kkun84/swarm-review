@@ -3,8 +3,7 @@ import { listFiles, PackageManager } from "@vscode/vsce"
 
 const allowed = (file: string): boolean =>
   [
-    "dist/node/extension.js",
-    "dist/web/extension.cjs",
+    "dist/extension.js",
     "skills/swarm-review/SKILL.md",
     "skills/swarm-review/scripts/swarm-review.mjs",
     "package.json",

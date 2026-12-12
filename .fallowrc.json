@@ -1,7 +1,7 @@
 // 既定から変えた設定の理由はdocs/lint-history.mdにある。
 {
   "$schema": "./node_modules/fallow/schema.json",
-  "entry": ["src/entrypoints/node/extension.ts", "src/entrypoints/web/extension.ts", "src/entrypoints/cli/swarm-review.ts"],
+  "entry": ["src/entrypoints/extension/extension.ts", "src/entrypoints/cli/swarm-review.ts"],
   // 拡張機能の外で動く道具。テスト、E2E、ビルドやlintのスクリプト。
   "supportEntry": ["scripts/*.ts", "scripts/lint/*/cli.ts", "e2e/**/*.spec.ts", "*.config.ts", "src/**/*.test.ts", "scripts/**/*.test.ts"],
   "ignorePatterns": [
@@ -53,24 +53,12 @@
         "patterns": ["src/layers/node/**"]
       },
       {
-        "name": "layers-web",
-        "patterns": ["src/layers/web/**"]
-      },
-      {
         "name": "layers-test",
         "patterns": ["src/layers/test/**"]
       },
       {
-        "name": "entrypoints-shared",
-        "patterns": ["src/entrypoints/shared/**"]
-      },
-      {
-        "name": "entrypoints-node",
-        "patterns": ["src/entrypoints/node/**"]
-      },
-      {
-        "name": "entrypoints-web",
-        "patterns": ["src/entrypoints/web/**"]
+        "name": "entrypoints-extension",
+        "patterns": ["src/entrypoints/extension/**"]
       },
       // スキルの書き出しスクリプト。拡張機能ではなく、エージェントがNode.jsで動かす。
       {
@@ -104,24 +92,12 @@
         "allow": ["services", "core", "layers-node"]
       },
       {
-        "from": "layers-web",
-        "allow": ["services", "core", "layers-web"]
-      },
-      {
         "from": "layers-test",
         "allow": ["services", "core", "layers-test"]
       },
       {
-        "from": "entrypoints-shared",
+        "from": "entrypoints-extension",
         "allow": ["layers-vscode", "services", "core"]
-      },
-      {
-        "from": "entrypoints-node",
-        "allow": ["entrypoints-shared", "layers-vscode", "layers-node", "services", "core"]
-      },
-      {
-        "from": "entrypoints-web",
-        "allow": ["entrypoints-shared", "layers-vscode", "layers-web", "services", "core"]
       },
       {
         "from": "entrypoints-cli",

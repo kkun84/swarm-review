@@ -5,19 +5,14 @@ import { rolldown } from "rolldown"
 interface Target {
   readonly input: string
   readonly output: string
-  readonly platform: "node" | "browser"
-  readonly format: "esm" | "cjs"
   readonly minify: boolean
 }
 
 const targets: ReadonlyArray<Target> = [
-  { input: "src/entrypoints/node/extension.ts", output: "dist/node/extension.js", platform: "node", format: "esm", minify: true },
-  { input: "src/entrypoints/web/extension.ts", output: "dist/web/extension.cjs", platform: "browser", format: "cjs", minify: true },
+  { input: "src/entrypoints/extension/extension.ts", output: "dist/extension.js", minify: true },
   {
     input: "src/entrypoints/cli/swarm-review.ts",
     output: "skills/swarm-review/scripts/swarm-review.mjs",
-    platform: "node",
-    format: "esm",
     minify: false
   }
 ]
@@ -25,11 +20,11 @@ const targets: ReadonlyArray<Target> = [
 const path = (relative: string): string => fileURLToPath(new URL(`../${relative}`, import.meta.url))
 
 const bundle = async (target: Target): Promise<void> => {
-  const build = await rolldown({ input: path(target.input), platform: target.platform, external: ["vscode"], logLevel: "warn" })
+  const build = await rolldown({ input: path(target.input), platform: "node", external: ["vscode"], logLevel: "warn" })
 
   try {
     const { output } = await build.generate({
-      format: target.format,
+      format: "esm",
       minify: target.minify,
       comments: { legal: false },
       codeSplitting: false

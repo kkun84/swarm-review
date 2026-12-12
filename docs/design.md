@@ -9,7 +9,6 @@ Swarm Reviewの構成と、その構成にした理由を書く。[vscode-ext-te
 - レビューはスキル(`skills/swarm-review/SKILL.md`)が行う。観点1件につきサブエージェントを1体起動し、同時に最大10体で動かす。拡張機能はLanguage Model APIを使わない
 - 結果は、実行1回を1つのディレクトリにしてワークスペースに保存する。形式は[review-run-format.md](review-run-format.md)にある。拡張機能以外の道具(既存のレビュー拡張機能など)も同じ形式で書けるようにする
 - 拡張機能は、スキルの配布と、結果のビューアーを受け持つ。ビューアーはレビュー時点のスナップショットを表示するので、元のファイルを編集しても指摘の位置がずれない
-- desktop版とweb版の両方で動く形を標準にする。web版をやめる時は、入口とビルドを1つ消すだけで済むようにする
 - テストからモックライブラリを無くす。VS Codeとの境界はEffectの層で差し替える
 - 規約は、文書に書く前に、型、lint、fallowの境界検査、テストで機械的に守らせる。文書に書いた規約は守られないものとして扱う
 
@@ -20,13 +19,11 @@ src/
   core/          純粋な計算。effectのほかに依存しない
   services/      Context.Serviceの定義と、それを組み合わせる手順
   layers/
-    vscode/      VS Code APIで書いたLive実装。desktop版とweb版の両方で動く
-    node/        Node.jsの組み込みモジュールを使うLive実装。desktop版だけで使う
+    vscode/      VS Code APIで書いたLive実装。拡張機能で使う
+    node/        Node.jsの組み込みモジュールを使うLive実装。スキルの書き出しスクリプトで使う
     test/        インメモリのTest実装
   entrypoints/
-    shared/      activateの共通部分。実行環境の組み立て、ビュー、コマンドの登録
-    node/        desktop版の入口
-    web/         web版の入口
+    extension/   拡張機能の入口。実行環境の組み立て、ビュー、コマンドの登録
     cli/         スキルの書き出しスクリプトの入口
 skills/
   swarm-review/  スキル。scripts/はpnpm buildが作る
@@ -47,11 +44,11 @@ l10n/            実行時の文言の翻訳
 entrypoints ──▶ layers ──▶ services ──▶ core
 ```
 
-`core`と`services`は`vscode`にもNode.jsの組み込みモジュールにも依存させず、desktop版、web版、スキルの書き出しスクリプトで同じ実装を使う。Node.jsの組み込みモジュールは`layers/node`、`scripts`、`e2e`でだけ使う。web版だけの実装が要るようになったら`layers/web`に置く。今は無い。どの層がどこに依存してよいかの一覧は、`.fallowrc.json`の`boundaries`にある
+`core`と`services`は`vscode`にもNode.jsの組み込みモジュールにも依存させず、拡張機能とスキルの書き出しスクリプトで同じ実装を使う。拡張機能はファイルを`vscode.workspace.fs`で読み書きする。VS Codeが拡張機能に勧めるAPIで、リモートのワークスペースのファイルも同じ書き方で読め、ごみ箱へも移せる。どの層がどこに依存してよいかの一覧は、`.fallowrc.json`の`boundaries`にある
 
 ## EffectとVS Codeのつなぎ方
 
-`entrypoints/shared`が、`activate`の中で`ManagedRuntime`を作る。コマンドの処理はすべてこの実行環境の上で動かし、`deactivate`で`ManagedRuntime`を破棄する。破棄すると、層が`Effect.acquireRelease`で確保した出力チャネルなどの資源が逆順に解放される。
+`entrypoints/extension`が、`activate`の中で`ManagedRuntime`を作る。コマンドの処理はすべてこの実行環境の上で動かし、`deactivate`で`ManagedRuntime`を破棄する。破棄すると、層が`Effect.acquireRelease`で確保した出力チャネルなどの資源が逆順に解放される。
 
 `ManagedRuntime`が持つのはロガーだけである。`FileStore`と`Settings`はワークスペースフォルダごとに違うので、処理を動かす時に`layers/vscode/workspace.ts`の`inFolder`でそのフォルダの層を渡す。
 
@@ -112,8 +109,7 @@ entrypoints ──▶ layers ──▶ services ──▶ core
 - 差分のレビューで変更の組にあるファイルは`vscode.diff`で開き、変更後の側の文書に指摘のスレッドを作る。組に無いファイルは1つの文書として開く
 - 履歴ルートを`FileSystemWatcher`で見張り、実行ディレクトリか`results.sarif`が増減したら読み直す。`.work/`の変化では読み直さない。`results.sarif`が最後に置かれるので、書きかけの実行は「未完成」と表示される
 - マルチルートのワークスペースでは、フォルダごとに履歴を読み、見張る。ツリーは、フォルダが2つ以上ある時だけフォルダの節を挟む。読み直しには世代の番号を付け、古い読み込みの結果で新しい結果を上書きしない
-- 実行の削除は、確認してからごみ箱へ移す。ごみ箱が使えない環境(リモートやweb版)では、もう一度確認してから完全に消す。履歴フォルダの直下の実行ディレクトリ以外は消さない
-- 既知の問題: web版の拡張ホストでは、コメントのスレッドが表示されない(VSCodium 1.116で確認)。装飾と読み取り専用の表示は動く。E2Eではweb版のコメントの確認だけを`test.fixme`にしている
+- 実行の削除は、確認してからごみ箱へ移す。ごみ箱が使えない環境(リモートなど)では、もう一度確認してから完全に消す。履歴フォルダの直下の実行ディレクトリ以外は消さない
 
 ## 文言の翻訳
 
@@ -126,12 +122,11 @@ entrypoints ──▶ layers ──▶ services ──▶ core
 
 ## ビルド
 
-rolldownを直接呼ぶ`scripts/build.ts`で、拡張機能の2つのバンドルと、スキルの書き出しスクリプトを作る。
+rolldownを直接呼ぶ`scripts/build.ts`で、拡張機能のバンドルと、スキルの書き出しスクリプトを作る。
 
-- desktop版は`dist/node/extension.js`にESMで出力する。VS Code 1.100以降は、`"type": "module"`の拡張をESMとして読み込む
-- web版は`dist/web/extension.cjs`にCommonJSで出力する。web版の拡張ホストはESMを読めない。`"type": "module"`のパッケージで拡張子を`.js`にすると、「ESM modules are not supported in the web worker extension host」で起動しない。E2Eで確かめた
+- 拡張機能は`dist/extension.js`にESMで出力する。VS Code 1.100以降は、`"type": "module"`の拡張をESMとして読み込む
 - スキルの書き出しスクリプトは`skills/swarm-review/scripts/swarm-review.mjs`にESMで出力する。生成物なのでGitには入れない
-- `scripts/package.ts`が配布用の`.vsix`を作る。`scripts/check-vsix.ts`が、`.vsix`に`dist`の2ファイル、スキルの2ファイル、文言と説明書以外が入っていないことを検査する。E2Eのdriverが混入すると、この検査で落ちる
+- `scripts/package.ts`が配布用の`.vsix`を作る。`scripts/check-vsix.ts`が、`.vsix`に`dist/extension.js`、スキルの2ファイル、文言と説明書以外が入っていないことを検査する。E2Eのdriverが混入すると、この検査で落ちる
 - `budgets.json`に、バンドルの大きさの上限を書く
 
 最低のVS Codeは1.116とする。ESMの読み込みに1.100以降が要り、Node.js 24を同梱している必要がある。そのうえで、CIのLinuxのE2Eが使うnixpkgsのVSCodiumが1.116なので、実際に確かめているバージョンを最低のバージョンにした。`@types/vscode`も1.116に固定し、それより新しいAPIを型の段階で使えなくする。
@@ -180,7 +175,6 @@ rolldownを直接呼ぶ`scripts/build.ts`で、拡張機能の2つのバンド�
 - `ELECTRON_RUN_AS_NODE`を外してから起動する。他のツールがこれを設定していると、VS CodeがNode.jsとして起動してしまう
 - 他の拡張は無効にする
 - ロケーターはroleとラベルで書き、VS Codeの画面の操作は`e2e/pages`にまとめる
-- web版は、desktop版のVS Codeに`--extensionDevelopmentKind=web`を渡し、web版の拡張ホストで動かして確かめる
 
 VS Codeの実行ファイルは、環境変数`VSCODE_EXECUTABLE`があればそれを使い、無ければ`@vscode/test-electron`で最新の安定版をダウンロードする。
 
@@ -232,7 +226,6 @@ VS Codeの実行ファイルは、環境変数`VSCODE_EXECUTABLE`があればそ
 - `node --test`。Effectの層やTestClockを扱う仕組みが無いため
 - `@vscode/test-cli`とMocha。E2EはPlaywrightに一本化した
 - `gh actions-lock`。この雛形を作った環境では使えず、ハッシュでの固定とDependabotで足りるため
-- `@vscode/test-web`。web版の確認は、desktop版のVS Codeのweb版拡張ホストで行う
 - tsdown。型定義の生成など、ライブラリ向けの機能が中心のため
 - 保存の入れ物としてのzipとSQLite。zipは、返信などを足すたびに全体を書き直す必要がある。SQLiteは、スキル側にsqlite3かPythonが要り、中身をテキストエディタで確かめられない。今要る操作(一覧と1回分を開く)はディレクトリで足りる。実行をまたぐ検索が要れば、ディレクトリから作り直せる索引として後から足す
 - 指摘の形式としてのReviewdog Diagnostic Format。2020年から提案の段階のままで、作者もSARIFを標準の候補に挙げている

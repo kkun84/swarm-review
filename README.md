@@ -21,7 +21,6 @@
 
 ### 既知の問題
 
-- web版(vscode.devなど)では、指摘のコメントが表示されません。範囲の強調と読み取り専用の表示は動きます
 - 拡張機能から配布したスキルが同梱のスクリプトを実行できるかは、エージェント製品がスキルのフォルダの場所をエージェントに渡すかによります。VS CodeのCopilotで動くことは、実機で確かめていません
 
 ## 構成
@@ -31,7 +30,7 @@
 | 分類             | 採用したもの                                                                                                                 |
 | ---------------- | ---------------------------------------------------------------------------------------------------------------------------- |
 | 言語とライブラリ | TypeScript 7、Effect 4                                                                                                       |
-| ビルド           | rolldown（デスクトップ版はESM、Web版はCJS、スキルのスクリプトはESM）                                                         |
+| ビルド           | rolldown（拡張機能とスキルのスクリプトはESM）                                                                                |
 | 型検査           | `@effect/tsgo`（Effectの診断を含む）                                                                                         |
 | lintと整形       | oxlint（型情報あり）、oxfmt、fallow、rumdl、カスタムlint 6種                                                                 |
 | テスト           | Vitest（単体と結合）、TanStack Oracles（法則のテスト）、Playwright（実際のエディタでE2E）、mutator（ミューテーションテスト） |
@@ -76,10 +75,6 @@ pnpm package         # .vsixを作る
 - `mutator.config.json`と`mutator.accepted.json`
 - `.mutator`の除外（`.gitignore`、`.oxlintrc.json`、`.rumdl.toml`、`.fallowrc.json`、`scripts/lint/shared/files.ts`）
 - `AGENTS.md`の完了の条件、`docs/design.md`、このREADMEにあるミューテーションテストの記述
-
-## Web版をやめるとき
-
-`package.json`の`browser`、`scripts/build.ts`のWeb版の出力、`src/entrypoints/web`、`playwright.config.ts`の`web`プロジェクトを消します。Node.jsの組み込みモジュールは`src/layers/node`の中でだけ使う、という境界は残しておくと、後でWeb版に戻しやすくなります。
 
 ## リリース
 
