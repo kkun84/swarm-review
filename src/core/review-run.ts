@@ -2,7 +2,7 @@ export const FORMAT_VERSION = 1
 
 export const RESULTS_FILE = "results.sarif"
 
-export type ReviewKind = "file" | "folder" | "diff"
+export type ReviewKind = "paths" | "diff"
 
 export type Level = "error" | "warning" | "note"
 
@@ -26,7 +26,6 @@ export interface Artifact {
   readonly uri: string
   readonly originalPath: string
   readonly encoding: string
-  readonly snapshotStored: boolean
 }
 
 export interface Finding {
@@ -38,48 +37,74 @@ export interface Finding {
   readonly region: Region
 }
 
-export type DiffPair =
-  | { readonly path: string; readonly status: "added"; readonly before: null; readonly after: number }
-  | { readonly path: string; readonly status: "deleted"; readonly before: number; readonly after: null }
-  | { readonly path: string; readonly status: "modified"; readonly before: number; readonly after: number }
+export type DiffStatus = "added" | "deleted" | "modified" | "renamed" | "copied"
 
-export type DiffStatus = DiffPair["status"]
+export type DiffPairOf<A> =
+  | { readonly status: "added"; readonly before: null; readonly after: A }
+  | { readonly status: "deleted"; readonly before: A; readonly after: null }
+  | { readonly status: "modified" | "renamed" | "copied"; readonly before: A; readonly after: A }
 
-export const diffPair = (path: string, status: DiffStatus, before: number | null, after: number | null): DiffPair | undefined => {
-  if (status === "added" && before === null && after !== null) return { path, status, before, after }
+export type DiffPair = DiffPairOf<number>
 
-  if (status === "deleted" && before !== null && after === null) return { path, status, before, after }
+export const DIFF_STATUSES: ReadonlyArray<DiffStatus> = ["added", "deleted", "modified", "renamed", "copied"]
 
-  if (status === "modified" && before !== null && after !== null) return { path, status, before, after }
+export const diffPair = <A>(status: DiffStatus, before: A | null, after: A | null): DiffPairOf<A> | undefined => {
+  if (status === "added") return before === null && after !== null ? { status, before: null, after } : undefined
 
-  return undefined
+  if (status === "deleted") return before !== null && after === null ? { status, before, after: null } : undefined
+
+  return before !== null && after !== null ? { status, before, after } : undefined
+}
+
+export const pairOwning = <A>(pairs: ReadonlyArray<DiffPairOf<A>>, side: DiffSide, value: A): number | undefined => {
+  const on = (pair: DiffPairOf<A>): A | null => (side === "before" ? pair.before : pair.after)
+  const primary = pairs.findIndex((pair) => on(pair) === value && pair.status !== "copied")
+  const any = primary === -1 ? pairs.findIndex((pair) => on(pair) === value) : primary
+
+  return any === -1 ? undefined : any
+}
+
+export interface DiffState {
+  readonly path: string
+  readonly label?: string
 }
 
 export interface DiffInfo {
-  readonly before: string
-  readonly after: string
+  readonly before: DiffState
+  readonly after: DiffState
   readonly pairs: ReadonlyArray<DiffPair>
 }
+
+const SNAPSHOT_DIR = "snapshot"
+
+export const snapshotPath = (side: DiffSide | undefined, path: string): string =>
+  side === undefined ? `${SNAPSHOT_DIR}/${path}` : `${SNAPSHOT_DIR}/${side}/${path}`
+
+export const sideOfUri = (uri: string): DiffSide | undefined =>
+  uri.startsWith(`${SNAPSHOT_DIR}/before/`) ? "before" : uri.startsWith(`${SNAPSHOT_DIR}/after/`) ? "after" : undefined
 
 interface RunRecord {
   readonly tool: { readonly name: string; readonly version: string }
   readonly startTime: string
   readonly endTime: string
   readonly successful: boolean
-  readonly targets: ReadonlyArray<string>
   readonly criteria: ReadonlyArray<Criterion>
   readonly artifacts: ReadonlyArray<Artifact>
   readonly findings: ReadonlyArray<Finding>
 }
 
 export type ReviewRun =
-  | (RunRecord & { readonly kind: "file" | "folder" })
+  | (RunRecord & { readonly kind: "paths"; readonly targets: ReadonlyArray<string> })
   | (RunRecord & { readonly kind: "diff"; readonly diff: DiffInfo })
 
 const SCHEMA_URI = "https://json.schemastore.org/sarif-2.1.0.json"
 
-const diffJson = (run: ReviewRun) =>
-  run.kind === "diff" ? { before: { path: run.diff.before }, after: { path: run.diff.after }, pairs: run.diff.pairs } : {}
+const stateJson = (state: DiffState) => ({ path: state.path, label: state.label })
+
+const kindJson = (run: ReviewRun) =>
+  run.kind === "diff"
+    ? { kind: run.kind, before: stateJson(run.diff.before), after: stateJson(run.diff.after), pairs: run.diff.pairs }
+    : { kind: run.kind, targets: run.targets }
 
 export const toSarif = (run: ReviewRun) => ({
   $schema: SCHEMA_URI,
@@ -103,7 +128,7 @@ export const toSarif = (run: ReviewRun) => ({
         location: { uri: artifact.uri },
         roles: ["analysisTarget" as const],
         encoding: artifact.encoding,
-        properties: { reviewRun: { originalPath: artifact.originalPath, snapshotStored: artifact.snapshotStored } }
+        properties: { reviewRun: { originalPath: artifact.originalPath } }
       })),
       results: run.findings.map((finding) => ({
         guid: finding.guid,
@@ -120,9 +145,7 @@ export const toSarif = (run: ReviewRun) => ({
           }
         ]
       })),
-      properties: {
-        reviewRun: { formatVersion: FORMAT_VERSION, kind: run.kind, targets: run.targets, ...diffJson(run) }
-      }
+      properties: { reviewRun: { formatVersion: FORMAT_VERSION, ...kindJson(run) } }
     }
   ]
 })

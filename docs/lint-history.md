@@ -101,6 +101,8 @@ Effectのタグ付きの型は`_tag`で判別するので、この名前は避�
 
 `src/core/json-reader.ts`、`parse-run.ts`、`manifest.ts`、`findings.ts`と、そのテストの`parse-run.test.ts`と`manifest.test.ts`、`scripts/lint/pnpm-policy/rule.ts`で、`no-unknown-parameters`、`no-unknown-returns`、`no-runtime-typeof`、`no-unsafe-dictionary-type`を外しました。入れた時点で58件ありました。
 
+差分のレビューで、スキルが書く変更の一覧(`.work/diff.json`)を読む`src/core/diff-spec.ts`と、そのテストの`diff-spec.test.ts`も、同じ理由で外しています。
+
 これらは、型の無い入力を`unknown`で受け、`typeof`で確かめながら型の付いた値に変える関数です。`src/core`はEffectの`Schema`を読めないので、手書きで読む形を[docs/design.md](design.md)で決めています。`pnpm-policy`は、YAMLの設定を同じ形で読みます。読み取りの関数の外で`unknown`を受け渡す書き方は、引き続きこれらの規則で禁じます。
 
 ### `ignorePatterns`: `tools/oxlint/anti-slop`

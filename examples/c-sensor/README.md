@@ -17,19 +17,19 @@ c-sensor/
     isr.c                UTF-8。割り込みと共有する変数
     sensor.h             ASCIIだけ。問題は無い
     clamp.c              ASCIIだけ。問題は無い
-    calibration.bin      バイナリ。レビューの対象から外れる
+    calibration.bin      バイナリ。指摘を付けられない
 ```
 
 ## 試し方
 
 `examples/c-sensor`フォルダをワークスペースとして開き、`/swarm-review src`を送ります。
 
-1. スキルの`begin`が、UTF-8でないファイル(`sensor.c`と`filter.c`)があると言って失敗します
-2. エージェントが文字コードを尋ねるので、Shift_JISと答えます
-3. エージェントが`--encoding shift_jis`を付けて`begin`をやり直します
-4. `begin`の出力の`skipped[]`に、`src/calibration.bin`が`binary`として入ります
+1. サブエージェントがファイルを読み、指摘を書きます
+2. スキルの`finish`が、指摘の付いたファイル(`sensor.c`と`filter.c`)がUTF-8として読めないと言って失敗します
+3. エージェントが文字コードを尋ねるので、Shift_JISと答えます
+4. エージェントが`--encoding shift_jis`を付けて`finish`をやり直します
 
-`--encoding`はUTF-8でないファイルだけに使われるので、UTF-8の`isr.c`とASCIIのファイルはそのまま読まれます。結果の`results.sarif`では、`sensor.c`と`filter.c`の`artifacts[].encoding`が`shift_jis`になり、履歴ビューでも日本語のコメントが文字化けせずに表示されます。
+`--encoding`はUTF-8として読めないファイルだけに使われるので、UTF-8の`isr.c`とASCIIのファイルはそのまま読まれます。結果の`results.sarif`では、`sensor.c`と`filter.c`の`artifacts[].encoding`が`shift_jis`になり、履歴ビューでも日本語のコメントが文字化けせずに表示されます。
 
 ## 出るはずの指摘
 
@@ -54,5 +54,5 @@ c-sensor/
 ## 確かめやすいこと
 
 - Shift_JISのファイルへの指摘が、履歴ビューで正しい行と列に出るか。日本語のコメントを含む行で、列がずれないか
-- `calibration.bin`が対象から外れ、結果に出てこないか
+- `calibration.bin`に指摘が付かず、結果に出てこないか
 - `comment`の観点が、コメントの誤字や言い回しを指摘していないか

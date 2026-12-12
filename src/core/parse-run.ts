@@ -16,17 +16,17 @@ import {
   type JsonObject,
   type Read
 } from "./json-reader.ts"
+import { readState, readStatusPair } from "./diff-spec.ts"
 import { isSafeRelativePath } from "./paths.ts"
 import { isKnownEncoding } from "./text.ts"
 import {
-  diffPair,
   FORMAT_VERSION,
+  sideOfUri,
   type Artifact,
   type Criterion,
   type DiffInfo,
   type DiffPair,
   type DiffSide,
-  type DiffStatus,
   type Finding,
   type Region,
   type ReviewKind,
@@ -37,8 +37,7 @@ export type ParseResult =
   | { readonly ok: true; readonly run: ReviewRun }
   | { readonly ok: false; readonly reason: string; readonly newerFormat: boolean }
 
-const KINDS: ReadonlyArray<ReviewKind> = ["file", "folder", "diff"]
-const STATUSES: ReadonlyArray<DiffStatus> = ["added", "deleted", "modified"]
+const KINDS: ReadonlyArray<ReviewKind> = ["paths", "diff"]
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu
 const RUN = "runs[0]"
 const PROPS = `${RUN}.properties.reviewRun`
@@ -122,8 +121,7 @@ const readArtifact = (value: unknown, path: string): Read<Artifact> =>
     return {
       uri: yield* relativeUri(location["uri"], `${path}.location.uri`),
       originalPath: yield* nonEmptyString(props["originalPath"], `${path}.properties.reviewRun.originalPath`),
-      encoding: (yield* optional(json["encoding"], (v) => encodingOf(v, `${path}.encoding`))) ?? "utf-8",
-      snapshotStored: yield* boolean(props["snapshotStored"], `${path}.properties.reviewRun.snapshotStored`)
+      encoding: (yield* optional(json["encoding"], (v) => encodingOf(v, `${path}.encoding`))) ?? "utf-8"
     }
   })
 
@@ -189,35 +187,30 @@ const side = (value: unknown, path: string, artifacts: ReadonlyArray<Artifact>, 
   value === null
     ? Result.succeed(null)
     : Result.flatMap(artifactAt(artifacts, value, path), ([at, artifact]) =>
-        artifact.uri.startsWith(`snapshot/${name}/`)
-          ? Result.succeed(at)
-          : fail(path, `artifacts[${at}]のuriがsnapshot/${name}/で始まりません`)
+        sideOfUri(artifact.uri) === name ? Result.succeed(at) : fail(path, `artifacts[${at}]のuriがsnapshot/${name}/で始まりません`)
       )
 
 const readPair = (value: unknown, path: string, artifacts: ReadonlyArray<Artifact>): Read<DiffPair> =>
-  Result.gen(function* () {
-    const json = yield* object(value, path)
-    const pairPath = yield* nonEmptyString(json["path"], `${path}.path`)
-    const status = yield* oneOf(json["status"], STATUSES, `${path}.status`)
-    const before = yield* side(json["before"], `${path}.before`, artifacts, "before")
-    const after = yield* side(json["after"], `${path}.after`, artifacts, "after")
+  readStatusPair(
+    value,
+    path,
+    (item, itemPath, name) => side(item, itemPath, artifacts, name),
+    (status) => `statusが${status}なのにbeforeとafterの有無が合いません`
+  )
 
-    return diffPair(pairPath, status, before, after) ?? (yield* fail(path, `statusが${status}なのにbeforeとafterの有無が合いません`))
-  })
-
-const readDiff = (props: JsonObject, artifacts: ReadonlyArray<Artifact>, findings: ReadonlyArray<Finding>): Read<DiffInfo> =>
+const readDiff = (props: JsonObject, artifacts: ReadonlyArray<Artifact>): Read<DiffInfo> =>
   Result.gen(function* () {
     const pairs = yield* arrayOf(props["pairs"], `${PROPS}.pairs`, (pair, path) => readPair(pair, path, artifacts))
-    const paired = new Set(pairs.flatMap((pair) => [pair.before, pair.after]))
-    const unpaired = findings.findIndex((finding) => !paired.has(finding.artifactIndex))
+    const afters = pairs.flatMap((pair) => (pair.after === null ? [] : [pair.after]))
+    const twice = afters.find((at, position) => afters.indexOf(at) !== position)
 
-    if (unpaired !== -1) {
-      return yield* fail(`${RUN}.results[${unpaired}]`, "pairsに無いファイルを指しています")
+    if (twice !== undefined) {
+      return yield* fail(`${PROPS}.pairs`, `変更後のartifacts[${twice}]が、2つ以上の組にあります`)
     }
 
     return {
-      before: yield* nonEmptyString((yield* object(props["before"], `${PROPS}.before`))["path"], `${PROPS}.before.path`),
-      after: yield* nonEmptyString((yield* object(props["after"], `${PROPS}.after`))["path"], `${PROPS}.after.path`),
+      before: yield* readState(props["before"], `${PROPS}.before`),
+      after: yield* readState(props["after"], `${PROPS}.after`),
       pairs
     }
   })
@@ -267,7 +260,7 @@ const readRun = (log: JsonObject): Read<ReviewRun> =>
     )
 
     if (kind === "diff") {
-      const outside = artifacts.findIndex((artifact) => !/^snapshot\/(?:before|after)\//u.test(artifact.uri))
+      const outside = artifacts.findIndex((artifact) => sideOfUri(artifact.uri) === undefined)
 
       if (outside !== -1) {
         return yield* fail(
@@ -285,13 +278,14 @@ const readRun = (log: JsonObject): Read<ReviewRun> =>
       startTime: yield* nonEmptyString(invocation["startTimeUtc"], `${RUN}.invocations[0].startTimeUtc`),
       endTime: yield* nonEmptyString(invocation["endTimeUtc"], `${RUN}.invocations[0].endTimeUtc`),
       successful: yield* boolean(invocation["executionSuccessful"], `${RUN}.invocations[0].executionSuccessful`),
-      targets: yield* arrayOf(props["targets"], `${PROPS}.targets`, string),
       criteria,
       artifacts,
       findings
     }
 
-    return kind === "diff" ? { ...record, kind, diff: yield* readDiff(props, artifacts, findings) } : { ...record, kind }
+    return kind === "diff"
+      ? { ...record, kind, diff: yield* readDiff(props, artifacts) }
+      : { ...record, kind, targets: yield* arrayOf(props["targets"], `${PROPS}.targets`, string) }
   })
 
 const formatVersionOf = (log: unknown): unknown => {

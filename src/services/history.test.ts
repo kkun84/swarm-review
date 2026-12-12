@@ -34,7 +34,7 @@ describe("listRuns", () => {
         ["20261208T090000Z-0004", "invalid"],
         ["20261207T090000Z-0005", "invalid"]
       ])
-      expect(runs[1]).toMatchObject({ directory: RUN, run: { kind: "folder" } })
+      expect(runs[1]).toMatchObject({ directory: RUN, run: { kind: "paths" } })
       expect(runs[2]).toMatchObject({ newerFormat: false })
       expect(runs[3]).toMatchObject({ reason: "test", newerFormat: false })
       expect(runs[4]).toMatchObject({ newerFormat: true })

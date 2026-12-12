@@ -1,43 +1,113 @@
-import type { FindingDraft } from "./findings.ts"
-import type { Manifest } from "./manifest.ts"
-import type { Artifact, Finding, ReviewRun } from "./review-run.ts"
+import type { DiffSpec } from "./diff-spec.ts"
+import type { FileLocation, FindingDraft } from "./findings.ts"
+import { DIFF_FILE, type Manifest } from "./manifest.ts"
+import { joinPath } from "./paths.ts"
+import { diffPair, pairOwning, snapshotPath, type DiffPair, type DiffSide, type Finding, type ReviewRun } from "./review-run.ts"
 
-export interface Assembled {
-  readonly run: ReviewRun
-  readonly unusedSnapshots: ReadonlyArray<string>
+export interface SnapshotNeed {
+  readonly location: FileLocation
+  readonly file: string
+  readonly snapshot: string
+  readonly sources: ReadonlyArray<string>
 }
 
-const keptFiles = (manifest: Manifest, findings: ReadonlyArray<FindingDraft>): ReadonlySet<number> => {
-  const withFindings = new Set(findings.map((finding) => finding.fileIndex))
-  const reviewedPaths = new Set(manifest.files.filter((_file, at) => withFindings.has(at)).map((file) => file.path))
+export interface SnapshotPlan {
+  readonly needs: ReadonlyArray<SnapshotNeed>
+  readonly findingAt: ReadonlyArray<number>
+  readonly pairs: ReadonlyArray<DiffPair>
+}
 
-  return new Set(manifest.files.flatMap((file, at) => (reviewedPaths.has(file.path) ? [at] : [])))
+export type Subject =
+  | { readonly kind: "paths"; readonly targets: ReadonlyArray<string> }
+  | { readonly kind: "diff"; readonly spec: DiffSpec }
+
+const rootOf = (subject: Subject, side: DiffSide | undefined): string =>
+  subject.kind === "diff" && side !== undefined ? subject.spec[side].path : ""
+
+export const planSnapshots = (subject: Subject, drafts: ReadonlyArray<FindingDraft>): SnapshotPlan => {
+  const changeList = subject.kind === "diff" ? subject.spec.changes : []
+  const needs = new Map<string, { readonly location: FileLocation; readonly sources: Array<string> }>()
+
+  const need = (location: FileLocation, source: string): string => {
+    const snapshot = snapshotPath(location.side, location.path)
+    const found = needs.get(snapshot) ?? { location, sources: [] }
+    found.sources.push(source)
+    needs.set(snapshot, found)
+
+    return snapshot
+  }
+
+  const changes = new Set<number>()
+
+  const findingSnapshots = drafts.map((draft) => {
+    const snapshot = need(draft.location, draft.source)
+    const at = draft.location.side === undefined ? undefined : pairOwning(changeList, draft.location.side, draft.location.path)
+
+    if (at !== undefined) changes.add(at)
+
+    return snapshot
+  })
+
+  const changeSnapshots = [...changes].flatMap((at) => {
+    const change = changeList[at]
+    const source = `${DIFF_FILE}: changes[${at}]`
+
+    return change === undefined
+      ? []
+      : [
+          {
+            status: change.status,
+            before: change.before === null ? null : need({ side: "before", path: change.before }, source),
+            after: change.after === null ? null : need({ side: "after", path: change.after }, source)
+          }
+        ]
+  })
+
+  const ordered = [...needs.keys()].toSorted()
+  const indexOf = new Map(ordered.map((snapshot, at) => [snapshot, at]))
+  const position = (snapshot: string | null): number | null => (snapshot === null ? null : (indexOf.get(snapshot) ?? null))
+
+  return {
+    needs: ordered.flatMap((snapshot) => {
+      const found = needs.get(snapshot)
+
+      return found === undefined
+        ? []
+        : [
+            {
+              location: found.location,
+              file: joinPath(rootOf(subject, found.location.side), found.location.path),
+              snapshot,
+              sources: found.sources
+            }
+          ]
+    }),
+    findingAt: findingSnapshots.map((snapshot) => indexOf.get(snapshot) ?? 0),
+    pairs: changeSnapshots.flatMap((change) => {
+      const pair = diffPair(change.status, position(change.before), position(change.after))
+
+      return pair === undefined ? [] : [pair]
+    })
+  }
 }
 
 export interface AssembleInput {
   readonly manifest: Manifest
+  readonly subject: Subject
+  readonly plan: SnapshotPlan
+  readonly encodings: ReadonlyArray<string>
   readonly findings: ReadonlyArray<FindingDraft & { readonly guid: string }>
   readonly endTime: string
   readonly missing: ReadonlyArray<string>
 }
 
-export const assemble = ({ manifest, findings, endTime, missing }: AssembleInput): Assembled => {
-  const kept = keptFiles(manifest, findings)
-  const keptSnapshots = new Set(manifest.files.filter((_file, at) => kept.has(at)).map((file) => file.snapshot))
-
-  const artifacts: ReadonlyArray<Artifact> = manifest.files.map((file, at) => ({
-    uri: file.snapshot,
-    originalPath: file.path,
-    encoding: file.encoding,
-    snapshotStored: kept.has(at)
-  }))
-
-  const assembled: ReadonlyArray<Finding> = findings.map((finding) => ({
+export const assemble = ({ manifest, subject, plan, encodings, findings, endTime, missing }: AssembleInput): ReviewRun => {
+  const assembled: ReadonlyArray<Finding> = findings.map((finding, at) => ({
     guid: finding.guid,
     criterionId: finding.criterionId,
     level: finding.level,
     message: finding.message,
-    artifactIndex: finding.fileIndex,
+    artifactIndex: plan.findingAt[at] ?? 0,
     region: finding.region
   }))
 
@@ -46,14 +116,12 @@ export const assemble = ({ manifest, findings, endTime, missing }: AssembleInput
     startTime: manifest.startTime,
     endTime,
     successful: missing.length === 0,
-    targets: manifest.targets,
     criteria: manifest.criteria.map(({ id, name, snapshot }) => ({ id, name, snapshot, completed: !missing.includes(id) })),
-    artifacts,
+    artifacts: plan.needs.map((need, at) => ({ uri: need.snapshot, originalPath: need.location.path, encoding: encodings[at] ?? "utf-8" })),
     findings: assembled
   }
 
-  return {
-    run: manifest.kind === "diff" ? { ...record, kind: manifest.kind, diff: manifest.diff } : { ...record, kind: manifest.kind },
-    unusedSnapshots: manifest.files.map((file) => file.snapshot).filter((snapshot) => !keptSnapshots.has(snapshot))
-  }
+  return subject.kind === "diff"
+    ? { ...record, kind: "diff", diff: { before: subject.spec.before, after: subject.spec.after, pairs: plan.pairs } }
+    : { ...record, kind: "paths", targets: subject.targets }
 }

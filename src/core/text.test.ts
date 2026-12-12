@@ -1,5 +1,6 @@
+import { Result } from "effect"
 import { describe, expect, it } from "vitest"
-import { canDecode, decodeText, isBinary, isKnownEncoding, isUtf8, sameBytes } from "./text.ts"
+import { canDecode, decodeText, isBinary, isKnownEncoding, isUtf8, textEncoding } from "./text.ts"
 
 describe("text", () => {
   const sjis = new Uint8Array([0x82, 0xa0, 0x0a])
@@ -26,12 +27,19 @@ describe("text", () => {
     expect([canDecode(sjis, "shift_jis"), canDecode(new Uint8Array([0xff, 0xff]), "shift_jis")]).toStrictEqual([true, false])
   })
 
-  it("バイト列を比べる", () => {
+  it("スナップショットの文字コードを、UTF-8、指定の文字コードの順に決める", () => {
     expect([
-      sameBytes(sjis, new Uint8Array([0x82, 0xa0, 0x0a])),
-      sameBytes(sjis, new Uint8Array([0x82])),
-      sameBytes(sjis, new Uint8Array([0x82, 0xa0, 0x0a, 0x00])),
-      sameBytes(sjis, new Uint8Array([0, 0, 0]))
-    ]).toStrictEqual([true, false, false, false])
+      textEncoding(new TextEncoder().encode("あ"), "shift_jis"),
+      textEncoding(sjis, "shift_jis"),
+      textEncoding(sjis),
+      textEncoding(new Uint8Array([0xff, 0xff]), "shift_jis"),
+      textEncoding(new Uint8Array([0x61, 0]), "shift_jis")
+    ]).toStrictEqual([
+      Result.succeed("utf-8"),
+      Result.succeed("shift_jis"),
+      Result.fail("undecodable"),
+      Result.fail("undecodable"),
+      Result.fail("binary")
+    ])
   })
 })

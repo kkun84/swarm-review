@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest"
+import { assert, describe, expect, it } from "vitest"
 import { sampleRun, toRun } from "../layers/test/runs.ts"
 import { affectsRunList, filesWithFindings, localTimeLabel } from "./run-view.ts"
 
@@ -31,6 +31,62 @@ describe("filesWithFindings", () => {
     expect(filesWithFindings(run).map((file) => [file.path, file.pair, file.findings.map((item) => item.region.startLine)])).toStrictEqual([
       ["a.c", 0, [1, 2]],
       ["c.c", 2, [3]]
+    ])
+  })
+
+  it("差分では、名前を変えたファイルを変更後のパスで挙げ、元のパスを添える", () => {
+    const run = toRun({
+      kind: "diff",
+      successful: true,
+      criteria: ["naming"],
+      files: ["a.c"],
+      statuses: ["renamed"],
+      findings: [finding(0, 1)]
+    })
+
+    expect(filesWithFindings(run)).toStrictEqual([{ path: "a.c", pair: 0, from: "old/a.c", findings: run.findings }])
+  })
+
+  it("差分では、どの組にも無いファイルを、側を添えて1つの文書として挙げる", () => {
+    const run = toRun({
+      kind: "diff",
+      successful: true,
+      criteria: ["naming"],
+      files: ["a.c", "b.c"],
+      statuses: ["added", "unchanged"],
+      findings: [finding(1, 4)]
+    })
+
+    expect(filesWithFindings(run)).toStrictEqual([{ path: "b.c", artifact: 1, side: "after", findings: run.findings }])
+  })
+
+  it("差分で、変更前のファイルを複数の組が共有していれば、コピーでない組にまとめる", () => {
+    const run = toRun({
+      kind: "diff",
+      successful: true,
+      criteria: ["naming"],
+      files: ["a.c"],
+      statuses: ["modified"],
+      findings: [finding(0, 1)]
+    })
+
+    assert(run.kind === "diff")
+    const copy = run.findings[0]
+    assert(copy !== undefined)
+
+    const shared = {
+      ...run,
+      artifacts: [...run.artifacts, { uri: "snapshot/after/b.c", originalPath: "b.c", encoding: "utf-8" }],
+      findings: [...run.findings, { ...copy, guid: "copy", artifactIndex: 2 }],
+      diff: {
+        ...run.diff,
+        pairs: [{ status: "copied" as const, before: 0, after: 2 }, ...run.diff.pairs]
+      }
+    }
+
+    expect(filesWithFindings(shared).map((file) => [file.path, file.pair, file.from])).toStrictEqual([
+      ["b.c", 0, "a.c"],
+      ["a.c", 1, undefined]
     ])
   })
 })

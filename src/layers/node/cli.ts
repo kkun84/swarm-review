@@ -1,7 +1,7 @@
+import { isAbsolute, relative } from "node:path"
 import { parseArgs } from "node:util"
 import { Cause, Effect, Exit, Match, Option } from "effect"
-import type { Skipped } from "../../core/plan-run.ts"
-import type { DiffSide } from "../../core/review-run.ts"
+import { DIFF_FILE, WORK_DIR } from "../../core/manifest.ts"
 import { beginRun } from "../../services/begin-run.ts"
 import type { BeginError, FinishError } from "../../services/errors.ts"
 import { finishRun, type FinishResult } from "../../services/finish-run.ts"
@@ -9,8 +9,9 @@ import { DEFAULT_HISTORY_FOLDER } from "../../services/settings.ts"
 import { nodeFileStoreLayer } from "./file-store.ts"
 
 const USAGE = `使い方:
-  swarm-review.mjs begin --kind file|folder|diff --criteria <観点フォルダ> [--history <履歴フォルダ>] [--encoding <文字コード>] <対象...>
-  swarm-review.mjs finish [--partial] <実行ディレクトリ>`
+  swarm-review.mjs begin --criteria <観点フォルダ> [--history <履歴フォルダ>] <ファイルかフォルダ...>
+  swarm-review.mjs begin --criteria <観点フォルダ> [--history <履歴フォルダ>] --diff
+  swarm-review.mjs finish [--partial] [--encoding <文字コード>] <実行ディレクトリ>`
 
 const EXIT_FAILED = 1
 const EXIT_USAGE = 2
@@ -27,7 +28,7 @@ const explain = Match.type<BeginError | FinishError>().pipe(
     InvalidTarget: (error) => error.detail,
     UnknownEncoding: (error) =>
       error.encoding === undefined
-        ? `UTF-8として読めないファイルがあります。--encodingで文字コード(例: shift_jis)を指定してください: ${error.paths.join(", ")}`
+        ? `UTF-8として読めないファイルがあります。finishに--encodingで文字コード(例: shift_jis)を指定してください: ${error.paths.join(", ")}`
         : `${error.encoding}としても読めないファイルがあります。利用者に文字コードを確かめてください: ${error.paths.join(", ")}`,
     UnsupportedEncoding: (error) =>
       `--encodingの${error.encoding}は、知らない文字コードです。shift_jisやeuc-jpのような名前を指定してください`,
@@ -35,7 +36,7 @@ const explain = Match.type<BeginError | FinishError>().pipe(
       `${error.runDirectory}の作業状態を読めません。beginが出力したrunDirectoryを指定してください: ${error.detail}`,
     InvalidFindings: (error) =>
       [
-        "指摘ファイルに誤りがあります。直してからもう一度finishを実行してください:",
+        "指摘ファイルか変更の一覧に誤りがあります。直してからもう一度finishを実行してください:",
         ...error.errors,
         ...(error.missing.length === 0 ? [] : [`指摘ファイルが無い観点もあります: ${error.missing.join(", ")}`])
       ].join("\n"),
@@ -44,13 +45,12 @@ const explain = Match.type<BeginError | FinishError>().pipe(
   })
 )
 
-interface BeginOutput {
+type BeginOutput = {
   readonly ok: true
+  readonly kind: "paths" | "diff"
   readonly runDirectory: string
   readonly criteria: ReadonlyArray<{ readonly id: string; readonly name: string; readonly file: string; readonly findings: string }>
-  readonly files: ReadonlyArray<{ readonly path: string; readonly side?: DiffSide; readonly snapshot: string }>
-  readonly skipped: ReadonlyArray<Skipped>
-}
+} & ({ readonly targets: ReadonlyArray<string> } | { readonly workDirectory: string; readonly diffFile: string })
 
 type CliOutput = { readonly ok: false; readonly error: string } | BeginOutput | ({ readonly ok: true } & FinishResult)
 
@@ -79,7 +79,7 @@ const parse = (args: ReadonlyArray<string>) =>
     args: [...args],
     allowPositionals: true,
     options: {
-      kind: { type: "string" },
+      diff: { type: "boolean", default: false },
       criteria: { type: "string" },
       history: { type: "string", default: DEFAULT_HISTORY_FOLDER },
       encoding: { type: "string" },
@@ -89,50 +89,60 @@ const parse = (args: ReadonlyArray<string>) =>
 
 type Parsed = ReturnType<typeof parse>
 
-const begin = ({ values, positionals }: Parsed, layer: ReturnType<typeof nodeFileStoreLayer>, version: string): Promise<CliResult> => {
-  if (values.kind !== "file" && values.kind !== "folder" && values.kind !== "diff") {
-    return usage("--kindにはfile、folder、diffのどれかを指定してください")
-  }
+const fromCwd = (cwd: string, path: string): string => (isAbsolute(path) ? relative(cwd, path) : path)
 
+const begin = (
+  { values, positionals }: Parsed,
+  layer: ReturnType<typeof nodeFileStoreLayer>,
+  version: string,
+  cwd: string
+): Promise<CliResult> => {
   if (values.criteria === undefined) {
     return usage("--criteriaで観点のフォルダを指定してください")
   }
 
+  if (values.diff && positionals.length > 0) {
+    return usage("--diffには対象を指定しません。比べる状態と変更の一覧は、beginの後でdiffFileに書きます")
+  }
+
+  if (values.encoding !== undefined) {
+    return usage("--encodingはfinishに指定してください")
+  }
+
   const effect = beginRun({
-    kind: values.kind,
-    targets: positionals,
+    subject: values.diff ? { kind: "diff" } : { kind: "paths", targets: positionals.map((path) => fromCwd(cwd, path)) },
     criteriaFolder: values.criteria,
     historyFolder: values.history,
-    ...(values.encoding === undefined ? {} : { encoding: values.encoding }),
     tool: { name: "swarm-review", version }
   }).pipe(Effect.provide(layer))
 
-  return run(effect, (result): BeginOutput => ({
+  return run(effect, ({ runDirectory, manifest }) => ({
     ok: true,
-    runDirectory: result.runDirectory,
-    criteria: result.manifest.criteria.map((criterion) => ({
+    kind: manifest.kind,
+    runDirectory,
+    ...(manifest.kind === "diff"
+      ? { workDirectory: `${runDirectory}/${WORK_DIR}`, diffFile: `${runDirectory}/${DIFF_FILE}` }
+      : { targets: manifest.targets }),
+    criteria: manifest.criteria.map((criterion) => ({
       id: criterion.id,
       name: criterion.name,
-      file: `${result.runDirectory}/${criterion.snapshot}`,
-      findings: `${result.runDirectory}/${criterion.findings}`
-    })),
-    files: result.manifest.files.map((file) => ({
-      path: file.path,
-      ...("side" in file ? { side: file.side } : {}),
-      snapshot: `${result.runDirectory}/${file.snapshot}`
-    })),
-    skipped: result.skipped
+      file: `${runDirectory}/${criterion.snapshot}`,
+      findings: `${runDirectory}/${criterion.findings}`
+    }))
   }))
 }
 
-const finish = ({ values, positionals }: Parsed, layer: ReturnType<typeof nodeFileStoreLayer>): Promise<CliResult> => {
-  const [runDirectory, ...extra] = positionals
+const finish = ({ values, positionals }: Parsed, layer: ReturnType<typeof nodeFileStoreLayer>, cwd: string): Promise<CliResult> => {
+  const [given, ...extra] = positionals
 
-  if (runDirectory === undefined || extra.length > 0) {
+  if (given === undefined || extra.length > 0) {
     return usage("finishには実行ディレクトリを1つだけ指定してください")
   }
 
-  return run(finishRun({ runDirectory, partial: values.partial }).pipe(Effect.provide(layer)), (result) => ({ ok: true, ...result }))
+  const runDirectory = fromCwd(cwd, given)
+  const options = { runDirectory, partial: values.partial, ...(values.encoding === undefined ? {} : { encoding: values.encoding }) }
+
+  return run(finishRun(options).pipe(Effect.provide(layer)), (result) => ({ ok: true, ...result }))
 }
 
 export const main = (argv: ReadonlyArray<string>, cwd: string, version: string): Promise<CliResult> => {
@@ -148,8 +158,8 @@ export const main = (argv: ReadonlyArray<string>, cwd: string, version: string):
   const layer = nodeFileStoreLayer(cwd)
 
   if (command === "begin") {
-    return begin(parsed, layer, version)
+    return begin(parsed, layer, version, cwd)
   }
 
-  return command === "finish" ? finish(parsed, layer) : usage(`知らないコマンドです: ${command ?? "(なし)"}`)
+  return command === "finish" ? finish(parsed, layer, cwd) : usage(`知らないコマンドです: ${command ?? "(なし)"}`)
 }
