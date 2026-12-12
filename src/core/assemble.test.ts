@@ -36,7 +36,14 @@ const toCase = (raw: RawDiff): Case => {
   const changes = raw.changes.map((status, at) => pathsOf(status, at))
 
   return {
-    subject: { kind: "diff", spec: { before: { path: "v1", label: "main" }, after: { path: "v2" }, changes } },
+    subject: {
+      kind: "diff",
+      spec: {
+        before: { path: "v1", label: "main", revision: { repositoryUri: "https://github.com/example/app.git", revisionId: "a1b2c3d" } },
+        after: { path: "v2" },
+        changes
+      }
+    },
     drafts: raw.findings.map((finding, at) => ({
       criterionId: "naming",
       level: "warning",
@@ -165,7 +172,7 @@ describe("planSnapshots", () => {
     const subject: Subject = {
       kind: "diff",
       spec: {
-        before: { path: "base", label: "main" },
+        before: { path: "base", label: "main", revision: { repositoryUri: "https://github.com/example/app.git", revisionId: "a1b2c3d" } },
         after: { path: "" },
         changes: [
           { status: "renamed", before: "old.c", after: "new.c" },
@@ -186,7 +193,7 @@ describe("planSnapshots", () => {
     const subject: Subject = {
       kind: "diff",
       spec: {
-        before: { path: "v1", label: "main" },
+        before: { path: "v1", label: "main", revision: { repositoryUri: "https://github.com/example/app.git", revisionId: "a1b2c3d" } },
         after: { path: "v2" },
         changes: [
           { status: "modified", before: "a.c", after: "a.c" },
@@ -206,7 +213,7 @@ describe("planSnapshots", () => {
     const subject: Subject = {
       kind: "diff",
       spec: {
-        before: { path: "v1", label: "main" },
+        before: { path: "v1", label: "main", revision: { repositoryUri: "https://github.com/example/app.git", revisionId: "a1b2c3d" } },
         after: { path: "v2" },
         changes: [
           { status: "modified", before: "a.c", after: "a.c" },
@@ -255,7 +262,11 @@ describe("assemble", () => {
   it("差分のレビューでは、状態と組を結果に書く", () => {
     const subject: Subject = {
       kind: "diff",
-      spec: { before: { path: "v1", label: "main" }, after: { path: "v2" }, changes: [{ status: "added", before: null, after: "n.c" }] }
+      spec: {
+        before: { path: "v1", label: "main", revision: { repositoryUri: "https://github.com/example/app.git", revisionId: "a1b2c3d" } },
+        after: { path: "v2" },
+        changes: [{ status: "added", before: null, after: "n.c" }]
+      }
     }
 
     const drafts = [draft({ side: "after", path: "n.c" })]
@@ -276,7 +287,11 @@ describe("assemble", () => {
     expect(run).toMatchObject({
       kind: "diff",
       successful: true,
-      diff: { before: { path: "v1", label: "main" }, after: { path: "v2" }, pairs: [{ status: "added", before: null, after: 0 }] }
+      diff: {
+        before: { path: "v1", label: "main", revision: { repositoryUri: "https://github.com/example/app.git", revisionId: "a1b2c3d" } },
+        after: { path: "v2" },
+        pairs: [{ status: "added", before: null, after: 0 }]
+      }
     })
   })
 })

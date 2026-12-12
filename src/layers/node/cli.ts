@@ -1,7 +1,7 @@
 import { isAbsolute, relative } from "node:path"
 import { parseArgs } from "node:util"
 import { Cause, Effect, Exit, Match, Option } from "effect"
-import { DIFF_FILE, WORK_DIR } from "../../core/manifest.ts"
+import { AFTER_DIR, BEFORE_DIR, DIFF_FILE, WORK_DIR } from "../../core/manifest.ts"
 import { beginRun } from "../../services/begin-run.ts"
 import type { BeginError, FinishError } from "../../services/errors.ts"
 import { finishRun, type FinishResult } from "../../services/finish-run.ts"
@@ -41,7 +41,15 @@ type BeginOutput = {
   readonly kind: "paths" | "diff"
   readonly runDirectory: string
   readonly criteria: ReadonlyArray<{ readonly id: string; readonly name: string; readonly file: string; readonly findings: string }>
-} & ({ readonly targets: ReadonlyArray<string> } | { readonly workDirectory: string; readonly diffFile: string })
+} & (
+  | { readonly targets: ReadonlyArray<string> }
+  | {
+      readonly workDirectory: string
+      readonly beforeDirectory: string
+      readonly afterDirectory: string
+      readonly diffFile: string
+    }
+)
 
 type CliOutput = { readonly ok: false; readonly error: string } | BeginOutput | ({ readonly ok: true } & FinishResult)
 
@@ -107,7 +115,12 @@ const begin = (
     kind: manifest.kind,
     runDirectory,
     ...(manifest.kind === "diff"
-      ? { workDirectory: `${runDirectory}/${WORK_DIR}`, diffFile: `${runDirectory}/${DIFF_FILE}` }
+      ? {
+          workDirectory: `${runDirectory}/${WORK_DIR}`,
+          beforeDirectory: `${runDirectory}/${BEFORE_DIR}`,
+          afterDirectory: `${runDirectory}/${AFTER_DIR}`,
+          diffFile: `${runDirectory}/${DIFF_FILE}`
+        }
       : { targets: manifest.targets }),
     criteria: manifest.criteria.map((criterion) => ({
       id: criterion.id,

@@ -7,6 +7,8 @@ export const WORK_DIR = ".work"
 export const MANIFEST_FILE = `${WORK_DIR}/manifest.json`
 export const FINDINGS_DIR = `${WORK_DIR}/findings`
 export const DIFF_FILE = `${WORK_DIR}/diff.json`
+export const BEFORE_DIR = `${WORK_DIR}/before`
+export const AFTER_DIR = `${WORK_DIR}/after`
 export const CRITERIA_DIR = `${WORK_DIR}/criteria`
 
 export interface ManifestCriterion {

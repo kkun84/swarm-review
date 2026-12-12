@@ -16,7 +16,7 @@ import {
   type JsonObject,
   type Read
 } from "./json-reader.ts"
-import { readVersionControl } from "./diff-spec.ts"
+import { readRevision as readRevisionFields } from "./diff-spec.ts"
 import { isWithin, isWorkspacePath } from "./paths.ts"
 import {
   diffPair,
@@ -33,7 +33,7 @@ import {
   type Finding,
   type Region,
   type ReviewRun,
-  type VersionControl
+  type Revision
 } from "./review-run.ts"
 
 export type ParseResult =
@@ -364,15 +364,8 @@ const readState = (bases: JsonObject, name: string): Read<DiffState> =>
     const description = yield* optional(json["description"], (v) => object(v, `${path}.description`))
     const label = description === undefined ? undefined : yield* string(description["text"], `${path}.description.text`)
 
-    return label === undefined ? { path: folder } : { path: folder, label }
+    return label === undefined || label === "" ? { path: folder } : { path: folder, label }
   })
-
-const readBaseline = (bases: JsonObject): Read<DiffBaseline> =>
-  Result.flatMap(readState(bases, STATE_BASES.before), (state) =>
-    state.label === undefined || state.label === ""
-      ? fail(`${BASES}.${STATE_BASES.before}.description.text`, "変更前のコミットかリビジョンがありません")
-      : Result.succeed({ path: state.path, label: state.label })
-  )
 
 const beforeOf = (artifacts: Artifacts, entry: Entry, path: string): Read<number | null> =>
   entry.previous === undefined
@@ -426,10 +419,10 @@ const reviewRunOf = (run: unknown): JsonObject | undefined => {
   return isObject(reviewRun) ? reviewRun : undefined
 }
 
-const readRevision = (value: unknown, path: string): Read<VersionControl> =>
-  Result.flatMap(object(value, path), (json) => readVersionControl(json, path))
+const readRevision = (value: unknown, path: string): Read<Revision> =>
+  Result.flatMap(object(value, path), (json) => readRevisionFields(json, path))
 
-const readRevisionEntry = (value: unknown, path: string): Read<VersionControl> =>
+const readRevisionEntry = (value: unknown, path: string): Read<Revision> =>
   Result.gen(function* () {
     const json = yield* object(value, path)
     const mappedTo = yield* object(json["mappedTo"], `${path}.mappedTo`)
@@ -441,7 +434,7 @@ const readRevisionEntry = (value: unknown, path: string): Read<VersionControl> =
     return yield* readRevision(json, path)
   })
 
-const readAfterRevision = (run: JsonObject): Read<VersionControl | undefined> =>
+const readAfterRevision = (run: JsonObject): Read<Revision | undefined> =>
   Result.gen(function* () {
     const [entry, ...rest] = (yield* optional(run["versionControlProvenance"], (v) => array(v, PROVENANCE))) ?? []
 
@@ -456,18 +449,16 @@ const readDiff = (run: JsonObject, artifacts: Artifacts): Read<DiffInfo> =>
   Result.gen(function* () {
     const bases = yield* object(run["originalUriBaseIds"], BASES)
     const pairs = yield* Result.all(artifacts.entries.map((entry, at) => readPair(artifacts, entry, at)))
-    const before = yield* readBaseline(bases)
+
+    const before: DiffBaseline = {
+      ...(yield* readState(bases, STATE_BASES.before)),
+      revision: yield* readRevision(reviewRunOf(run)?.["baseRevision"], `${PROPS}.baseRevision`)
+    }
+
     const after = yield* readState(bases, STATE_BASES.after)
-    const beforeRevision = yield* optional(reviewRunOf(run)?.["baseRevision"], (v) => readRevision(v, `${PROPS}.baseRevision`))
     const afterRevision = yield* readAfterRevision(run)
 
-    return {
-      before,
-      after,
-      ...(beforeRevision === undefined ? {} : { beforeRevision }),
-      ...(afterRevision === undefined ? {} : { afterRevision }),
-      pairs: pairs.flat()
-    }
+    return { before, after: afterRevision === undefined ? after : { ...after, revision: afterRevision }, pairs: pairs.flat() }
   })
 
 const isDiff = (run: JsonObject): boolean =>

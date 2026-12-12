@@ -46,8 +46,8 @@ const listFiles = async (folder: string): Promise<ReadonlyArray<string>> => {
 }
 
 interface DiffJson {
-  readonly before: { readonly path: string; readonly label: string }
-  readonly after: { readonly path: string; readonly label?: string }
+  readonly before: Readonly<Record<string, string>>
+  readonly after: Readonly<Record<string, string>>
   readonly changes: ReadonlyArray<{ readonly status: string; readonly before?: string; readonly after?: string }>
 }
 
@@ -57,7 +57,7 @@ export interface ReviewInput {
   readonly findings: Readonly<Record<string, ReadonlyArray<unknown>>>
   readonly diff?: {
     readonly before: Readonly<Record<string, string>>
-    readonly spec: (before: string) => DiffJson
+    readonly spec: DiffJson
   }
 }
 
@@ -80,7 +80,7 @@ export const reviewedWorkspace = async (input: ReviewInput): Promise<Readonly<Re
         ? {}
         : {
             ...Object.fromEntries(Object.entries(input.diff.before).map(([path, text]) => [`${before}/${path}`, text])),
-            [`${begun.runDirectory}/.work/diff.json`]: JSON.stringify(input.diff.spec(before))
+            [`${begun.runDirectory}/.work/diff.json`]: JSON.stringify(input.diff.spec)
           })
     })
     run(["finish", begun.runDirectory])
