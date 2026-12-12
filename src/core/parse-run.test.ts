@@ -29,6 +29,7 @@ oracleProperty(
           enters: ["partial-region"],
           build: (raw) => ({
             ...raw,
+            statuses: ["modified", "modified", "modified", "modified"],
             findings: [
               {
                 criterion: 0,
@@ -304,19 +305,11 @@ describe("parseSarif の実行の検証", () => {
     })
   })
 
-  it("知らない文字コードのartifactを拒む", () => {
-    expect(parseEdited(["runs", 0, "artifacts", 0, "encoding"], "utf-7")).toMatchObject({
-      ok: false,
-      reason: "runs[0].artifacts[0].encoding: 知らない文字コードです(utf-7)"
-    })
-  })
-
-  it("encodingが無ければUTF-8、観点のcompletedが無ければ完了として読む", () => {
-    const withoutEncoding = setAt(sarifOf(sampleRun), ["runs", 0, "artifacts", 0, "encoding"], DELETE)
-    const log = setAt(withoutEncoding, ["runs", 0, "tool", "driver", "rules", 0, "properties", "reviewRun", "completed"], DELETE)
+  it("観点のcompletedが無ければ完了として読む", () => {
+    const log = setAt(sarifOf(sampleRun), ["runs", 0, "tool", "driver", "rules", 0, "properties", "reviewRun", "completed"], DELETE)
     const result = parseSarif(JSON.stringify(log))
     assert(result.ok)
-    expect([result.run.artifacts[0]?.encoding, result.run.criteria[0]?.completed]).toStrictEqual(["utf-8", true])
+    expect(result.run.criteria[0]?.completed).toBe(true)
   })
 
   it("uriの重複したartifactsと、idの重複したrulesを拒む", () => {
@@ -361,6 +354,29 @@ describe("parseSarif の差分の検証", () => {
     assert(parsed.ok)
     assert(parsed.run.kind === "diff")
     expect([parsed.run.diff.pairs.length, parsed.run.findings[0]?.artifactIndex]).toStrictEqual([1, 1])
+  })
+})
+
+describe("parseSarif の差分の指摘", () => {
+  it("差分で、変更前のファイルを指す指摘を拒む", () => {
+    const diff = toRun({
+      kind: "diff",
+      successful: true,
+      criteria: ["naming"],
+      files: ["a.c"],
+      statuses: ["modified"],
+      findings: [finding(0)]
+    })
+
+    const log = setAt(sarifOf(diff), ["runs", 0, "results", 0, "locations", 0, "physicalLocation", "artifactLocation"], {
+      uri: "snapshot/before/a.c",
+      index: 0
+    })
+
+    expect(parseSarif(JSON.stringify(log))).toMatchObject({
+      ok: false,
+      reason: "runs[0].results[0]: 差分のレビューでは、指摘は変更後のファイル(snapshot/after/)にだけ付けます"
+    })
   })
 
   it("差分で、snapshot/before/とsnapshot/after/の外のartifactを拒む", () => {

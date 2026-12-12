@@ -3,10 +3,10 @@ import { array, fail, nonEmptyString, object, oneOf, optional, parseJson, positi
 import type { Manifest, ManifestCriterion } from "./manifest.ts"
 import { readRegion } from "./parse-run.ts"
 import { isSafeRelativePath, normalizePath } from "./paths.ts"
-import type { DiffSide, Level, Region } from "./review-run.ts"
+import type { Level, Region } from "./review-run.ts"
 
 export interface FileLocation {
-  readonly side: DiffSide | undefined
+  readonly side: "after" | undefined
   readonly path: string
 }
 
@@ -23,7 +23,7 @@ export type FindingsResult =
   | { readonly ok: true; readonly findings: ReadonlyArray<FindingDraft> }
   | { readonly ok: false; readonly errors: ReadonlyArray<string> }
 
-const locationOf = (manifest: Manifest, file: unknown, side: unknown, path: string): Read<FileLocation> =>
+const locationOf = (manifest: Manifest, file: unknown, path: string): Read<FileLocation> =>
   Result.gen(function* () {
     const text = yield* nonEmptyString(file, `${path}.file`)
     const normalized = normalizePath(text)
@@ -32,19 +32,13 @@ const locationOf = (manifest: Manifest, file: unknown, side: unknown, path: stri
       return yield* fail(`${path}.file`, `ファイルを相対パスで書いてください(${text})`)
     }
 
-    if (manifest.kind !== "diff") {
-      return side === undefined ? { side: undefined, path: normalized } : yield* fail(`${path}.side`, "差分のレビューでだけ書けます")
-    }
-
-    const chosen = yield* optional(side, (v) => oneOf<DiffSide>(v, ["before", "after"], `${path}.side`))
-
-    return { side: chosen ?? "after", path: normalized }
+    return { side: manifest.kind === "diff" ? "after" : undefined, path: normalized }
   })
 
 const readFinding = (manifest: Manifest, criterion: ManifestCriterion, value: unknown, path: string): Read<FindingDraft> =>
   Result.gen(function* () {
     const json = yield* object(value, path)
-    const location = yield* locationOf(manifest, json["file"], json["side"], path)
+    const location = yield* locationOf(manifest, json["file"], path)
     yield* positiveInteger(json["startLine"], `${path}.startLine`)
 
     return {

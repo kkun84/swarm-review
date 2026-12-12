@@ -1,6 +1,6 @@
 #include <stdint.h>
 
-/* ‘ª’è’l‚Ì•½‹Ï‚ğ•Ô‚·B */
+/* æ¸¬å®šå€¤ã®å¹³å‡ã‚’è¿”ã™ã€‚ */
 int16_t filter_average(const int16_t *values, uint8_t n)
 {
     int16_t sum = 0;
@@ -10,13 +10,13 @@ int16_t filter_average(const int16_t *values, uint8_t n)
     return sum / n;
 }
 
-/* ‘O‰ñ‚Ì’l‚©‚çAè‡’l‚æ‚è‘å‚«‚­ã‚ª‚Á‚½‚©‚ğ•Ô‚·B */
+/* å‰å›ã®å€¤ã‹ã‚‰ã€é–¾å€¤ã‚ˆã‚Šå¤§ããä¸ŠãŒã£ãŸã‹ã‚’è¿”ã™ã€‚ */
 int filter_jumped(int16_t previous, int16_t current, uint32_t threshold)
 {
     return (current - previous) > threshold;
 }
 
-/* ƒ~ƒŠ•b‚ğAƒ^ƒCƒ}[‚ÌƒJƒEƒ“ƒg‚É’¼‚·Bƒ^ƒCƒ}[‚Í1ƒJƒEƒ“ƒg‚ª125ƒ}ƒCƒNƒ•bB */
+/* ãƒŸãƒªç§’ã‚’ã€ã‚¿ã‚¤ãƒãƒ¼ã®ã‚«ã‚¦ãƒ³ãƒˆã«ç›´ã™ã€‚ã‚¿ã‚¤ãƒãƒ¼ã¯1ã‚«ã‚¦ãƒ³ãƒˆãŒ125ãƒã‚¤ã‚¯ãƒ­ç§’ã€‚ */
 uint16_t filter_ms_to_ticks(uint16_t ms)
 {
     return ms * 8;

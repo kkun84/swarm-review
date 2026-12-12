@@ -5,7 +5,7 @@
 - チャットで`/swarm-review`を送ると、観点ファイル1件につきサブエージェントを1体起動し、同時に最大10体でレビューします
 - 結果は実行1回を1つのフォルダにして、ワークスペースの`.review-history`に保存します。形式はSARIF 2.1.0で、[docs/review-run-format.md](docs/review-run-format.md)にあります
 - 「レビュー履歴」ビューで、レビュー時点のコードを読み取り専用で開き、指摘をコメントで見られます。元のファイルを編集しても、指摘の位置はずれません
-- ファイルやフォルダのほか、GitやSVNのブランチ、コミット、リビジョン、未コミットの変更、2つのフォルダの差分をレビューできます。差分は差分ビューで開き、変更前と変更後の両方に指摘を出します
+- ファイルやフォルダのほか、GitやSVNのブランチ、コミット、リビジョン、未コミットの変更、2つのフォルダの差分をレビューできます。差分は差分ビューで開き、変更後の側に指摘を出します
 
 ## 使い方
 
@@ -14,7 +14,6 @@
 3. 終わると、アクティビティバーの「Swarm Review」の「レビュー履歴」に実行が増えます。ファイルや指摘を選ぶと、レビュー時点のコードが開きます
 
 - 観点フォルダを変える時は、依頼に書きます(例: `観点はdocs/review`)
-- UTF-8でないファイル(Shift_JISなど)があると、エージェントが文字コードを尋ねます
 - マルチルートのワークスペースでは、フォルダごとに履歴を表示します。スキルは、エージェントが作業するフォルダに保存します
 - 履歴フォルダは設定`swarmReview.historyFolder`で変えられます。フォルダごとに設定できます。バージョン管理には入れないでください(SVNは`svn:ignore`、gitは`.gitignore`)
 - スキルはNode.jsで書き出しスクリプトを動かします。エージェントのターミナルで`node`が使える必要があります
@@ -92,4 +91,4 @@ pnpm package         # .vsixを作る
 - [docs/design.md](docs/design.md): 設計と、採用しなかったもの
 - [docs/lint-history.md](docs/lint-history.md): lintの設定を既定から変えた理由
 - [AGENTS.md](AGENTS.md): AIエージェント向けの指示
-- [examples/README.md](examples/README.md): 動作確認用のサンプル。Python、C言語(Shift_JIS)、TypeScript、Markdownの文書の4種類
+- [examples/README.md](examples/README.md): 動作確認用のサンプル。Python、C言語、TypeScript、Markdownの文書の4種類

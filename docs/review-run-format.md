@@ -45,7 +45,6 @@
 | `invocations[0].startTimeUtc`、`endTimeUtc`                 | 空でない文字列             | 必須            |            |
 | `invocations[0].executionSuccessful`                        | 真偽値                     | 必須            |            |
 | `artifacts[].location.uri`                                  | 相対パス                   | 必須            |            |
-| `artifacts[].encoding`                                      | 文字コードの名前           | 任意            | `utf-8`    |
 | `artifacts[].properties.reviewRun.originalPath`             | 空でない文字列             | 必須            |            |
 | `results[].guid`、`ruleId`                                  | 空でない文字列             | 必須            |            |
 | `results[].level`                                           | `error`、`warning`、`note` | 任意            | `warning`  |
@@ -81,7 +80,6 @@
         {
           "location": { "uri": "snapshot/src/app/main.c" },
           "roles": ["analysisTarget"],
-          "encoding": "utf-8",
           "properties": { "reviewRun": { "originalPath": "src/app/main.c" } }
         }
       ],
@@ -110,24 +108,23 @@
 
 ## 各項目
 
-| 項目                                                 | 決まり                                                                                                                                                                                |
-| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `runs`                                               | 要素は1つだけ                                                                                                                                                                         |
-| `tool.driver.rules[]`                                | レビュー観点1件につき1要素。`id`は観点フォルダからの相対パスから`.md`を除いたもの。`name`は観点ファイルの最初の見出し。`properties.reviewRun.criteriaSnapshot`は観点ファイルのコピー  |
-| `tool.driver.rules[].properties.reviewRun.completed` | その観点のレビューを終えたか。省略時は`true`。途中で保存した実行では、終えていない観点を`false`にする                                                                                 |
-| `invocations[0]`                                     | 開始と終了のUTC時刻。全ての観点を終えていなければ`executionSuccessful: false`                                                                                                         |
-| `columnKind`                                         | `utf16CodeUnits`。VS Codeの`Position.character`と同じ単位                                                                                                                             |
-| `artifacts[]`                                        | スナップショットを置いたファイル。1要素が1つのスナップショット                                                                                                                        |
-| `artifacts[].location.uri`                           | `results.sarif`のあるディレクトリからの相対パス。区切りは`/`。絶対パス、スキーム付きのURI、`..`、`.`、空の区間、`\`を含むものは読み手が拒む                                           |
-| `artifacts[].encoding`                               | スナップショットの文字コード。`TextDecoder`が知っている名前(例: `utf-8`、`shift_jis`)。省略時はUTF-8。知らない名前なら読み手が拒む。UTF-16はNULを含むので、書き手がバイナリとして外す |
-| `artifacts[].properties.reviewRun.originalPath`      | 元のファイルのパス。パスのレビューではワークスペースからの相対パス、差分のレビューではその側の状態のフォルダからの相対パス                                                            |
-| `results[].guid`                                     | UUID。必須。将来の返信がこの値で指摘を指す。実行の中で重複してはならない(大文字と小文字は区別しない)                                                                                  |
-| `results[].ruleId`                                   | `tool.driver.rules[]`のどれかの`id`。`ruleIndex`は読み手が使わない                                                                                                                    |
-| `results[].level`                                    | `error`、`warning`、`note`のどれか。省略時は`warning`                                                                                                                                 |
-| `results[].message`                                  | `text`は必須。`markdown`があれば読み手はそちらを表示する                                                                                                                              |
-| `results[].locations`                                | 要素は1つだけ。`artifactLocation.index`は`artifacts`の添字で、`uri`はその要素の`uri`と同じ                                                                                            |
-| `region`                                             | 行と列は1始まり。`endColumn`は範囲の最後の文字の次の列。`startColumn`が無ければ行頭から、`endColumn`が無ければ終了行の末尾まで。`endLine`が無ければ`startLine`と同じ                  |
-| `run.properties.reviewRun`                           | 独自項目の置き場。`formatVersion`は1。`kind`は`paths`か`diff`。`targets`は、パスのレビューで頼まれた対象                                                                              |
+| 項目                                                 | 決まり                                                                                                                                                                               |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `runs`                                               | 要素は1つだけ                                                                                                                                                                        |
+| `tool.driver.rules[]`                                | レビュー観点1件につき1要素。`id`は観点フォルダからの相対パスから`.md`を除いたもの。`name`は観点ファイルの最初の見出し。`properties.reviewRun.criteriaSnapshot`は観点ファイルのコピー |
+| `tool.driver.rules[].properties.reviewRun.completed` | その観点のレビューを終えたか。省略時は`true`。途中で保存した実行では、終えていない観点を`false`にする                                                                                |
+| `invocations[0]`                                     | 開始と終了のUTC時刻。全ての観点を終えていなければ`executionSuccessful: false`                                                                                                        |
+| `columnKind`                                         | `utf16CodeUnits`。VS Codeの`Position.character`と同じ単位                                                                                                                            |
+| `artifacts[]`                                        | スナップショットを置いたファイル。1要素が1つのスナップショット。元のファイルの中身をそのまま写し、読み手はUTF-8として読む                                                            |
+| `artifacts[].location.uri`                           | `results.sarif`のあるディレクトリからの相対パス。区切りは`/`。絶対パス、スキーム付きのURI、`..`、`.`、空の区間、`\`を含むものは読み手が拒む                                          |
+| `artifacts[].properties.reviewRun.originalPath`      | 元のファイルのパス。パスのレビューではワークスペースからの相対パス、差分のレビューではその側の状態のフォルダからの相対パス                                                           |
+| `results[].guid`                                     | UUID。必須。将来の返信がこの値で指摘を指す。実行の中で重複してはならない(大文字と小文字は区別しない)                                                                                 |
+| `results[].ruleId`                                   | `tool.driver.rules[]`のどれかの`id`。`ruleIndex`は読み手が使わない                                                                                                                   |
+| `results[].level`                                    | `error`、`warning`、`note`のどれか。省略時は`warning`                                                                                                                                |
+| `results[].message`                                  | `text`は必須。`markdown`があれば読み手はそちらを表示する                                                                                                                             |
+| `results[].locations`                                | 要素は1つだけ。`artifactLocation.index`は`artifacts`の添字で、`uri`はその要素の`uri`と同じ                                                                                           |
+| `region`                                             | 行と列は1始まり。`endColumn`は範囲の最後の文字の次の列。`startColumn`が無ければ行頭から、`endColumn`が無ければ終了行の末尾まで。`endLine`が無ければ`startLine`と同じ                 |
+| `run.properties.reviewRun`                           | 独自項目の置き場。`formatVersion`は1。`kind`は`paths`か`diff`。`targets`は、パスのレビューで頼まれた対象                                                                             |
 
 SARIFの`region`とVS Codeの`Range`の変換は、行と列からそれぞれ1を引くだけである(`src/core/position.ts`)。
 
@@ -143,18 +140,18 @@ SARIFの`region`とVS Codeの`Range`の変換は、行と列からそれぞれ1�
     "pairs": [
       { "status": "modified", "before": 0, "after": 1 },
       { "status": "renamed", "before": 2, "after": 3 },
-      { "status": "added", "before": null, "after": 4 },
-      { "status": "deleted", "before": 5, "after": null }
+      { "status": "added", "before": null, "after": 4 }
     ]
   }
 }
 ```
 
 - `before`と`after`は、比べた2つの状態。`path`はレビューした時のフォルダのワークスペースからの相対パスで、空の文字列はワークスペースを表す。`label`は人が読むための名前で、省略できる
-- `pairs`は、スナップショットを置いた変更の組。`before`と`after`は`artifacts`の添字で、無い側は`null`。`status`は`added`、`deleted`、`modified`、`renamed`、`copied`のどれかで、`added`は`after`だけ、`deleted`は`before`だけ、他は両方を持つ
+- `pairs`は、スナップショットを置いた変更の組。`before`と`after`は`artifacts`の添字で、無い側は`null`。`status`は`added`、`deleted`、`modified`、`renamed`、`copied`のどれかで、`added`は`after`だけ、`deleted`は`before`だけ、他は両方を持つ。書き手は、変更後のファイルに指摘が付いた組だけを置くので、`deleted`の組を置かない。読み手は`deleted`の組を受け入れるが、表示しない
 - `before`が指す`artifacts`の`uri`は`snapshot/before/`で、`after`が指す`uri`は`snapshot/after/`で始まらなければならない
 - 変更後の同じファイルは、2つ以上の組に現れない。変更前の同じファイルは、コピーの元として複数の組に現れてよい
 - 差分のレビューでは、全ての`artifacts[].location.uri`が`snapshot/before/`か`snapshot/after/`で始まる。どちらの側かは、この接頭辞で分かる
+- 指摘は、変更後のファイル(`snapshot/after/`)だけを指す。変更前のファイルは、差分として並べて見せるためだけに置く
 - 指摘は、どの組にも無いファイル(変更していないファイル)を指してもよい。読み手は、組にあるファイルは差分として、組に無いファイルは1つの文書として開く
 
 ## 読み手の検証規則
@@ -168,9 +165,8 @@ SARIFの`region`とVS Codeの`Range`の変換は、行と列からそれぞれ1�
 5. `rules[].id`、`artifacts[].location.uri`、`results[].guid`がそれぞれ重複しない
 6. `artifactLocation.index`が`artifacts`の範囲内で、`uri`が一致する
 7. 全ての`uri`が実行ディレクトリの中を指す
-8. `artifacts[].encoding`が`TextDecoder`の知っている名前である
-9. `region`の行と列が1以上で、開始が終了より後ろにない
-10. 差分のレビューでは、「差分のレビュー」の節の決まりに合う
+8. `region`の行と列が1以上で、開始が終了より後ろにない
+9. 差分のレビューでは、「差分のレビュー」の節の決まりに合う
 
 スナップショットの行数を超える位置は、その指摘だけを「位置がファイルの外」と添えて先頭行に表示する。LLMが書いた位置は外れることがあるので、実行全体は拒まない。
 

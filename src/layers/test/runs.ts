@@ -66,13 +66,13 @@ interface Layout {
 
 const layout = (raw: RawRun): Layout => {
   if (raw.kind !== "diff") {
-    return { artifacts: raw.files.map((path) => ({ uri: `snapshot/${path}`, originalPath: path, encoding: "utf-8" })), pairs: [] }
+    return { artifacts: raw.files.map((path) => ({ uri: `snapshot/${path}`, originalPath: path })), pairs: [] }
   }
 
   const artifacts: Array<Artifact> = []
 
   const push = (name: "before" | "after", path: string): number => {
-    artifacts.push({ uri: `snapshot/${name}/${path}`, originalPath: path, encoding: "utf-8" })
+    artifacts.push({ uri: `snapshot/${name}/${path}`, originalPath: path })
 
     return artifacts.length - 1
   }
@@ -99,6 +99,7 @@ const layout = (raw: RawRun): Layout => {
 
 export const toRun = (raw: RawRun): ReviewRun => {
   const { artifacts, pairs } = layout(raw)
+  const findable = artifacts.flatMap((artifact, at) => (raw.kind === "diff" && artifact.uri.startsWith("snapshot/before/") ? [] : [at]))
 
   const record = {
     tool: { name: "swarm-review", version: "0.1.0" },
@@ -112,12 +113,12 @@ export const toRun = (raw: RawRun): ReviewRun => {
       completed: raw.successful || at > 0
     })),
     artifacts,
-    findings: raw.findings.map((finding, at) => ({
+    findings: (findable.length === 0 ? [] : raw.findings).map((finding, at) => ({
       guid: `00000000-0000-4000-8000-${String(at).padStart(12, "0")}`,
       criterionId: raw.criteria[finding.criterion % raw.criteria.length] ?? "",
       level: finding.level,
       message: finding.message,
-      artifactIndex: finding.file % artifacts.length,
+      artifactIndex: findable[finding.file % findable.length] ?? 0,
       region: region(finding)
     }))
   }

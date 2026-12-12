@@ -24,8 +24,8 @@ const diffRun = await reviewedWorkspace({
   begin: ["--criteria", "review-criteria", "--diff"],
   diff: { before: { path: "v1" }, after: { path: "v2" }, changes: [{ status: "modified", before: "mod.c", after: "mod.c" }] },
   findings: {
-    naming: [{ file: "mod.c", side: "after", startLine: 1, message: "renamedの意味が広い。" }],
-    "security/input": [{ file: "mod.c", side: "before", startLine: 1, message: "変更前の指摘。" }]
+    naming: [{ file: "mod.c", startLine: 1, message: "renamedの意味が広い。" }],
+    "security/input": []
   }
 })
 
@@ -63,14 +63,13 @@ test.describe("差分のレビュー", () => {
   test.use({ files: diffRun })
   fixmeCommentsOnWeb()
 
-  test("ファイルを開くと差分ビューになり、変更前と変更後の両方に指摘が出る", async ({ workbench }) => {
+  test("ファイルを開くと差分ビューになり、変更後の側に指摘が出る", async ({ workbench }) => {
     const view = await workbench.openHistory()
-    await workbench.treeItem(view, /Diff · 2 findings/u).click()
+    await workbench.treeItem(view, /Diff · 1 findings/u).click()
     await workbench.treeItem(view, /^mod\.c/u).click()
 
     await expect(workbench.diffEditor).toBeVisible()
     await expect(workbench.commentThread("renamedの意味が広い。")).toBeVisible()
-    await expect(workbench.commentThread("変更前の指摘。")).toBeVisible()
   })
 })
 

@@ -124,20 +124,17 @@ describe("beginRun の観点とパスの検証", () => {
     )
   )
 
-  it.effect("指摘ファイルの名前が重なる観点と、UTF-8でない観点を拒む", () =>
+  it.effect("指摘ファイルの名前が重なる観点を拒む", () =>
     Effect.gen(function* () {
       const conflict = yield* Effect.exit(beginRun(options({ criteriaFolder: "dup" })))
-      expect(failureOf(conflict)).toStrictEqual(new InvalidCriteria({ reason: "conflict", paths: ["dup/a/b", "dup/a__b"] }))
-      const notUtf8 = yield* Effect.exit(beginRun(options({ criteriaFolder: "sjis-criteria" })))
-      expect(failureOf(notUtf8)).toStrictEqual(new InvalidCriteria({ reason: "notUtf8", paths: ["sjis-criteria/a.md"] }))
+      expect(failureOf(conflict)).toStrictEqual(new InvalidCriteria({ paths: ["dup/a/b", "dup/a__b"] }))
     }).pipe(
       Effect.provide(
         testLayer({
           files: {
             ...workspace,
             "dup/a/b.md": "# 1\n",
-            "dup/a__b.md": "# 2\n",
-            "sjis-criteria/a.md": new Uint8Array([0x82, 0xa0, 0x0a])
+            "dup/a__b.md": "# 2\n"
           }
         })
       )

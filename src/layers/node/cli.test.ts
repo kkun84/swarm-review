@@ -40,15 +40,7 @@ afterEach(async () => {
 
 describe("main", () => {
   it("引数の誤りも、JSONのok: falseと終了コード2で返す", async () => {
-    const cases = [
-      ["begin", "--bogus"],
-      ["begin", "src"],
-      ["begin", "--criteria", "rc", "--diff", "v1"],
-      ["begin", "--criteria", "rc", "--encoding", "shift_jis", "src"],
-      ["finish"],
-      ["nope"]
-    ]
-
+    const cases = [["begin", "--bogus"], ["begin", "src"], ["begin", "--criteria", "rc", "--diff", "v1"], ["finish"], ["nope"]]
     const results = await Promise.all(cases.map((argv) => cli(...argv)))
 
     for (const result of results) {
@@ -88,7 +80,7 @@ describe("main", () => {
       }),
       [`${started.runDirectory}/.work/findings/naming.json`]: JSON.stringify({
         criterion: "naming",
-        findings: [{ file: "a.c", side: "before", startLine: 1, message: "m" }]
+        findings: [{ file: "a.c", startLine: 1, message: "m" }]
       })
     })
     expect(await cli("finish", started.runDirectory)).toMatchObject({ exitCode: 0, output: { ok: true, findings: 1 } })

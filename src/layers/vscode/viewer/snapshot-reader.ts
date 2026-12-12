@@ -8,7 +8,7 @@ import type { ReadSnapshot } from "./snapshot-documents.ts"
 export const snapshotReader =
   (runtime: ManagedRuntime.ManagedRuntime<never, never>): ReadSnapshot =>
   async (ref) => {
-    const exit = await runtime.runPromiseExit(inFolder(ref.folder)(readSnapshot(ref.directory, ref.uri, ref.encoding)))
+    const exit = await runtime.runPromiseExit(inFolder(ref.folder)(readSnapshot(ref.directory, ref.uri)))
 
     if (Exit.isSuccess(exit)) {
       return exit.value

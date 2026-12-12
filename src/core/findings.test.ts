@@ -73,8 +73,7 @@ describe("parseFindings の誤り", () => {
         { file: "src/a.c", startLine: 1, message: "" },
         { file: "src/a.c", startLine: 1, message: "m", level: "fatal" },
         "text",
-        { startLine: 1, message: "m" },
-        { file: "src/a.c", side: "after", startLine: 1, message: "m" }
+        { startLine: 1, message: "m" }
       ])
     ).toStrictEqual({
       ok: false,
@@ -85,8 +84,7 @@ describe("parseFindings の誤り", () => {
         "findings[3].message: 空の文字列です",
         "findings[4].level: error、warning、noteのどれでもありません",
         "findings[5]: オブジェクトではありません",
-        "findings[6].file: 文字列ではありません",
-        "findings[7].side: 差分のレビューでだけ書けます"
+        "findings[6].file: 文字列ではありません"
       ]
     })
   })
@@ -99,24 +97,10 @@ describe("parseFindings の誤り", () => {
     expect(parseFindings(paths, criterion, "{")).toMatchObject({ ok: false })
   })
 
-  describe("差分レビュー", () => {
-    it("sideで変更前か変更後を選び、省けば変更後になる", () => {
-      const result = parse(diff, [
-        { file: "m.c", side: "before", startLine: 1, message: "m" },
-        { file: "m.c", side: "after", startLine: 1, message: "m" },
-        { file: "m.c", startLine: 1, message: "m" }
-      ])
-
-      assert(result.ok)
-      expect(result.findings.map((finding) => finding.location.side)).toStrictEqual(["before", "after", "after"])
-    })
-
-    it("知らないsideを拒む", () => {
-      expect(parse(diff, [{ file: "m.c", side: "left", startLine: 1, message: "m" }])).toStrictEqual({
-        ok: false,
-        errors: ["findings[0].side: before、afterのどれでもありません"]
-      })
-    })
+  it("差分のレビューでは、指摘を変更後の状態のファイルに付ける", () => {
+    const result = parse(diff, [{ file: "m.c", startLine: 1, message: "m" }])
+    assert(result.ok)
+    expect(result.findings.map((finding) => finding.location)).toStrictEqual([{ side: "after", path: "m.c" }])
   })
 })
 

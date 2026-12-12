@@ -25,7 +25,6 @@ export interface Criterion {
 export interface Artifact {
   readonly uri: string
   readonly originalPath: string
-  readonly encoding: string
 }
 
 export interface Finding {
@@ -56,12 +55,10 @@ export const diffPair = <A>(status: DiffStatus, before: A | null, after: A | nul
   return before !== null && after !== null ? { status, before, after } : undefined
 }
 
-export const pairOwning = <A>(pairs: ReadonlyArray<DiffPairOf<A>>, side: DiffSide, value: A): number | undefined => {
-  const on = (pair: DiffPairOf<A>): A | null => (side === "before" ? pair.before : pair.after)
-  const primary = pairs.findIndex((pair) => on(pair) === value && pair.status !== "copied")
-  const any = primary === -1 ? pairs.findIndex((pair) => on(pair) === value) : primary
+export const pairWithAfter = <A>(pairs: ReadonlyArray<DiffPairOf<A>>, after: A): number | undefined => {
+  const at = pairs.findIndex((pair) => pair.after === after)
 
-  return any === -1 ? undefined : any
+  return at === -1 ? undefined : at
 }
 
 export interface DiffState {
@@ -127,7 +124,6 @@ export const toSarif = (run: ReviewRun) => ({
       artifacts: run.artifacts.map((artifact) => ({
         location: { uri: artifact.uri },
         roles: ["analysisTarget" as const],
-        encoding: artifact.encoding,
         properties: { reviewRun: { originalPath: artifact.originalPath } }
       })),
       results: run.findings.map((finding) => ({

@@ -10,9 +10,7 @@ import {
   NoCriteria,
   NotARun,
   NoWorkspaceFolder,
-  UnexpectedFailure,
-  UnknownEncoding,
-  UnsupportedEncoding
+  UnexpectedFailure
 } from "./errors.ts"
 
 describe("エラーの型", () => {
@@ -21,9 +19,7 @@ describe("エラーの型", () => {
     ["FileAccessFailed", new FileAccessFailed({ path: "a.c", detail: "d" }), { path: "a.c", detail: "d" }],
     ["NoCriteria", new NoCriteria({ folder: "rc" }), { folder: "rc" }],
     ["InvalidTarget", new InvalidTarget({ detail: "d" }), { detail: "d" }],
-    ["UnknownEncoding", new UnknownEncoding({ paths: ["a.c"], encoding: "shift_jis" }), { paths: ["a.c"], encoding: "shift_jis" }],
-    ["UnsupportedEncoding", new UnsupportedEncoding({ encoding: "x" }), { encoding: "x" }],
-    ["InvalidCriteria", new InvalidCriteria({ reason: "conflict", paths: ["a"] }), { reason: "conflict", paths: ["a"] }],
+    ["InvalidCriteria", new InvalidCriteria({ paths: ["a"] }), { paths: ["a"] }],
     ["InvalidManifest", new InvalidManifest({ runDirectory: "r", detail: "d" }), { runDirectory: "r", detail: "d" }],
     ["InvalidFindings", new InvalidFindings({ errors: ["e"], missing: ["m"] }), { errors: ["e"], missing: ["m"] }],
     ["MissingFindings", new MissingFindings({ criteria: ["c"] }), { criteria: ["c"] }],

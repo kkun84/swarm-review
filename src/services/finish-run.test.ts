@@ -6,7 +6,7 @@ import { TestFiles, testLayer, type TestOptions } from "../layers/test/index.ts"
 import { beginRun, type BeginSubject } from "./begin-run.ts"
 import { finishRun, type FinishOptions } from "./finish-run.ts"
 import { FileStore } from "./ports.ts"
-import { InvalidFindings, InvalidManifest, MissingFindings, UnknownEncoding, UnsupportedEncoding } from "./errors.ts"
+import { InvalidFindings, InvalidManifest, MissingFindings } from "./errors.ts"
 
 const START = Date.UTC(2026, 11, 11, 8, 13, 0)
 const RUN = ".review-history/20261211T081300Z-0001"
@@ -233,40 +233,23 @@ describe("finishRun の指摘ファイルの検証", () => {
   )
 })
 
-describe("finishRun の文字コード", () => {
-  it.effect("UTF-8でないファイルへの指摘は、文字コードの指定を求め、指定すればその文字コードで保存する", () =>
+describe("finishRun のUTF-8でないファイル", () => {
+  it.effect("UTF-8でないファイルへの指摘も、中身をそのままスナップショットに写す", () =>
     Effect.gen(function* () {
       const work = {
         ".work/findings/naming.json": { criterion: "naming", findings: [{ file: "sjis/a.c", startLine: 1, message: "m" }] },
         ".work/findings/security__input.json": NO_INPUT
       }
 
-      const { finished } = yield* review(PATHS, work)
-      expect(failureOf(finished)).toStrictEqual(new UnknownEncoding({ paths: ["sjis/a.c"], encoding: undefined }))
-      const saved = yield* finishRun({ runDirectory: RUN, partial: false, encoding: "shift_jis" })
-      expect(saved.findings).toBe(1)
-      const parsed = parseSarif(text(yield* (yield* TestFiles).read, `${RUN}/results.sarif`) ?? "")
-      expect(parsed.ok && parsed.run.artifacts.map((artifact) => artifact.encoding)).toStrictEqual(["shift_jis"])
+      const { finished, files } = yield* review(PATHS, work)
+      expect(Exit.isSuccess(finished)).toBe(true)
+      expect(files.get(`${RUN}/snapshot/sjis/a.c`)).toStrictEqual(new Uint8Array([0x82, 0xa0, 0x0a]))
     }).pipe(Effect.provide(testLayer({ files: workspace })))
-  )
-
-  it.effect("知らない文字コードの指定を拒み、指定の文字コードでも読めないファイルはその文字コードとともに挙げる", () =>
-    Effect.gen(function* () {
-      const work = {
-        ".work/findings/naming.json": { criterion: "naming", findings: [{ file: "bad/b.c", startLine: 1, message: "m" }] },
-        ".work/findings/security__input.json": NO_INPUT
-      }
-
-      const unknown = yield* review(PATHS, work, { encoding: "no-such" })
-      expect(failureOf(unknown.finished)).toStrictEqual(new UnsupportedEncoding({ encoding: "no-such" }))
-      const undecodable = yield* Effect.exit(finishRun({ runDirectory: RUN, partial: false, encoding: "shift_jis" }))
-      expect(failureOf(undecodable)).toStrictEqual(new UnknownEncoding({ paths: ["bad/b.c"], encoding: "shift_jis" }))
-    }).pipe(Effect.provide(testLayer({ files: { ...workspace, "bad/b.c": new Uint8Array([0xff, 0xff, 0x0a]) } })))
   )
 })
 
 describe("finishRun の差分", () => {
-  it.effect("指摘の付いた変更は両側のスナップショットを取り、変更していないファイルは片側だけ取る", () =>
+  it.effect("指摘の付いた変更は両側のスナップショットを取り、変更していないファイルは変更後だけ取る", () =>
     Effect.gen(function* () {
       const { finished, files } = yield* review(DIFF, {
         ".work/diff.json": DIFF_SPEC,
@@ -274,14 +257,14 @@ describe("finishRun の差分", () => {
           criterion: "naming",
           findings: [
             { file: "new-name.c", startLine: 1, message: "名前を変えた後" },
-            { file: "same.c", side: "before", startLine: 1, message: "変更していない" }
+            { file: "same.c", startLine: 1, message: "変更していない" }
           ]
         },
         ".work/findings/security__input.json": NO_INPUT
       })
 
       expect(Exit.isSuccess(finished)).toBe(true)
-      expect(snapshotsOf(files)).toStrictEqual(["snapshot/after/new-name.c", "snapshot/before/old-name.c", "snapshot/before/same.c"])
+      expect(snapshotsOf(files)).toStrictEqual(["snapshot/after/new-name.c", "snapshot/after/same.c", "snapshot/before/old-name.c"])
       expect(text(files, `${RUN}/snapshot/before/old-name.c`)).toBe("renamed\n")
       const parsed = parseSarif(text(files, `${RUN}/results.sarif`) ?? "")
       expect(parsed.ok && parsed.run).toMatchObject({
@@ -289,10 +272,26 @@ describe("finishRun の差分", () => {
         diff: {
           before: { path: "base", label: "main (a1b2c3d)" },
           after: { path: "v2" },
-          pairs: [{ status: "renamed", before: 1, after: 0 }]
+          pairs: [{ status: "renamed", before: 2, after: 0 }]
         },
-        findings: [{ artifactIndex: 0 }, { artifactIndex: 2 }]
+        findings: [{ artifactIndex: 0 }, { artifactIndex: 1 }]
       })
+    }).pipe(Effect.provide(testLayer({ files: workspace })))
+  )
+})
+
+describe("finishRun の差分の誤り", () => {
+  it.effect("削除したファイルへの指摘は、変更後の状態に無いので拒む", () =>
+    Effect.gen(function* () {
+      const { finished } = yield* review(DIFF, {
+        ".work/diff.json": DIFF_SPEC,
+        ".work/findings/naming.json": { criterion: "naming", findings: [{ file: "del.c", startLine: 1, message: "m" }] },
+        ".work/findings/security__input.json": NO_INPUT
+      })
+
+      expect(failureOf(finished)).toStrictEqual(
+        new InvalidFindings({ errors: [".work/findings/naming.json: findings[0]: 変更後の状態のdel.cがありません(v2/del.c)"], missing: [] })
+      )
     }).pipe(Effect.provide(testLayer({ files: workspace })))
   )
 

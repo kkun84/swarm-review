@@ -52,20 +52,17 @@ python-inventory/
 
 ### 差分のレビュー(`diff/v1`と`diff/v2`)
 
-| 観点                     | ファイル                  | 側     | 行     | 内容                                             |
-| ------------------------ | ------------------------- | ------ | ------ | ------------------------------------------------ |
-| `naming`                 | `inventory/repository.py` | after  | 15     | 1文字の名前`d`                                   |
-| `security/sql-injection` | `inventory/repository.py` | after  | 15     | `LIKE`の条件にf文字列で`keyword`を埋め込んでいる |
-| `resource`               | `inventory/export.py`     | after  | 5〜7   | `open()`を`with`で使っていない                   |
-| `error-handling`         | `inventory/legacy.py`     | before | 4〜5   | `except:`で全ての例外を捕まえ、0を返している     |
-| `resource`               | `inventory/repository.py` | before | 10〜13 | 変更前の`find_by_name`。変更後で直っている       |
-| `security/sql-injection` | `inventory/repository.py` | before | 11     | 変更前の`find_by_name`。変更後で直っている       |
+| 観点                     | ファイル                  | 行   | 内容                                             |
+| ------------------------ | ------------------------- | ---- | ------------------------------------------------ |
+| `naming`                 | `inventory/repository.py` | 15   | 1文字の名前`d`                                   |
+| `security/sql-injection` | `inventory/repository.py` | 15   | `LIKE`の条件にf文字列で`keyword`を埋め込んでいる |
+| `resource`               | `inventory/export.py`     | 5〜7 | `open()`を`with`で使っていない                   |
 
-`repository.py`は変更、`export.py`は追加、`legacy.py`は削除のファイルです。変更前の側の指摘は、変更後で直った問題なので、エージェントによっては出しません。
+`repository.py`は変更、`export.py`は追加、`legacy.py`は削除のファイルです。指摘は変更後のファイルにだけ付きます。削除した`legacy.py`と、変更後で直った`find_by_name`の問題には、指摘が出ないはずです。
 
 ## 確かめやすいこと
 
 - 観点の外の指摘が混ざらないか。例えば、命名の観点のサブエージェントが、SQLインジェクションを指摘していないか
 - 観点ファイルの「指摘しないもの」が守られるか。例えば、内包表記の`i`、`n`、`s`と、`except ... as e`の`e`が命名で指摘されていないか
 - 履歴ビューで、レビュー後に元のファイルを編集しても、指摘の位置がずれないか
-- 差分ビューで、変更前と変更後の両方に指摘が出るか
+- 差分ビューで、変更後の側に指摘が出るか

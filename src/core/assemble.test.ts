@@ -6,18 +6,17 @@ import { assemble, planSnapshots, type Subject } from "./assemble.ts"
 import type { DiffChange } from "./diff-spec.ts"
 import type { FindingDraft } from "./findings.ts"
 import type { Manifest } from "./manifest.ts"
-import type { DiffSide } from "./review-run.ts"
 
 const STATUSES = ["added", "deleted", "modified", "renamed"] as const
 
 interface RawDiff {
   readonly changes: ReadonlyArray<(typeof STATUSES)[number]>
-  readonly findings: ReadonlyArray<{ readonly file: number; readonly side: DiffSide }>
+  readonly findings: ReadonlyArray<{ readonly file: number }>
 }
 
 const rawDiff: fc.Arbitrary<RawDiff> = fc.record({
   changes: fc.array(fc.constantFrom(...STATUSES), { minLength: 1, maxLength: 4 }),
-  findings: fc.array(fc.record({ file: fc.nat(5), side: fc.constantFrom<DiffSide>("before", "after") }), { maxLength: 5 })
+  findings: fc.array(fc.record({ file: fc.nat(5) }), { maxLength: 5 })
 })
 
 const pathsOf = (status: (typeof STATUSES)[number], at: number): DiffChange => {
@@ -42,7 +41,7 @@ const toCase = (raw: RawDiff): Case => {
       criterionId: "naming",
       level: "warning",
       message: "m",
-      location: { side: finding.side, path: `f${finding.file}.c` },
+      location: { side: "after", path: `f${finding.file}.c` },
       region: { startLine: 1 },
       source: `findings[${at}]`
     }))
@@ -54,9 +53,8 @@ const keptModel = ({ subject, drafts }: Case): ReadonlyArray<string> => {
   const kept = new Set<string>()
 
   for (const draft of drafts) {
-    const side = draft.location.side ?? "after"
-    kept.add(`snapshot/${side}/${draft.location.path}`)
-    const change = changes.find((candidate) => candidate[side] === draft.location.path)
+    kept.add(`snapshot/after/${draft.location.path}`)
+    const change = changes.find((candidate) => candidate.after === draft.location.path)
 
     for (const pairSide of ["before", "after"] as const) {
       const path = change?.[pairSide]
@@ -87,12 +85,12 @@ oracleProperty(
         {
           name: "変更したファイルの変更後だけに指摘",
           enters: ["changed-file-finding"],
-          build: () => ({ changes: ["modified"], findings: [{ file: 0, side: "after" }] })
+          build: () => ({ changes: ["modified"], findings: [{ file: 0 }] })
         },
         {
           name: "変更していないファイルに指摘",
           enters: ["unchanged-file-finding"],
-          build: () => ({ changes: ["modified"], findings: [{ file: 3, side: "after" }] })
+          build: () => ({ changes: ["modified"], findings: [{ file: 3 }] })
         }
       ]
     },
@@ -102,8 +100,7 @@ oracleProperty(
       const changes = plan.subject.kind === "diff" ? plan.subject.spec.changes : []
 
       for (const draft of plan.drafts) {
-        const side = draft.location.side ?? "after"
-        const touched = changes.some((change) => change[side] === draft.location.path)
+        const touched = changes.some((change) => change.after === draft.location.path)
         observe("reach", touched ? "changed-file-finding" : "unchanged-file-finding")
       }
 
@@ -177,10 +174,10 @@ describe("planSnapshots", () => {
       }
     }
 
-    const plan = planSnapshots(subject, [draft({ side: "after", path: "new.c" }), draft({ side: "before", path: "old.c" }, "findings[1]")])
+    const plan = planSnapshots(subject, [draft({ side: "after", path: "new.c" })])
     expect(plan.needs.map((need) => [need.file, need.snapshot, need.sources])).toStrictEqual([
       ["new.c", "snapshot/after/new.c", ["findings[0]", ".work/diff.json: changes[0]"]],
-      ["base/old.c", "snapshot/before/old.c", ["findings[1]", ".work/diff.json: changes[0]"]]
+      ["base/old.c", "snapshot/before/old.c", [".work/diff.json: changes[0]"]]
     ])
     expect(plan.pairs).toStrictEqual([{ status: "renamed", before: 1, after: 0 }])
   })
@@ -205,7 +202,7 @@ describe("planSnapshots", () => {
 })
 
 describe("assemble", () => {
-  it("計画したスナップショットと文字コードを結果にし、指摘をその添字につなぐ", () => {
+  it("計画したスナップショットを結果にし、指摘をその添字につなぐ", () => {
     const subject: Subject = { kind: "paths", targets: ["src"] }
     const drafts = [draft({ side: undefined, path: "src/b.c" })]
 
@@ -213,7 +210,6 @@ describe("assemble", () => {
       manifest,
       subject,
       plan: planSnapshots(subject, drafts),
-      encodings: ["shift_jis"],
       findings: drafts.map((finding) => Object.assign({ guid: "g0" }, finding)),
       endTime: "2026-12-11T08:20:00.000Z",
       missing: ["naming"]
@@ -227,7 +223,7 @@ describe("assemble", () => {
       endTime: "2026-12-11T08:20:00.000Z",
       successful: false,
       criteria: [{ id: "naming", name: "命名", snapshot: "criteria/naming.md", completed: false }],
-      artifacts: [{ uri: "snapshot/src/b.c", originalPath: "src/b.c", encoding: "shift_jis" }],
+      artifacts: [{ uri: "snapshot/src/b.c", originalPath: "src/b.c" }],
       findings: [{ guid: "g0", criterionId: "naming", level: "error", message: "m", artifactIndex: 0, region: { startLine: 2 } }]
     })
   })
@@ -244,7 +240,6 @@ describe("assemble", () => {
       manifest: { ...manifest, kind: "diff" },
       subject,
       plan: planSnapshots(subject, drafts),
-      encodings: ["utf-8"],
       findings: drafts.map((finding) => Object.assign({ guid: "g0" }, finding)),
       endTime: "2026-12-11T08:20:00.000Z",
       missing: []

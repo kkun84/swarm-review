@@ -18,7 +18,6 @@ import {
 } from "./json-reader.ts"
 import { readState, readStatusPair } from "./diff-spec.ts"
 import { isSafeRelativePath } from "./paths.ts"
-import { isKnownEncoding } from "./text.ts"
 import {
   FORMAT_VERSION,
   sideOfUri,
@@ -94,11 +93,6 @@ const readCriterion = (value: unknown, path: string): Read<Criterion> =>
     }
   })
 
-const encodingOf = (value: unknown, path: string): Read<string> =>
-  Result.flatMap(nonEmptyString(value, path), (encoding) =>
-    isKnownEncoding(encoding) ? Result.succeed(encoding) : fail(path, `知らない文字コードです(${encoding})`)
-  )
-
 const unique = <A>(
   items: ReadonlyArray<A>,
   key: (item: A) => string,
@@ -120,8 +114,7 @@ const readArtifact = (value: unknown, path: string): Read<Artifact> =>
 
     return {
       uri: yield* relativeUri(location["uri"], `${path}.location.uri`),
-      originalPath: yield* nonEmptyString(props["originalPath"], `${path}.properties.reviewRun.originalPath`),
-      encoding: (yield* optional(json["encoding"], (v) => encodingOf(v, `${path}.encoding`))) ?? "utf-8"
+      originalPath: yield* nonEmptyString(props["originalPath"], `${path}.properties.reviewRun.originalPath`)
     }
   })
 
@@ -267,6 +260,13 @@ const readRun = (log: JsonObject): Read<ReviewRun> =>
           `${RUN}.artifacts[${outside}].location.uri`,
           "差分のレビューでは、snapshot/before/かsnapshot/after/で始めてください"
         )
+      }
+
+      const afters = new Set(artifacts.flatMap((artifact, at) => (sideOfUri(artifact.uri) === "after" ? [at] : [])))
+      const onBefore = findings.findIndex((finding) => !afters.has(finding.artifactIndex))
+
+      if (onBefore !== -1) {
+        return yield* fail(`${RUN}.results[${onBefore}]`, "差分のレビューでは、指摘は変更後のファイル(snapshot/after/)にだけ付けます")
       }
     }
 
