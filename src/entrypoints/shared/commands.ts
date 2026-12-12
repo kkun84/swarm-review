@@ -58,16 +58,18 @@ const defineCommand = <A>(id: string, args: Schema.Codec<A>, run: (args: A) => E
 })
 
 export const refresh = (cache: RunCache): Effect.Effect<void, CommandError> =>
-  cache.reload(
-    Effect.suspend(() =>
-      Effect.forEach(workspaceFolders(), (folder) =>
-        listRuns().pipe(
-          Effect.provide(folderLayer(folder)),
-          Effect.map((runs) => ({ folder: folderRef(folder), runs }))
-        )
+  Effect.gen(function* () {
+    const generation = cache.begin()
+
+    const groups = yield* Effect.forEach(workspaceFolders(), (folder) =>
+      listRuns().pipe(
+        Effect.provide(folderLayer(folder)),
+        Effect.map((runs) => ({ folder: folderRef(folder), runs }))
       )
     )
-  )
+
+    cache.set(generation, groups)
+  })
 
 const OpenArgs = Schema.Struct({
   folder: Schema.String,

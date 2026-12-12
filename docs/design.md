@@ -139,7 +139,6 @@ rolldownを直接呼ぶ`scripts/build.ts`で、拡張機能の2つのバンド�
 | 単体テスト   | `core`の純関数                              | 使わない | Vitest                             |
 | 結合テスト   | `services`の手順と`layers/test`の組み合わせ | Test層   | Vitestと`@effect/vitest`           |
 | 法則のテスト | `core`の純関数の約束                        | 使わない | TanStack Oracles(Vitestの上で動く) |
-| モデルテスト | 並行して動く手順と、状態を持つ部品          | Test層   | tear(Bunの上で動く)                |
 | E2E          | ビルドした拡張を本物のVS Codeで動かす       | 本物     | Playwrightの`_electron`            |
 
 単体テストと結合テストは、どちらも1つのプロセスで完結するので、`pnpm test`でまとめて実行する。テストファイルは対象の隣に`*.test.ts`として置く。E2Eは`pnpm test:e2e`で分けて実行する。
@@ -153,16 +152,6 @@ rolldownを直接呼ぶ`scripts/build.ts`で、拡張機能の2つのバンド�
 - ドライバーは、本番の関数を`layers/test/oracles.ts`の`observeOutcome`で呼び、例外を投げたらその文を観察として記録する。例外で止まる変異も、法則の比較で見分けるため
 - 各法則には、わざと間違えた答えを法則が拒むことを確かめる`calibrations`を付ける。`layers/test/oracles.ts`の`oracleProperty`が2つ目の引数として必須にし、`@tanstack/oracles`の`oracleProperty`を直接使うことはoxlintが禁じる
 - `pnpm oracle:gaps`が、本番のコードを変異させ、法則が見分けられない変異(gap)を数える。mutatorと同じく指標で、gapがあっても失敗にしない。CIはgapの数をジョブの概要に書く。gapを減らす時は、変異した行を直すのではなく、見えていない法則を足す
-
-### tearのモデルテスト
-
-`@anomaly/tear`のモデルテストで、並行して動く手順が、どの順に進んでも約束を守ることを確かめる。テストは、動かす部品の隣に`*.tear.ts`として置き、`pnpm test:tear`で実行する。`tear test`はBunで動き、BunはNixの開発環境に入っている。
-
-- `run-cache.tear.ts`は、ビューアーの再読み込みを確かめる。手で始めた再読み込みの最中に、履歴フォルダの実行が増えたり消えたりし、ファイルの監視からも再読み込みが走る、という操作を並べる。静かになった後の`RunCache`の一覧が、履歴フォルダを読み直した結果と一致することを確かめる。`RunCache`の世代の確認を外すと、古い一覧が後から書き込まれてこの確認が落ちる
-- 部品は`layers/test`の`FileStore`の上で動かし、モックは使わない。Effectのファイバーは`@anomaly/tear/host/effect`の`EffectHostScheduler`で動かし、`--schedule random`で、tearがファイバーの進む順を選ぶ。落ちた時は、表示された`tpbt1_`のトークンで同じ順を再現できる
-- tear 0.2.0では、`concurrency`で1つのステップに複数の操作を並べると、ファイバーの順がスケジュールに従わない。重なりは、1つの操作の中で複数のファイバーを動かして作る
-- `@anomaly/tear`は、pnpmの供給網対策で、公開から7日経った0.2.0に固定している
-- `pnpm check`には入れていない。WindowsのCIにBunを入れていないためである。LinuxのCIは、`pnpm check`と同じジョブで`pnpm test:tear`を動かす
 
 ### ミューテーションテスト
 

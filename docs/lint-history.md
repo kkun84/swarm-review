@@ -103,10 +103,6 @@ Effectのタグ付きの型は`_tag`で判別するので、この名前は避�
 
 これらは、型の無い入力を`unknown`で受け、`typeof`で確かめながら型の付いた値に変える関数です。`src/core`はEffectの`Schema`を読めないので、手書きで読む形を[docs/design.md](design.md)で決めています。`pnpm-policy`は、YAMLの設定を同じ形で読みます。読み取りの関数の外で`unknown`を受け渡す書き方は、引き続きこれらの規則で禁じます。
 
-### `import/no-default-export`: `*.tear.ts`で外す
-
-tearのモデルテストは、`test()`の結果をファイルの既定のexportにする決まりなので、`src/**/*.tear.ts`ではこの規則を外しました。
-
 ### `ignorePatterns`: `tools/oxlint/anti-slop`
 
 上流との差分を比べられるよう、写したanti-slopは書き換えません。このリポジトリの書き方で検査すると直すことになるので、oxlintでは検査しません。同じ理由で、oxfmtとfallowの`ignorePatterns`と、`scripts/lint/`の検査(ja-space、no-suppress、no-commentsなど)の対象からも外しています。
@@ -127,13 +123,9 @@ oxlintの`ignorePatterns`の`examples`と同じ理由です。サンプルはど
 
 テストは、前提を揃えるために似た準備を並べます。共通化すると、個々のテストが何を確かめているかが読みにくくなるので、重複の検出から外しました。
 
-### `ignorePatterns`と`supportEntry`: anti-slopとtearのモデルテスト
+### `ignorePatterns`: `tools/oxlint/anti-slop/**`
 
-写したanti-slopは`ignorePatterns`で外しました。理由はoxlintの`ignorePatterns`と同じです。tearのモデルテスト(`src/**/*.tear.ts`)は`tear test`から読まれるので、単体テストと同じく`supportEntry`に入れました。
-
-### `boundaries`: tearのモデルテスト
-
-モデルテストは`model-tests`という区域に分け、`core`、`services`、`layers-test`、`layers-vscode`を読めるようにしました。VS Codeの層のうち、`vscode`を読まない部品(`viewer/run-cache.ts`など)を、テスト用の`FileStore`と組み合わせて動かすためです。`vscode`を読む部品はモデルテストからは動かせないので、引き続きE2Eで確かめます。
+写したanti-slopは`ignorePatterns`で外しました。理由はoxlintの`ignorePatterns`と同じです。
 
 ### `boundaries`: 単体テストから`layers-node`を読むことを許す
 

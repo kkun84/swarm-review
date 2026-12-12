@@ -103,12 +103,6 @@
   ],
   "overrides": [
     {
-      "files": ["src/**/*.tear.ts"],
-      "rules": {
-        "import/no-default-export": "off"
-      }
-    },
-    {
       "files": [
         "src/core/json-reader.ts",
         "src/core/parse-run.ts",

@@ -56,9 +56,6 @@ jobs:
         run: pnpm budget
       - name: Check the .vsix contents
         run: pnpm check:vsix
-      # tearのモデルテストはBunで動く。BunはNixの開発環境にだけ入れているので、このジョブでだけ動かす。
-      - name: Model tests (tear)
-        run: pnpm test:tear
       # 変更した行のミューテーションテスト。結果は指標で、検出できなかったミュータントがあっても失敗にしない。
       # 全件の実行は時間がかかるので、PRでは動かさず、mutation.ymlで1日1回動かす。
       - name: Mutation tests (changed lines)

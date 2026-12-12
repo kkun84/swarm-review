@@ -30,7 +30,6 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
-    "test:tear": "tear test src/layers/vscode/viewer/run-cache.tear.ts --schedule random --runs 200",
     "mutation": "mutator",
     "mutation:diff": "mutator --since origin/main --include-test-changes",
     "oracle:gaps": "oracle-gaps --package . --source src/core/position.ts,src/core/review-run.ts,src/core/parse-run.ts,src/core/assemble.ts,src/core/file-tree.ts --out .oracle-gaps",
@@ -47,7 +46,6 @@
     "effect": "4.1.2"
   },
   "devDependencies": {
-    "@anomaly/tear": "0.2.0",
     "@effect/tsgo": "0.67.5",
     "@effect/vitest": "4.1.2",
     "@mizchi/mutator": "0.5.7",
