@@ -1,7 +1,21 @@
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
+import { setTimeout as delay } from "node:timers/promises"
 import { dirname, join, resolve } from "node:path"
 import { _electron as electron, type ElectronApplication, type Page } from "@playwright/test"
+
+const CLOSE_TIMEOUT_MS = 10_000
+
+const closeWithin = async (app: ElectronApplication, timeout: number): Promise<void> => {
+  const closed = app.close().then(
+    () => true,
+    () => false
+  )
+  if (!(await Promise.race([closed, delay(timeout, false)]))) {
+    app.process().kill("SIGKILL")
+    await closed
+  }
+}
 
 export type ExtensionKind = "desktop" | "web"
 
@@ -81,7 +95,7 @@ export const launch = async (options: LaunchOptions): Promise<Editor> => {
     window: await app.firstWindow(),
     workspace,
     close: async () => {
-      await app.close()
+      await closeWithin(app, CLOSE_TIMEOUT_MS)
       await rm(profile, { recursive: true, force: true, maxRetries: 3 })
     }
   }

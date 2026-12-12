@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
-import { afterEach, beforeEach, describe, expect, it } from "vitest"
+import { afterEach, assert, beforeEach, describe, expect, it } from "vitest"
 import { isObject } from "../../core/json-reader.ts"
 import { parseSarif } from "../../core/parse-run.ts"
 import { main } from "./cli.ts"
@@ -43,7 +43,9 @@ describe("main", () => {
     const results = await Promise.all(cases.map((argv) => cli(...argv)))
     for (const result of results) {
       expect(result.exitCode).toBe(2)
-      expect(isObject(result.output) && result.output["ok"] === false && String(result.output["error"])).toContain("使い方:")
+      assert(isObject(result.output))
+      expect(result.output["ok"]).toBe(false)
+      expect(String(result.output["error"])).toContain("使い方:")
     }
   })
 
@@ -69,7 +71,8 @@ describe("main", () => {
     )
     for (const result of results) {
       expect(result.exitCode).toBe(1)
-      expect(isObject(result.output) && String(result.output["error"])).toContain("相対パスで指定してください")
+      assert(isObject(result.output))
+      expect(String(result.output["error"])).toContain("相対パスで指定してください")
     }
     const finished = await cli("finish", "../elsewhere")
     expect(finished).toMatchObject({ exitCode: 1, output: { ok: false } })

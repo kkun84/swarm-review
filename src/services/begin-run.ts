@@ -1,4 +1,4 @@
-import { Clock, Effect, Result } from "effect"
+import { DateTime, Effect, Result } from "effect"
 import { FINDINGS_DIR, MANIFEST_FILE, renderManifest, type Manifest } from "../core/manifest.ts"
 import { isSafeRelativePath, joinPath, normalizePath } from "../core/paths.ts"
 import {
@@ -131,11 +131,11 @@ export const beginRun = Effect.fn("beginRun")(function* (options: BeginOptions) 
   const collected = yield* collect(targets, [historyFolder, criteriaFolder])
   const prepared = yield* Effect.fromResult(Result.mapError(prepareSnapshots(collected, options.encoding), prepareError))
 
-  const now = new Date(yield* Clock.currentTimeMillis)
-  const { id, directory: runDirectory } = yield* newRunDirectory(historyFolder, now)
+  const now = yield* DateTime.now
+  const { id, directory: runDirectory } = yield* newRunDirectory(historyFolder, DateTime.toDateUtc(now))
   const manifest = buildManifest(prepared, {
     runId: id,
-    startTime: now.toISOString(),
+    startTime: DateTime.formatIso(now),
     targets: targetLabels(targets),
     tool: options.tool,
     criteria: criteria.map(({ criterion }) => criterion)

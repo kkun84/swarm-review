@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest"
+import { assert, describe, expect, it } from "vitest"
 import { isObject } from "./json-reader.ts"
 import { parseManifest, renderManifest, type Manifest } from "./manifest.ts"
 
@@ -73,7 +73,8 @@ describe("manifest", () => {
     ['".work/findings/naming.json"', '"../../../x.json"', "criteria[0].findings"]
   ])("消したり読んだりするパスが決まった場所の外なら拒む(%s → %s)", (from, to, path) => {
     const result = parseManifest(renderManifest(manifest).replace(from, to))
-    expect(result.ok ? undefined : result.reason.slice(0, path.length + 2)).toBe(`${path}: `)
+    assert(!result.ok)
+    expect(result.reason.slice(0, path.length + 2)).toBe(`${path}: `)
   })
 })
 
@@ -113,6 +114,7 @@ describe("manifest の誤りの場所", () => {
     ["tool.version", { ...written, tool: { name: "swarm-review", version: 1 } }]
   ])("%sが壊れていれば、その場所を理由の先頭に書く", (path, broken) => {
     const result = parse(broken)
-    expect(result.ok ? undefined : result.reason.slice(0, path.length + 2)).toBe(`${path}: `)
+    assert(!result.ok)
+    expect(result.reason.slice(0, path.length + 2)).toBe(`${path}: `)
   })
 })

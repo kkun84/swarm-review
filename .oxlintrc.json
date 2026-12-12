@@ -1,7 +1,7 @@
 // 既定から変えた設定の理由はdocs/lint-history.mdにある。
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["typescript", "unicorn", "oxc", "import", "promise", "node"],
+  "plugins": ["typescript", "unicorn", "oxc", "import", "promise", "node", "vitest"],
   "categories": {
     "correctness": "error",
     "suspicious": "error",
@@ -36,7 +36,14 @@
     "typescript/no-floating-promises": "error",
     "typescript/no-misused-promises": "error",
     "typescript/await-thenable": "error",
-    "typescript/no-unnecessary-type-assertion": "error"
+    "typescript/no-unnecessary-type-assertion": "error",
+    "typescript/no-unnecessary-condition": "error",
+    "vitest/no-standalone-expect": [
+      "error",
+      {
+        "additionalTestBlockFunctions": ["it.effect", "it.effect.each"]
+      }
+    ]
   },
   "ignorePatterns": ["dist", "out", ".ref", "examples", "coverage", ".mutator", ".oracle-gaps", "test-results", ".vscode-test"],
   "overrides": [

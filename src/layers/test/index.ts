@@ -22,7 +22,7 @@ interface TestState {
 export class TestFiles extends Context.Service<
   TestFiles,
   { readonly read: Effect.Effect<ReadonlyMap<string, Uint8Array>>; readonly state: Effect.Effect<TestState> }
->()("swarm-review/TestFiles") {}
+>()("swarm-review/layers/test/TestFiles") {}
 
 const isUnder = (path: string, folder: string): boolean => folder === "" || path === folder || path.startsWith(`${folder}/`)
 
