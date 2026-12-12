@@ -2,7 +2,16 @@ import type { DiffSpec } from "./diff-spec.ts"
 import type { FindingDraft } from "./findings.ts"
 import { DIFF_FILE, type Manifest } from "./manifest.ts"
 import { joinPath } from "./paths.ts"
-import { diffPair, pairWithAfter, snapshotPath, type DiffPair, type DiffSide, type Finding, type ReviewRun } from "./review-run.ts"
+import {
+  diffPair,
+  pairWithAfter,
+  snapshotPath,
+  type DiffInfo,
+  type DiffPair,
+  type DiffSide,
+  type Finding,
+  type ReviewRun
+} from "./review-run.ts"
 
 export interface SnapshotLocation {
   readonly side: DiffSide | undefined
@@ -113,6 +122,8 @@ export interface AssembleInput {
   readonly missing: ReadonlyArray<string>
 }
 
+const diffInfo = ({ changes: _changes, ...states }: DiffSpec, pairs: ReadonlyArray<DiffPair>): DiffInfo => ({ ...states, pairs })
+
 export const assemble = ({ manifest, subject, plan, snapshots, findings, help, endTime, missing }: AssembleInput): ReviewRun => {
   const assembled: ReadonlyArray<Finding> = findings.map((finding, at) => ({
     guid: finding.guid,
@@ -134,6 +145,6 @@ export const assemble = ({ manifest, subject, plan, snapshots, findings, help, e
   }
 
   return subject.kind === "diff"
-    ? { ...record, kind: "diff", diff: { before: subject.spec.before, after: subject.spec.after, pairs: plan.pairs } }
+    ? { ...record, kind: "diff", diff: diffInfo(subject.spec, plan.pairs) }
     : { ...record, kind: "paths", targets: [...new Set(subject.targets)].toSorted() }
 }

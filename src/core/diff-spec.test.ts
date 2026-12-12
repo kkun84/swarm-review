@@ -105,6 +105,27 @@ describe("parseDiffSpec の状態の誤り", () => {
       { ok: false, errors: [expect.stringMatching(/^changes: /u)] }
     ])
   })
+
+  it("状態のリビジョンを読み、repositoryUriが絶対URIでなければ拒む", () => {
+    const versionControl = { repositoryUri: "https://github.com/example/app.git", revisionId: "abc", branch: "main" }
+    expect([
+      parse(spec([], { ...V1, versionControl }, { path: "v2", versionControl })),
+      parse(spec([], V1, { path: "v2", versionControl: { repositoryUri: "example/app" } })),
+      parse(spec([], V1, { path: "v2", versionControl: "main" })),
+      parse(spec([], { ...V1, versionControl: "main" }, V2)),
+      parse(spec([], V1, { path: "v2", versionControl: { revisionId: "abc" } })),
+      parse(spec([], V1, "v2")),
+      parse(spec([], "v1"))
+    ]).toStrictEqual([
+      { ok: true, spec: { before: V1, after: V2, beforeRevision: versionControl, afterRevision: versionControl, changes: [] } },
+      { ok: false, errors: ["after.versionControl.repositoryUri: 絶対URIではありません(example/app)"] },
+      { ok: false, errors: ["after.versionControl: オブジェクトではありません"] },
+      { ok: false, errors: ["before.versionControl: オブジェクトではありません"] },
+      { ok: false, errors: ["after.versionControl.repositoryUri: 文字列ではありません"] },
+      { ok: false, errors: ["after: オブジェクトではありません"] },
+      { ok: false, errors: ["before: オブジェクトではありません"] }
+    ])
+  })
 })
 
 describe("parseDiffSpec の変更前", () => {
