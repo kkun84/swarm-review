@@ -49,6 +49,7 @@ export interface ReviewInput {
   readonly files: Readonly<Record<string, string>>
   readonly begin: ReadonlyArray<string>
   readonly findings: Readonly<Record<string, ReadonlyArray<unknown>>>
+  readonly diff?: unknown
 }
 
 export const reviewedWorkspace = async (input: ReviewInput): Promise<Readonly<Record<string, string>>> => {
@@ -58,15 +59,15 @@ export const reviewedWorkspace = async (input: ReviewInput): Promise<Readonly<Re
     await writeFiles(root, input.files)
     const run = (args: ReadonlyArray<string>): string => execFileSync(process.execPath, [script, ...args], { cwd: root, encoding: "utf8" })
     const begun = begunOf(run(["begin", ...input.begin]))
-    await writeFiles(
-      root,
-      Object.fromEntries(
+    await writeFiles(root, {
+      ...Object.fromEntries(
         Object.entries(input.findings).map(([criterion, findings]) => [
           findingsFile(begun, criterion),
           JSON.stringify({ criterion, findings })
         ])
-      )
-    )
+      ),
+      ...(input.diff === undefined ? {} : { [`${begun.runDirectory}/.work/diff.json`]: JSON.stringify(input.diff) })
+    })
     run(["finish", begun.runDirectory])
     const paths = await listFiles(root)
 

@@ -2,92 +2,70 @@ import { differs, pass } from "@tanstack/oracles"
 import * as fc from "fast-check"
 import { describe, expect, it } from "vitest"
 import { observeOutcome, oracleProperty } from "../layers/test/oracles.ts"
-import { assemble } from "./assemble.ts"
+import { assemble, planSnapshots, type Subject } from "./assemble.ts"
+import type { DiffChange } from "./diff-spec.ts"
 import type { FindingDraft } from "./findings.ts"
 import type { Manifest } from "./manifest.ts"
+import type { DiffSide } from "./review-run.ts"
+
+const STATUSES = ["added", "deleted", "modified", "renamed"] as const
 
 interface RawDiff {
-  readonly files: ReadonlyArray<{
-    readonly before: boolean
-    readonly after: boolean
-    readonly findingsBefore: number
-    readonly findingsAfter: number
-  }>
+  readonly changes: ReadonlyArray<(typeof STATUSES)[number]>
+  readonly findings: ReadonlyArray<{ readonly file: number; readonly side: DiffSide }>
 }
 
 const rawDiff: fc.Arbitrary<RawDiff> = fc.record({
-  files: fc.array(fc.record({ before: fc.boolean(), after: fc.boolean(), findingsBefore: fc.nat(2), findingsAfter: fc.nat(2) }), {
-    minLength: 1,
-    maxLength: 5
-  })
+  changes: fc.array(fc.constantFrom(...STATUSES), { minLength: 1, maxLength: 4 }),
+  findings: fc.array(fc.record({ file: fc.nat(5), side: fc.constantFrom<DiffSide>("before", "after") }), { maxLength: 5 })
 })
 
-interface Plan {
-  readonly manifest: Manifest
-  readonly findings: ReadonlyArray<FindingDraft>
+const pathsOf = (status: (typeof STATUSES)[number], at: number): DiffChange => {
+  if (status === "added") return { status, before: null, after: `f${at}.c` }
+
+  if (status === "deleted") return { status, before: `f${at}.c`, after: null }
+
+  return { status, before: status === "renamed" ? `old${at}.c` : `f${at}.c`, after: `f${at}.c` }
 }
 
-const toPlan = (raw: RawDiff): Plan => {
-  const changes = raw.files.map((file, at) => ({
-    path: `f${at}.c`,
-    before: file.before || !file.after,
-    after: file.after,
-    findingsBefore: file.findingsBefore,
-    findingsAfter: file.findingsAfter
-  }))
+interface Case {
+  readonly subject: Subject
+  readonly drafts: ReadonlyArray<FindingDraft>
+}
 
-  const entries = changes.flatMap((file) =>
-    [
-      { path: file.path, side: "before" as const, count: file.findingsBefore, present: file.before },
-      { path: file.path, side: "after" as const, count: file.findingsAfter, present: file.after }
-    ].filter((side) => side.present)
-  )
+const toCase = (raw: RawDiff): Case => {
+  const changes = raw.changes.map((status, at) => pathsOf(status, at))
 
-  const indexOf = (path: string, side: "before" | "after"): number =>
-    entries.findIndex((entry) => entry.path === path && entry.side === side)
+  return {
+    subject: { kind: "diff", spec: { before: { path: "v1" }, after: { path: "v2" }, changes } },
+    drafts: raw.findings.map((finding, at) => ({
+      criterionId: "naming",
+      level: "warning",
+      message: "m",
+      location: { side: finding.side, path: `f${finding.file}.c` },
+      region: { startLine: 1 },
+      source: `findings[${at}]`
+    }))
+  }
+}
 
-  const manifest: Manifest = {
-    runId: "20261211T081300Z-0001",
-    kind: "diff",
-    startTime: "2026-12-11T08:13:00.000Z",
-    targets: ["v1", "v2"],
-    tool: { name: "swarm-review", version: "0.1.0" },
-    criteria: [{ id: "naming", name: "命名", snapshot: "criteria/naming.md", findings: ".work/findings/naming.json" }],
-    files: entries.map((entry) => ({
-      path: entry.path,
-      snapshot: `snapshot/${entry.side}/${entry.path}`,
-      side: entry.side
-    })),
-    diff: {
-      before: "v1",
-      after: "v2",
-      pairs: changes.map((file) =>
-        file.after
-          ? file.before
-            ? { path: file.path, status: "modified", before: indexOf(file.path, "before"), after: indexOf(file.path, "after") }
-            : { path: file.path, status: "added", before: null, after: indexOf(file.path, "after") }
-          : { path: file.path, status: "deleted", before: indexOf(file.path, "before"), after: null }
-      )
+const keptModel = ({ subject, drafts }: Case): ReadonlyArray<string> => {
+  const changes = subject.kind === "diff" ? subject.spec.changes : []
+  const kept = new Set<string>()
+
+  for (const draft of drafts) {
+    const side = draft.location.side ?? "after"
+    kept.add(`snapshot/${side}/${draft.location.path}`)
+    const change = changes.find((candidate) => candidate[side] === draft.location.path)
+
+    for (const pairSide of ["before", "after"] as const) {
+      const path = change?.[pairSide]
+
+      if (path !== undefined && path !== null) kept.add(`snapshot/${pairSide}/${path}`)
     }
   }
 
-  const findings = entries.flatMap((entry, fileIndex) =>
-    Array.from({ length: entry.count }, () => ({
-      criterionId: "naming",
-      level: "warning" as const,
-      message: "m",
-      fileIndex,
-      region: { startLine: 1 }
-    }))
-  )
-
-  return { manifest, findings }
-}
-
-const keptModel = ({ manifest, findings }: Plan): ReadonlyArray<boolean> => {
-  const pathsWithFindings = new Set(findings.map((finding) => manifest.files[finding.fileIndex]?.path))
-
-  return manifest.files.map((file) => pathsWithFindings.has(file.path))
+  return [...kept].toSorted()
 }
 
 oracleProperty(
@@ -95,119 +73,185 @@ oracleProperty(
     id: "assemble/kept-snapshots",
     law: {
       statement:
-        "差分レビューでは、変更前か変更後のどちらかに指摘があるファイルは両側のスナップショットを残し、指摘の無いファイルのスナップショットは消す",
-      authority: "docs/review-run-format.md「差分レビューの追加項目」",
-      limits: "ファイル・フォルダのレビュー(側の無いもの)は単体テストで確かめる"
+        "指摘が付いたファイルのスナップショットを残し、そのファイルが変更の一覧にあれば、変更前と変更後の両側を残す。指摘の無いファイルは残さない",
+      authority: "docs/review-run-format.md「スナップショット」",
+      limits: "パスを指定したレビュー(側の無いもの)と、copiedが同じ変更前のファイルを共有する場合は単体テストで確かめる"
     },
-    owns: ["src/core/assemble.ts#assemble"],
+    owns: ["src/core/assemble.ts#planSnapshots"],
     histories: {
       arbitrary: rawDiff,
       runs: 150,
       fixedSeeds: [21],
-      states: ["one-side-finding", "no-finding"],
+      states: ["changed-file-finding", "unchanged-file-finding"],
       constructed: [
         {
-          name: "変更後だけに指摘",
-          enters: ["one-side-finding"],
-          build: () => ({ files: [{ before: true, after: true, findingsBefore: 0, findingsAfter: 1 }] })
+          name: "変更したファイルの変更後だけに指摘",
+          enters: ["changed-file-finding"],
+          build: () => ({ changes: ["modified"], findings: [{ file: 0, side: "after" }] })
         },
         {
-          name: "指摘なし",
-          enters: ["no-finding"],
-          build: () => ({ files: [{ before: true, after: true, findingsBefore: 0, findingsAfter: 0 }] })
+          name: "変更していないファイルに指摘",
+          enters: ["unchanged-file-finding"],
+          build: () => ({ changes: ["modified"], findings: [{ file: 3, side: "after" }] })
         }
       ]
     },
-    resolve: toPlan,
+    resolve: toCase,
     model: keptModel,
     driver: (plan, observe) => {
-      const byPath = new Map<string, Array<number>>()
+      const changes = plan.subject.kind === "diff" ? plan.subject.spec.changes : []
 
-      for (const finding of plan.findings) {
-        const file = plan.manifest.files[finding.fileIndex]
-
-        if (file !== undefined) byPath.set(file.path, [...(byPath.get(file.path) ?? []), finding.fileIndex])
+      for (const draft of plan.drafts) {
+        const side = draft.location.side ?? "after"
+        const touched = changes.some((change) => change[side] === draft.location.path)
+        observe("reach", touched ? "changed-file-finding" : "unchanged-file-finding")
       }
 
-      for (const [path, indexes] of byPath) {
-        const sides = plan.manifest.files.filter((file) => file.path === path).length
-
-        if (sides === 2 && new Set(indexes).size === 1) observe("reach", "one-side-finding")
-      }
-
-      if (plan.findings.length === 0) observe("reach", "no-finding")
-
-      const assembled = (): ReturnType<typeof assemble> =>
-        assemble({
-          manifest: plan.manifest,
-          findings: plan.findings.map((finding, at) => ({ ...finding, guid: `g${at}` })),
-          endTime: "2026-12-11T08:20:00.000Z",
-          missing: []
-        })
-
-      observeOutcome(observe, "kept", () => assembled().run.artifacts.map((artifact) => artifact.snapshotStored))
-      observeOutcome(observe, "removed", () => assembled().unusedSnapshots)
+      observeOutcome(observe, "kept", () => planSnapshots(plan.subject, plan.drafts).needs.map((need) => need.snapshot))
     },
-    check: (plan, observations, expected) => {
-      const kept = observations.find((entry) => entry.checkpoint === "kept")?.value
-      const removed = observations.find((entry) => entry.checkpoint === "removed")?.value
-      const expectedRemoved = plan.manifest.files.filter((_, at) => expected[at] !== true).map((file) => file.snapshot)
-
-      return differs("kept", "kept snapshots", kept, expected) ?? differs("removed", "removed snapshots", removed, expectedRemoved) ?? pass
-    }
+    check: (_plan, observations, expected) =>
+      differs("kept", "kept snapshots", observations.find((entry) => entry.checkpoint === "kept")?.value, expected) ?? pass
   },
   [
     {
       name: "指摘のある側だけを残した答え",
       law: "kept snapshots",
-      history: { constructed: "変更後だけに指摘" },
-      corrupt: (trace) => trace.map((entry) => (entry.checkpoint === "kept" ? { ...entry, value: [false, true] } : entry))
+      history: { constructed: "変更したファイルの変更後だけに指摘" },
+      corrupt: (trace) => trace.map((entry) => (entry.checkpoint === "kept" ? { ...entry, value: ["snapshot/after/f0.c"] } : entry))
     },
     {
-      name: "指摘の無いファイルを消さない答え",
-      law: "removed snapshots",
-      history: { constructed: "指摘なし" },
-      corrupt: (trace) => trace.map((entry) => (entry.checkpoint === "removed" ? { ...entry, value: [] } : entry))
+      name: "変更していないファイルを残さない答え",
+      law: "kept snapshots",
+      history: { constructed: "変更していないファイルに指摘" },
+      corrupt: (trace) => trace.map((entry) => (entry.checkpoint === "kept" ? { ...entry, value: [] } : entry))
     }
   ]
 )
 
-describe("assemble", () => {
-  it("フォルダのレビューでは、指摘のあるファイルだけを残し、guidを順に振る", () => {
-    const manifest: Manifest = {
-      runId: "20261211T081300Z-0001",
-      kind: "folder",
-      startTime: "2026-12-11T08:13:00.000Z",
-      targets: ["src"],
-      tool: { name: "swarm-review", version: "0.1.0" },
-      criteria: [{ id: "naming", name: "命名", snapshot: "criteria/naming.md", findings: ".work/findings/naming.json" }],
-      files: [
-        { path: "src/a.c", snapshot: "snapshot/src/a.c" },
-        { path: "src/b.c", snapshot: "snapshot/src/b.c" }
-      ]
+const manifest: Manifest = {
+  runId: "20261211T081300Z-0001",
+  kind: "paths",
+  startTime: "2026-12-11T08:13:00.000Z",
+  targets: ["src"],
+  tool: { name: "swarm-review", version: "0.1.0" },
+  criteria: [{ id: "naming", name: "命名", snapshot: "criteria/naming.md", findings: ".work/findings/naming.json" }]
+}
+
+const draft = (location: FindingDraft["location"], source = "findings[0]"): FindingDraft => ({
+  criterionId: "naming",
+  level: "error",
+  message: "m",
+  location,
+  region: { startLine: 2 },
+  source
+})
+
+describe("planSnapshots", () => {
+  it("パスを指定したレビューでは、指摘のあるファイルを、ワークスペースから読んでスナップショットにする", () => {
+    const plan = planSnapshots({ kind: "paths", targets: ["src"] }, [
+      draft({ side: undefined, path: "src/b.c" }, "a"),
+      draft({ side: undefined, path: "lib/a.c" }, "b"),
+      draft({ side: undefined, path: "src/b.c" }, "c")
+    ])
+
+    expect(plan).toStrictEqual({
+      needs: [
+        { location: { side: undefined, path: "lib/a.c" }, file: "lib/a.c", snapshot: "snapshot/lib/a.c", sources: ["b"] },
+        { location: { side: undefined, path: "src/b.c" }, file: "src/b.c", snapshot: "snapshot/src/b.c", sources: ["a", "c"] }
+      ],
+      findingAt: [1, 0, 1],
+      pairs: []
+    })
+  })
+
+  it("差分のレビューでは、状態のフォルダから読み、変更の両側を組にする", () => {
+    const subject: Subject = {
+      kind: "diff",
+      spec: {
+        before: { path: "base" },
+        after: { path: "" },
+        changes: [
+          { status: "renamed", before: "old.c", after: "new.c" },
+          { status: "copied", before: "old.c", after: "copy.c" }
+        ]
+      }
     }
 
-    const { run, unusedSnapshots } = assemble({
+    const plan = planSnapshots(subject, [draft({ side: "after", path: "new.c" }), draft({ side: "before", path: "old.c" }, "findings[1]")])
+    expect(plan.needs.map((need) => [need.file, need.snapshot, need.sources])).toStrictEqual([
+      ["new.c", "snapshot/after/new.c", ["findings[0]", ".work/diff.json: changes[0]"]],
+      ["base/old.c", "snapshot/before/old.c", ["findings[1]", ".work/diff.json: changes[0]"]]
+    ])
+    expect(plan.pairs).toStrictEqual([{ status: "renamed", before: 1, after: 0 }])
+  })
+
+  it("copiedの変更後に指摘があれば、コピー元と組にする", () => {
+    const subject: Subject = {
+      kind: "diff",
+      spec: {
+        before: { path: "v1" },
+        after: { path: "v2" },
+        changes: [
+          { status: "modified", before: "a.c", after: "a.c" },
+          { status: "copied", before: "a.c", after: "b.c" }
+        ]
+      }
+    }
+
+    const plan = planSnapshots(subject, [draft({ side: "after", path: "b.c" })])
+    expect(plan.needs.map((need) => need.snapshot)).toStrictEqual(["snapshot/after/b.c", "snapshot/before/a.c"])
+    expect(plan.pairs).toStrictEqual([{ status: "copied", before: 1, after: 0 }])
+  })
+})
+
+describe("assemble", () => {
+  it("計画したスナップショットを結果にし、指摘をその添字につなぐ", () => {
+    const subject: Subject = { kind: "paths", targets: ["src"] }
+    const drafts = [draft({ side: undefined, path: "src/b.c" })]
+
+    const run = assemble({
       manifest,
-      findings: [{ criterionId: "naming", level: "error", message: "m", fileIndex: 1, region: { startLine: 2 }, guid: "g0" }],
+      subject,
+      plan: planSnapshots(subject, drafts),
+      findings: drafts.map((finding) => Object.assign({ guid: "g0" }, finding)),
       endTime: "2026-12-11T08:20:00.000Z",
       missing: ["naming"]
     })
 
-    expect(unusedSnapshots).toStrictEqual(["snapshot/src/a.c"])
-    expect(run.artifacts.map((artifact) => [artifact.uri, artifact.snapshotStored])).toStrictEqual([
-      ["snapshot/src/a.c", false],
-      ["snapshot/src/b.c", true]
-    ])
-    expect(run.findings).toStrictEqual([
-      { guid: "g0", criterionId: "naming", level: "error", message: "m", artifactIndex: 1, region: { startLine: 2 } }
-    ])
-    expect(run).toMatchObject({
-      successful: false,
+    expect(run).toStrictEqual({
+      kind: "paths",
+      targets: ["src"],
+      tool: manifest.tool,
+      startTime: manifest.startTime,
       endTime: "2026-12-11T08:20:00.000Z",
-      criteria: [{ id: "naming", name: "命名", snapshot: "criteria/naming.md", completed: false }]
+      successful: false,
+      criteria: [{ id: "naming", name: "命名", snapshot: "criteria/naming.md", completed: false }],
+      artifacts: [{ uri: "snapshot/src/b.c", originalPath: "src/b.c" }],
+      findings: [{ guid: "g0", criterionId: "naming", level: "error", message: "m", artifactIndex: 0, region: { startLine: 2 } }]
     })
-    expect(run.kind).toBe("folder")
-    expect("diff" in run).toBe(false)
+  })
+
+  it("差分のレビューでは、状態と組を結果に書く", () => {
+    const subject: Subject = {
+      kind: "diff",
+      spec: { before: { path: "v1", label: "main" }, after: { path: "v2" }, changes: [{ status: "added", before: null, after: "n.c" }] }
+    }
+
+    const drafts = [draft({ side: "after", path: "n.c" })]
+
+    const run = assemble({
+      manifest: { ...manifest, kind: "diff" },
+      subject,
+      plan: planSnapshots(subject, drafts),
+      findings: drafts.map((finding) => Object.assign({ guid: "g0" }, finding)),
+      endTime: "2026-12-11T08:20:00.000Z",
+      missing: []
+    })
+
+    expect(run).toMatchObject({
+      kind: "diff",
+      successful: true,
+      diff: { before: { path: "v1", label: "main" }, after: { path: "v2" }, pairs: [{ status: "added", before: null, after: 0 }] }
+    })
   })
 })

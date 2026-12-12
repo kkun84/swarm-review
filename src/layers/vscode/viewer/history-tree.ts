@@ -1,6 +1,6 @@
 import * as vscode from "vscode"
 import { buildTree, type TreeNode } from "../../../core/file-tree.ts"
-import type { Finding, ReviewRun } from "../../../core/review-run.ts"
+import type { DiffSide, DiffState, Finding, ReviewRun } from "../../../core/review-run.ts"
 import { runIdTime } from "../../../core/run-id.ts"
 import { filesWithFindings, localTimeLabel } from "../../../core/run-view.ts"
 import type { RunEntry } from "../../../services/history.ts"
@@ -31,6 +31,8 @@ export type HistoryNode =
 interface FileValue {
   readonly target: FileTarget
   readonly findings: ReadonlyArray<Finding>
+  readonly from: string | undefined
+  readonly side: DiffSide | undefined
 }
 
 const OPEN_COMMAND = "swarmReview.open"
@@ -49,7 +51,9 @@ const fileValues = (
         ...(file.artifact === undefined ? {} : { artifact: file.artifact }),
         ...(file.pair === undefined ? {} : { pair: file.pair })
       },
-      findings: file.findings
+      findings: file.findings,
+      from: file.from,
+      side: file.side
     }
   }))
 
@@ -60,8 +64,23 @@ const children = (entry: CompleteEntry, nodes: ReadonlyArray<TreeNode<FileValue>
       : { kind: "file", entry, name: node.name, value: node.value }
   )
 
-const kindLabel = (run: ReviewRun): string =>
-  ({ file: vscode.l10n.t("File"), folder: vscode.l10n.t("Folder"), diff: vscode.l10n.t("Diff") })[run.kind]
+const kindLabel = (run: ReviewRun): string => ({ paths: vscode.l10n.t("Files"), diff: vscode.l10n.t("Diff") })[run.kind]
+
+const pathLabel = (path: string): string => (path === "" ? "." : path)
+
+const stateLabel = (state: DiffState): string => state.label ?? pathLabel(state.path)
+
+const subjectLabel = (run: ReviewRun): string =>
+  run.kind === "diff" ? `${stateLabel(run.diff.before)} → ${stateLabel(run.diff.after)}` : run.targets.map(pathLabel).join(", ")
+
+const sideLabel = (side: DiffSide): string => ({ before: vscode.l10n.t("Before"), after: vscode.l10n.t("After") })[side]
+
+const fileDescription = (value: FileValue): string =>
+  [
+    String(value.findings.length),
+    ...(value.from === undefined ? [] : [`← ${value.from}`]),
+    ...(value.side === undefined ? [] : [sideLabel(value.side)])
+  ].join(" · ")
 
 const startLabel = (entry: RunEntry): string => {
   const time = entry.status === "complete" ? new Date(entry.run.startTime) : runIdTime(entry.id)
@@ -72,7 +91,7 @@ const startLabel = (entry: RunEntry): string => {
 const runTooltip = (run: ReviewRun): vscode.MarkdownString => {
   const tooltip = new vscode.MarkdownString()
   tooltip.appendMarkdown("**")
-  tooltip.appendText(run.targets.join(", "))
+  tooltip.appendText(subjectLabel(run))
   tooltip.appendMarkdown("**\n\n")
 
   for (const criterion of run.criteria) {
@@ -194,7 +213,7 @@ const treeItem = (node: HistoryNode): vscode.TreeItem => {
       const item = new vscode.TreeItem(node.name, vscode.TreeItemCollapsibleState.Expanded)
       item.iconPath = vscode.ThemeIcon.File
       item.resourceUri = vscode.Uri.from({ scheme: "untitled", path: node.name })
-      item.description = String(node.value.findings.length)
+      item.description = fileDescription(node.value)
       item.command = { command: OPEN_COMMAND, title: vscode.l10n.t("Open"), arguments: [node.value.target] }
 
       return item

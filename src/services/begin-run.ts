@@ -1,28 +1,15 @@
-import { DateTime, Effect, Result } from "effect"
+import { DateTime, Effect } from "effect"
 import { FINDINGS_DIR, MANIFEST_FILE, renderManifest, type Manifest } from "../core/manifest.ts"
-import { isSafeRelativePath, joinPath, normalizePath } from "../core/paths.ts"
-import {
-  buildManifest,
-  diffChanges,
-  parseTargets,
-  prepareSnapshots,
-  targetLabels,
-  type Collected,
-  type ReviewTargets,
-  type Skipped,
-  type Snapshot
-} from "../core/plan-run.ts"
+import { isSafeRelativePath, isWorkspacePath, joinPath, normalizePath } from "../core/paths.ts"
 import { runId } from "../core/run-id.ts"
 import { FileAccessFailed, InvalidTarget, type BeginError } from "./errors.ts"
 import { Entropy, FileStore } from "./ports.ts"
 import { readCriteria } from "./read-criteria.ts"
-import { walk } from "./walk.ts"
 
-export type { Skipped } from "../core/plan-run.ts"
+export type BeginSubject = { readonly kind: "paths"; readonly targets: ReadonlyArray<string> } | { readonly kind: "diff" }
 
 export interface BeginOptions {
-  readonly kind: ReviewTargets["kind"]
-  readonly targets: ReadonlyArray<string>
+  readonly subject: BeginSubject
   readonly criteriaFolder: string
   readonly historyFolder: string
   readonly tool: { readonly name: string; readonly version: string }
@@ -31,77 +18,28 @@ export interface BeginOptions {
 export interface BeginResult {
   readonly runDirectory: string
   readonly manifest: Manifest
-  readonly skipped: ReadonlyArray<Skipped>
 }
 
 const RUN_ID_ATTEMPTS = 16
 
-const unsupported = (folder: string, paths: ReadonlyArray<string>): ReadonlyArray<Skipped> =>
-  paths.map((path) => ({ path: joinPath(folder, path), reason: "unsupported" }))
-
-const readFolder = Effect.fn("readFolder")(function* (folder: string, exclude: ReadonlyArray<string>) {
+const checkedTargets = Effect.fn("checkedTargets")(function* (targets: ReadonlyArray<string>) {
   const store = yield* FileStore
 
-  if (!(yield* store.exists(folder))) {
-    return yield* new InvalidTarget({ detail: `${folder}がありません` })
+  if (targets.length === 0) {
+    return yield* new InvalidTarget({ detail: "レビューするファイルかフォルダを1つ以上指定してください" })
   }
 
-  const walked = yield* walk(folder, exclude)
+  const normalized = [...new Set(targets.map((target) => normalizePath(target)))]
+  const outside = normalized.filter((path) => !isWorkspacePath(path))
 
-  const files = yield* Effect.forEach(walked.files, (path) =>
-    store.read(joinPath(folder, path)).pipe(Effect.map((bytes) => [path, bytes] as const))
-  )
-
-  return { files: new Map(files), skipped: unsupported(folder, walked.unsupported) }
-})
-
-const fileSnapshots = Effect.fn("fileSnapshots")(function* (files: ReadonlyArray<string>) {
-  const store = yield* FileStore
-
-  return yield* Effect.forEach(files, (path) =>
-    Effect.gen(function* () {
-      if (!(yield* store.exists(path))) {
-        return yield* new InvalidTarget({ detail: `${path}がありません` })
-      }
-
-      const bytes = yield* store.read(path)
-
-      return { path, original: path, snapshot: joinPath("snapshot", path), bytes } satisfies Snapshot
-    })
-  )
-})
-
-const collect = Effect.fn("collect")(function* (targets: ReviewTargets, exclude: ReadonlyArray<string>) {
-  if (targets.kind === "file") {
-    return { kind: targets.kind, snapshots: yield* fileSnapshots(targets.files), skipped: [] } satisfies Collected
+  if (outside.length > 0) {
+    return yield* new InvalidTarget({ detail: `ワークスペースの中を相対パスで指定してください: ${outside.join(", ")}` })
   }
 
-  if (targets.kind === "folder") {
-    const read = yield* readFolder(targets.folder, exclude)
+  const missing = yield* Effect.filter(normalized, (path) => Effect.map(store.exists(path), (exists) => !exists))
 
-    const snapshots = [...read.files].map(([path, bytes]): Snapshot => {
-      const original = joinPath(targets.folder, path)
-
-      return { path: original, original, snapshot: joinPath("snapshot", original), bytes }
-    })
-
-    return { kind: targets.kind, snapshots, skipped: read.skipped } satisfies Collected
-  }
-
-  const old = yield* readFolder(targets.before, exclude)
-  const current = yield* readFolder(targets.after, exclude)
-  const { changes, skipped } = diffChanges(targets, old.files, current.files)
-
-  return {
-    kind: targets.kind,
-    before: targets.before,
-    after: targets.after,
-    changes,
-    skipped: [...old.skipped, ...current.skipped, ...skipped]
-  } satisfies Collected
+  return missing.length === 0 ? normalized : yield* new InvalidTarget({ detail: `見つかりません: ${missing.join(", ")}` })
 })
-
-const noText = (): InvalidTarget => new InvalidTarget({ detail: "レビューできるテキストファイルがありません" })
 
 const newRunDirectory = Effect.fn("newRunDirectory")(function* (historyFolder: string, now: Date) {
   const store = yield* FileStore
@@ -134,32 +72,25 @@ export const beginRun = Effect.fn("beginRun")(function* (options: BeginOptions) 
   const criteriaFolder = yield* checkedFolder(options.criteriaFolder, "--criteria")
   const criteria = yield* readCriteria(criteriaFolder, [historyFolder])
 
-  const targets = yield* Effect.fromResult(
-    Result.mapError(parseTargets(options.kind, options.targets), (detail) => new InvalidTarget({ detail }))
-  )
-
-  const collected = yield* collect(targets, [historyFolder, criteriaFolder])
-  const prepared = yield* Effect.fromResult(Result.mapError(prepareSnapshots(collected), noText))
+  const subject =
+    options.subject.kind === "paths" ? { kind: "paths" as const, targets: yield* checkedTargets(options.subject.targets) } : options.subject
 
   const now = yield* DateTime.now
   const { id, directory: runDirectory } = yield* newRunDirectory(historyFolder, DateTime.toDateUtc(now))
 
-  const manifest = buildManifest(prepared, {
+  const manifest: Manifest = {
     runId: id,
     startTime: DateTime.formatIso(now),
-    targets: targetLabels(targets),
     tool: options.tool,
-    criteria: criteria.map(({ criterion }) => criterion)
-  })
+    criteria: criteria.map(({ criterion }) => criterion),
+    ...subject
+  }
 
   yield* Effect.forEach(criteria, ({ bytes, criterion }) => store.write(joinPath(runDirectory, criterion.snapshot), bytes), {
-    discard: true
-  })
-  yield* Effect.forEach(prepared.snapshots, (snapshot) => store.write(joinPath(runDirectory, snapshot.snapshot), snapshot.bytes), {
     discard: true
   })
   yield* store.makeDirectory(joinPath(runDirectory, FINDINGS_DIR))
   yield* store.write(joinPath(runDirectory, MANIFEST_FILE), new TextEncoder().encode(renderManifest(manifest)))
 
-  return { runDirectory, manifest, skipped: prepared.skipped } satisfies BeginResult
+  return { runDirectory, manifest } satisfies BeginResult
 }) satisfies (options: BeginOptions) => Effect.Effect<BeginResult, BeginError, FileStore | Entropy>

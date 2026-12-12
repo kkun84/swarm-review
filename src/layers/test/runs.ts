@@ -1,12 +1,14 @@
 import * as fc from "fast-check"
 import type { Artifact, DiffPair, DiffStatus, Region, ReviewKind, ReviewRun } from "../../core/review-run.ts"
 
+export type RawStatus = DiffStatus | "unchanged"
+
 export interface RawRun {
   readonly kind: ReviewKind
   readonly successful: boolean
   readonly criteria: ReadonlyArray<string>
   readonly files: ReadonlyArray<string>
-  readonly statuses?: ReadonlyArray<DiffStatus>
+  readonly statuses?: ReadonlyArray<RawStatus>
   readonly findings: ReadonlyArray<{
     readonly criterion: number
     readonly file: number
@@ -23,11 +25,14 @@ const PATHS = ["src/app/main.c", "src/app/util.c", "src/lib/a b.ts", "README.md"
 const MESSAGES = ["変数名が役割を表していない。", "**太字**と`code`を含む", "emoji 🙂 と結合文字 é", "改行を\n含む"]
 
 export const rawRun: fc.Arbitrary<RawRun> = fc.record({
-  kind: fc.constantFrom<ReviewKind>("file", "folder", "diff"),
+  kind: fc.constantFrom<ReviewKind>("paths", "diff"),
   successful: fc.boolean(),
   criteria: fc.uniqueArray(fc.constantFrom("naming", "security/input", "perf", "a-b_c"), { minLength: 1, maxLength: 3 }),
   files: fc.uniqueArray(fc.constantFrom(...PATHS), { minLength: 1, maxLength: 4 }),
-  statuses: fc.array(fc.constantFrom<DiffStatus>("added", "deleted", "modified"), { minLength: 4, maxLength: 4 }),
+  statuses: fc.array(fc.constantFrom<RawStatus>("added", "deleted", "modified", "renamed", "copied", "unchanged"), {
+    minLength: 4,
+    maxLength: 4
+  }),
   findings: fc.array(
     fc.record({
       criterion: fc.nat(10),
@@ -55,7 +60,7 @@ const region = (finding: RawRun["findings"][number]): Region => {
 }
 
 interface Layout {
-  readonly artifacts: ReadonlyArray<Omit<Artifact, "snapshotStored">>
+  readonly artifacts: ReadonlyArray<Artifact>
   readonly pairs: ReadonlyArray<DiffPair>
 }
 
@@ -64,23 +69,29 @@ const layout = (raw: RawRun): Layout => {
     return { artifacts: raw.files.map((path) => ({ uri: `snapshot/${path}`, originalPath: path })), pairs: [] }
   }
 
-  const artifacts: Array<Omit<Artifact, "snapshotStored">> = []
+  const artifacts: Array<Artifact> = []
 
-  const pairs = raw.files.map((path, at): DiffPair => {
+  const push = (name: "before" | "after", path: string): number => {
+    artifacts.push({ uri: `snapshot/${name}/${path}`, originalPath: path })
+
+    return artifacts.length - 1
+  }
+
+  const pairs = raw.files.flatMap((path, at): ReadonlyArray<DiffPair> => {
     const status = raw.statuses?.[at] ?? "added"
 
-    const push = (name: "before" | "after"): number => {
-      artifacts.push({ uri: `snapshot/${name}/${path}`, originalPath: path })
+    if (status === "unchanged") {
+      push("after", path)
 
-      return artifacts.length - 1
+      return []
     }
 
-    if (status === "added") return { path, status, before: null, after: push("after") }
+    if (status === "added") return [{ status, before: null, after: push("after", path) }]
 
-    if (status === "deleted") return { path, status, before: push("before"), after: null }
-    const before = push("before")
+    if (status === "deleted") return [{ status, before: push("before", path), after: null }]
+    const before = push("before", status === "modified" ? path : `old/${path}`)
 
-    return { path, status, before, after: push("after") }
+    return [{ status, before, after: push("after", path) }]
   })
 
   return { artifacts, pairs }
@@ -88,21 +99,19 @@ const layout = (raw: RawRun): Layout => {
 
 export const toRun = (raw: RawRun): ReviewRun => {
   const { artifacts, pairs } = layout(raw)
-  const used = new Set(raw.findings.map((finding) => finding.file % artifacts.length))
 
   const record = {
     tool: { name: "swarm-review", version: "0.1.0" },
     startTime: "2026-12-11T08:13:00.000Z",
     endTime: "2026-12-11T08:21:40.000Z",
     successful: raw.successful,
-    targets: raw.kind === "diff" ? ["v1", "v2"] : ["src"],
     criteria: raw.criteria.map((id, at) => ({
       id,
       name: `観点 ${id}`,
       snapshot: `criteria/${id}.md`,
       completed: raw.successful || at > 0
     })),
-    artifacts: artifacts.map((artifact, at) => ({ ...artifact, snapshotStored: used.has(at) })),
+    artifacts,
     findings: raw.findings.map((finding, at) => ({
       guid: `00000000-0000-4000-8000-${String(at).padStart(12, "0")}`,
       criterionId: raw.criteria[finding.criterion % raw.criteria.length] ?? "",
@@ -113,11 +122,13 @@ export const toRun = (raw: RawRun): ReviewRun => {
     }))
   }
 
-  return raw.kind === "diff" ? { ...record, kind: raw.kind, diff: { before: "v1", after: "v2", pairs } } : { ...record, kind: raw.kind }
+  return raw.kind === "diff"
+    ? { ...record, kind: raw.kind, diff: { before: { path: "v1" }, after: { path: "v2", label: "作業ツリー" }, pairs } }
+    : { ...record, kind: raw.kind, targets: ["src"] }
 }
 
 export const sampleRun: ReviewRun = toRun({
-  kind: "folder",
+  kind: "paths",
   successful: true,
   criteria: ["naming"],
   files: ["src/app/main.c", "src/app/clean.c"],

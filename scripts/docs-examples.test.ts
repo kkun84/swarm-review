@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs"
 import { resolve } from "node:path"
 import { assert, describe, expect, it } from "vitest"
+import { parseDiffSpec } from "../src/core/diff-spec.ts"
 import { parseFindings } from "../src/core/findings.ts"
 import { parseManifest } from "../src/core/manifest.ts"
 import { parseSarif } from "../src/core/parse-run.ts"
@@ -22,14 +23,8 @@ const manifest = parseManifest(
     runId: "20261211T081300Z-0001",
     kind: "diff",
     startTime: "2026-12-11T08:13:00.000Z",
-    targets: ["release/v1", "release/v2"],
     tool: { name: "swarm-review", version: "0.1.0" },
-    criteria: [CRITERION],
-    files: [
-      { path: "src/app/main.c", snapshot: "snapshot/before/src/app/main.c", side: "before" },
-      { path: "src/app/main.c", snapshot: "snapshot/after/src/app/main.c", side: "after" }
-    ],
-    diff: { before: "release/v1", after: "release/v2", pairs: [{ path: "src/app/main.c", status: "modified" }] }
+    criteria: [CRITERION]
   })
 )
 
@@ -42,5 +37,9 @@ describe("文書の例", () => {
     const example = jsonBlockAfter("skills/swarm-review/SKILL.md", "指摘ファイルの形式").replace('"<criteria[].id>"', `"${CRITERION.id}"`)
     assert(manifest.ok)
     expect(parseFindings(manifest.manifest, CRITERION, example)).toMatchObject({ ok: true })
+  })
+
+  it("SKILL.mdの変更の一覧の例を、finishが受け付ける", () => {
+    expect(parseDiffSpec(jsonBlockAfter("skills/swarm-review/SKILL.md", "`diffFile`に、次の形のJSONを書く"))).toMatchObject({ ok: true })
   })
 })

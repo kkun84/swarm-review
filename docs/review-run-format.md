@@ -12,9 +12,9 @@
 <履歴ルート>/                       既定は .review-history(設定 swarmReview.historyFolder)
   20261211T081300Z-3fa9/            実行ID。UTCの開始時刻 + 16進4桁の乱数
     results.sarif                   最後に書く。これがある実行だけを完成とみなす
-    snapshot/<パス>                 ファイル・フォルダのレビューのスナップショット
-    snapshot/before/<パス>          差分レビューの変更前
-    snapshot/after/<パス>           差分レビューの変更後
+    snapshot/<パス>                 パスのレビューのスナップショット
+    snapshot/before/<パス>          差分のレビューの変更前の状態のスナップショット
+    snapshot/after/<パス>           差分のレビューの変更後の状態のスナップショット
     criteria/<パス>.md              使ったレビュー観点ファイルのコピー
     replies/                        予約。今の読み手と書き手は触れない
 ```
@@ -22,7 +22,7 @@
 - 実行IDは名前の順が時刻の順になる。同じ秒に2つ始めても、乱数で区別する
 - `results.sarif`の無いディレクトリは、未完成の実行として扱う。書き手は`results.sarif.tmp`に書いてから`results.sarif`に名前を変える
 - 読み手は、実行ディレクトリの中の知らないファイルとディレクトリを無視する。Swarm Reviewのスキルは、レビュー中の作業状態を`.work/`に置き、完成時に消す
-- スナップショットはテキストファイルだけにする。指摘の無いファイルのスナップショットは置かない。差分レビューでは、どちらかの側に指摘があるファイルは両側を置く
+- スナップショットは、指摘の付いたテキストファイルだけを置く。差分のレビューで、変更したファイルに指摘があれば、その変更の変更前と変更後の両方を置く
 - パスは百分率符号化(`%20`など)をしない。ファイル名をそのまま`/`でつなぐ。SARIFの`uri`はURI参照だが、この形式では読み手も書き手も文字列のまま比べる
 - 読み手は、履歴ルートの直下のディレクトリを全て実行として扱う。履歴ルートに他のディレクトリを置かない
 - 履歴ルートはバージョン管理に入れない(SVNは`svn:ignore`、gitは`.gitignore`)。人に渡す時は、実行ディレクトリを丸ごと渡す
@@ -31,32 +31,31 @@
 
 読み手は次の項目が無い、または型が違う実行を拒む。表に無い項目は省略してよい。
 
-| 項目                                                        | 型                         | 必須か         | 省略時     |
-| ----------------------------------------------------------- | -------------------------- | -------------- | ---------- |
-| `version`                                                   | `"2.1.0"`                  | 必須           |            |
-| `runs`                                                      | 要素1つの配列              | 必須           |            |
-| `columnKind`                                                | `"utf16CodeUnits"`         | 必須           |            |
-| `tool.driver.name`                                          | 空でない文字列             | 必須           |            |
-| `tool.driver.version`                                       | 文字列                     | 任意           | 空の文字列 |
-| `tool.driver.rules[].id`                                    | 空でない文字列             | 必須           |            |
-| `tool.driver.rules[].name`                                  | 文字列                     | 任意           | `id`       |
-| `tool.driver.rules[].properties.reviewRun.criteriaSnapshot` | 相対パス                   | 必須           |            |
-| `tool.driver.rules[].properties.reviewRun.completed`        | 真偽値                     | 任意           | `true`     |
-| `invocations[0].startTimeUtc`、`endTimeUtc`                 | 空でない文字列             | 必須           |            |
-| `invocations[0].executionSuccessful`                        | 真偽値                     | 必須           |            |
-| `artifacts[].location.uri`                                  | 相対パス                   | 必須           |            |
-| `artifacts[].properties.reviewRun.originalPath`             | 空でない文字列             | 必須           |            |
-| `artifacts[].properties.reviewRun.snapshotStored`           | 真偽値                     | 必須           |            |
-| `results[].guid`、`ruleId`                                  | 空でない文字列             | 必須           |            |
-| `results[].level`                                           | `error`、`warning`、`note` | 任意           | `warning`  |
-| `results[].message.text`                                    | 文字列                     | 必須           |            |
-| `results[].message.markdown`                                | 文字列                     | 任意           | `text`     |
-| `results[].locations[0].physicalLocation.artifactLocation`  | `uri`と`index`             | 必須           |            |
-| `results[].locations[0].physicalLocation.region.startLine`  | 1以上の整数                | 必須           |            |
-| `properties.reviewRun.formatVersion`                        | `1`                        | 必須           |            |
-| `properties.reviewRun.kind`                                 | `file`、`folder`、`diff`   | 必須           |            |
-| `properties.reviewRun.targets`                              | 文字列の配列               | 必須           |            |
-| `properties.reviewRun.before.path`、`after.path`、`pairs`   | 差分レビューの項目         | `diff`では必須 |            |
+| 項目                                                        | 型                         | 必須か          | 省略時     |
+| ----------------------------------------------------------- | -------------------------- | --------------- | ---------- |
+| `version`                                                   | `"2.1.0"`                  | 必須            |            |
+| `runs`                                                      | 要素1つの配列              | 必須            |            |
+| `columnKind`                                                | `"utf16CodeUnits"`         | 必須            |            |
+| `tool.driver.name`                                          | 空でない文字列             | 必須            |            |
+| `tool.driver.version`                                       | 文字列                     | 任意            | 空の文字列 |
+| `tool.driver.rules[].id`                                    | 空でない文字列             | 必須            |            |
+| `tool.driver.rules[].name`                                  | 文字列                     | 任意            | `id`       |
+| `tool.driver.rules[].properties.reviewRun.criteriaSnapshot` | 相対パス                   | 必須            |            |
+| `tool.driver.rules[].properties.reviewRun.completed`        | 真偽値                     | 任意            | `true`     |
+| `invocations[0].startTimeUtc`、`endTimeUtc`                 | 空でない文字列             | 必須            |            |
+| `invocations[0].executionSuccessful`                        | 真偽値                     | 必須            |            |
+| `artifacts[].location.uri`                                  | 相対パス                   | 必須            |            |
+| `artifacts[].properties.reviewRun.originalPath`             | 空でない文字列             | 必須            |            |
+| `results[].guid`、`ruleId`                                  | 空でない文字列             | 必須            |            |
+| `results[].level`                                           | `error`、`warning`、`note` | 任意            | `warning`  |
+| `results[].message.text`                                    | 文字列                     | 必須            |            |
+| `results[].message.markdown`                                | 文字列                     | 任意            | `text`     |
+| `results[].locations[0].physicalLocation.artifactLocation`  | `uri`と`index`             | 必須            |            |
+| `results[].locations[0].physicalLocation.region.startLine`  | 1以上の整数                | 必須            |            |
+| `properties.reviewRun.formatVersion`                        | `1`                        | 必須            |            |
+| `properties.reviewRun.kind`                                 | `paths`、`diff`            | 必須            |            |
+| `properties.reviewRun.targets`                              | 文字列の配列               | `paths`では必須 |            |
+| `properties.reviewRun.before.path`、`after.path`、`pairs`   | 差分のレビューの項目       | `diff`では必須  |            |
 
 ## results.sarifの例
 
@@ -81,7 +80,7 @@
         {
           "location": { "uri": "snapshot/src/app/main.c" },
           "roles": ["analysisTarget"],
-          "properties": { "reviewRun": { "originalPath": "src/app/main.c", "snapshotStored": true } }
+          "properties": { "reviewRun": { "originalPath": "src/app/main.c" } }
         }
       ],
       "results": [
@@ -101,7 +100,7 @@
           ]
         }
       ],
-      "properties": { "reviewRun": { "formatVersion": 1, "kind": "folder", "targets": ["src/app"] } }
+      "properties": { "reviewRun": { "formatVersion": 1, "kind": "paths", "targets": ["src/app"] } }
     }
   ]
 }
@@ -116,43 +115,44 @@
 | `tool.driver.rules[].properties.reviewRun.completed` | その観点のレビューを終えたか。省略時は`true`。途中で保存した実行では、終えていない観点を`false`にする                                                                                |
 | `invocations[0]`                                     | 開始と終了のUTC時刻。全ての観点を終えていなければ`executionSuccessful: false`                                                                                                        |
 | `columnKind`                                         | `utf16CodeUnits`。VS Codeの`Position.character`と同じ単位                                                                                                                            |
-| `artifacts[]`                                        | レビューした全ファイル。指摘の無いファイルも載せ、`snapshotStored: false`にする。スナップショットは元のファイルの中身をそのまま写し、読み手はUTF-8として読む                         |
+| `artifacts[]`                                        | スナップショットを置いたファイル。1要素が1つのスナップショット。元のファイルの中身をそのまま写し、読み手はUTF-8として読む                                                            |
 | `artifacts[].location.uri`                           | `results.sarif`のあるディレクトリからの相対パス。区切りは`/`。絶対パス、スキーム付きのURI、`..`、`.`、空の区間、`\`を含むものは読み手が拒む                                          |
-| `artifacts[].properties.reviewRun.originalPath`      | レビュー対象のファイルのパス。ファイル・フォルダのレビューではワークスペースからの相対パス、差分レビューでは変更前と変更後のフォルダからの相対パス                                   |
+| `artifacts[].properties.reviewRun.originalPath`      | 元のファイルのパス。パスのレビューではワークスペースからの相対パス、差分のレビューではその側の状態のフォルダからの相対パス                                                           |
 | `results[].guid`                                     | UUID。必須。将来の返信がこの値で指摘を指す。実行の中で重複してはならない(大文字と小文字は区別しない)                                                                                 |
 | `results[].ruleId`                                   | `tool.driver.rules[]`のどれかの`id`。`ruleIndex`は読み手が使わない                                                                                                                   |
 | `results[].level`                                    | `error`、`warning`、`note`のどれか。省略時は`warning`                                                                                                                                |
 | `results[].message`                                  | `text`は必須。`markdown`があれば読み手はそちらを表示する                                                                                                                             |
 | `results[].locations`                                | 要素は1つだけ。`artifactLocation.index`は`artifacts`の添字で、`uri`はその要素の`uri`と同じ                                                                                           |
 | `region`                                             | 行と列は1始まり。`endColumn`は範囲の最後の文字の次の列。`startColumn`が無ければ行頭から、`endColumn`が無ければ終了行の末尾まで。`endLine`が無ければ`startLine`と同じ                 |
-| `run.properties.reviewRun`                           | 独自項目の置き場。`formatVersion`は1。`kind`は`file`、`folder`、`diff`のどれか。`targets`はレビューを頼まれた対象                                                                    |
+| `run.properties.reviewRun`                           | 独自項目の置き場。`formatVersion`は1。`kind`は`paths`か`diff`。`targets`は、パスのレビューで頼まれた対象                                                                             |
 
 SARIFの`region`とVS Codeの`Range`の変換は、行と列からそれぞれ1を引くだけである(`src/core/position.ts`)。
 
-## 差分レビュー
+## 差分のレビュー
 
 ```json
 "properties": {
   "reviewRun": {
     "formatVersion": 1,
     "kind": "diff",
-    "targets": ["release/v1", "release/v2"],
-    "before": { "path": "release/v1" },
-    "after": { "path": "release/v2" },
+    "before": { "path": ".review-history/20261211T081300Z-3fa9/.work/before", "label": "main (a1b2c3d)" },
+    "after": { "path": "", "label": "作業ツリー" },
     "pairs": [
-      { "path": "src/app/main.c", "status": "modified", "before": 0, "after": 1 },
-      { "path": "src/app/new.c", "status": "added", "before": null, "after": 2 },
-      { "path": "src/app/old.c", "status": "deleted", "before": 3, "after": null }
+      { "status": "modified", "before": 0, "after": 1 },
+      { "status": "renamed", "before": 2, "after": 3 },
+      { "status": "added", "before": null, "after": 4 },
+      { "status": "deleted", "before": 5, "after": null }
     ]
   }
 }
 ```
 
-- `pairs`は差分のあったファイルの一覧。`before`と`after`は`artifacts`の添字で、無い側は`null`。`status`と、`before`と`after`の有無は合っていなければならない
+- `before`と`after`は、比べた2つの状態。`path`はレビューした時のフォルダのワークスペースからの相対パスで、空の文字列はワークスペースを表す。`label`は人が読むための名前で、省略できる
+- `pairs`は、スナップショットを置いた変更の組。`before`と`after`は`artifacts`の添字で、無い側は`null`。`status`は`added`、`deleted`、`modified`、`renamed`、`copied`のどれかで、`added`は`after`だけ、`deleted`は`before`だけ、他は両方を持つ
 - `before`が指す`artifacts`の`uri`は`snapshot/before/`で、`after`が指す`uri`は`snapshot/after/`で始まらなければならない
-- 差分レビューでは、全ての`artifacts[].location.uri`が`snapshot/before/`か`snapshot/after/`で始まる
-- 指摘は、変更前と変更後のどちらかのスナップショットを指す。どちらの側かは、`artifactLocation.uri`が`snapshot/before/`と`snapshot/after/`のどちらで始まるかで分かる。`pairs`に無いファイルを指す指摘は、読み手が拒む
-- どちらかの側がバイナリのファイルは、`pairs`にも`artifacts`にも載せない
+- 変更後の同じファイルは、2つ以上の組に現れない。変更前の同じファイルは、コピーの元として複数の組に現れてよい
+- 差分のレビューでは、全ての`artifacts[].location.uri`が`snapshot/before/`か`snapshot/after/`で始まる。どちらの側かは、この接頭辞で分かる
+- 指摘は、どの組にも無いファイル(変更していないファイル)を指してもよい。読み手は、組にあるファイルは差分として、組に無いファイルは1つの文書として開く
 
 ## 読み手の検証規則
 
@@ -166,7 +166,7 @@ SARIFの`region`とVS Codeの`Range`の変換は、行と列からそれぞれ1�
 6. `artifactLocation.index`が`artifacts`の範囲内で、`uri`が一致する
 7. 全ての`uri`が実行ディレクトリの中を指す
 8. `region`の行と列が1以上で、開始が終了より後ろにない
-9. 差分レビューでは、「差分レビュー」の節の決まりに合う
+9. 差分のレビューでは、「差分のレビュー」の節の決まりに合う
 
 スナップショットの行数を超える位置は、その指摘だけを「位置がファイルの外」と添えて先頭行に表示する。LLMが書いた位置は外れることがあるので、実行全体は拒まない。
 

@@ -9,7 +9,7 @@ import { walk } from "./walk.ts"
 
 export const readCriteria = Effect.fn("readCriteria")(function* (folder: string, exclude: ReadonlyArray<string>) {
   const store = yield* FileStore
-  const paths = (yield* walk(folder, exclude)).files.filter((path) => isCriteriaFile(path))
+  const paths = (yield* walk(folder, exclude)).filter((path) => isCriteriaFile(path))
 
   if (paths.length === 0) {
     return yield* new NoCriteria({ folder })

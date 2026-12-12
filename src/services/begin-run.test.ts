@@ -14,23 +14,11 @@ const workspace: TestOptions["files"] = {
   "review-criteria/notes.txt": "観点ではない",
   "src/app/main.c": "int tmp2;\n",
   "src/app/clean.c": "int ok;\n",
-  "src/app/logo.png": new Uint8Array([0x89, 0x50, 0, 1]),
-  "src/node_modules/x/index.js": "skip",
-  "src/.git/HEAD": "skip",
-  "src/.svn/entries.c": "skip",
-  "src/.hg/store.c": "skip",
-  "v1/same.c": "same\n",
-  "v1/mod.c": "old\n",
-  "v1/del.c": "gone\n",
-  "v2/same.c": "same\n",
-  "v2/mod.c": "new\n",
-  "v2/add.c": "added\n",
-  "sjis/a.c": new Uint8Array([0x82, 0xa0, 0x0a])
+  "lib/a.c": "int a;\n"
 }
 
 const options = (overrides: Partial<BeginOptions>): BeginOptions => ({
-  kind: "folder",
-  targets: ["src"],
+  subject: { kind: "paths", targets: ["src"] },
   criteriaFolder: "review-criteria",
   historyFolder: ".review-history",
   tool: { name: "swarm-review", version: "0.1.0" },
@@ -47,65 +35,54 @@ const failureOf = <A, E>(exit: Exit.Exit<A, E>): E | undefined =>
   Exit.isFailure(exit) ? Option.getOrUndefined(Cause.findErrorOption(exit.cause)) : undefined
 
 describe("beginRun", () => {
-  it.effect("フォルダの中のテキストファイルと観点を写し、作業状態を置く", () =>
+  it.effect("観点を写し、作業状態を置く。対象のファイルは写さない", () =>
     Effect.gen(function* () {
       yield* TestClock.setTime(START)
       const result = yield* beginRun(options({}))
       const files = yield* (yield* TestFiles).read
 
       expect(result.runDirectory).toBe(RUN)
-      expect(result.manifest.criteria).toStrictEqual([
-        { id: "naming", name: "命名規則", snapshot: "criteria/naming.md", findings: ".work/findings/naming.json" },
-        { id: "security/input", name: "入力検証", snapshot: "criteria/security/input.md", findings: ".work/findings/security__input.json" }
-      ])
-      expect(result.manifest.files).toStrictEqual([
-        { path: "src/app/clean.c", snapshot: "snapshot/src/app/clean.c" },
-        { path: "src/app/main.c", snapshot: "snapshot/src/app/main.c" }
-      ])
-      expect(result.skipped).toStrictEqual([{ path: "src/app/logo.png", reason: "binary" }])
-      expect(text(files, `${RUN}/snapshot/src/app/main.c`)).toBe("int tmp2;\n")
+      expect(result.manifest).toStrictEqual({
+        runId: "20261211T081300Z-0001",
+        startTime: "2026-12-11T08:13:00.000Z",
+        tool: { name: "swarm-review", version: "0.1.0" },
+        criteria: [
+          { id: "naming", name: "命名規則", snapshot: "criteria/naming.md", findings: ".work/findings/naming.json" },
+          {
+            id: "security/input",
+            name: "入力検証",
+            snapshot: "criteria/security/input.md",
+            findings: ".work/findings/security__input.json"
+          }
+        ],
+        kind: "paths",
+        targets: ["src"]
+      })
       expect(text(files, `${RUN}/criteria/security/input.md`)).toBe("# 入力検証\n")
       expect(text(files, `${RUN}/.work/manifest.json`)).toContain('"runId": "20261211T081300Z-0001"')
-      expect([...files.keys()].some((path) => path.includes("node_modules") && path.startsWith(RUN))).toBe(false)
+      expect([...files.keys()].some((path) => path.startsWith(`${RUN}/snapshot`))).toBe(false)
       expect((yield* (yield* TestFiles).state).directories.has(`${RUN}/.work/findings`)).toBe(true)
     }).pipe(Effect.provide(testLayer({ files: workspace })))
   )
 
-  it.effect("ワークスペース全体(.)をレビューする時は、履歴フォルダと観点フォルダを対象から外す", () =>
+  it.effect("ファイルとフォルダを混ぜて指定でき、同じものは1つにまとめる", () =>
     Effect.gen(function* () {
-      yield* TestClock.setTime(START)
-      const result = yield* beginRun(options({ targets: ["."] }))
-      const paths = result.manifest.files.map((file) => file.path)
-      expect(result.manifest.targets).toStrictEqual(["."])
-      expect(paths).toContain("src/app/main.c")
-      expect(paths.some((path) => path.startsWith(".review-history") || path.startsWith("review-criteria"))).toBe(false)
-      expect(result.manifest.files.every((file) => file.snapshot === `snapshot/${file.path}`)).toBe(true)
-    }).pipe(Effect.provide(testLayer({ files: { ...workspace, ".review-history/20261210T000000Z-0000/snapshot/x.c": "old\n" } })))
-  )
+      const result = yield* beginRun(
+        options({ subject: { kind: "paths", targets: ["src/app/main.c", "./src/app/main.c", "src", ".", "lib/"] } })
+      )
 
-  it.effect("同じファイルを2回指定しても、1つとして扱う", () =>
-    Effect.gen(function* () {
-      yield* TestClock.setTime(START)
-      const result = yield* beginRun(options({ kind: "file", targets: ["src/app/main.c", "./src/app/main.c"] }))
-      const files = yield* (yield* TestFiles).read
-      expect(result.manifest.files).toStrictEqual([{ path: "src/app/main.c", snapshot: "snapshot/src/app/main.c" }])
-      expect(result.manifest.targets).toStrictEqual(["src/app/main.c"])
-      expect(text(files, `${RUN}/snapshot/src/app/main.c`)).toBe("int tmp2;\n")
+      expect(result.manifest).toMatchObject({ kind: "paths", targets: ["src/app/main.c", "src", "", "lib"] })
     }).pipe(Effect.provide(testLayer({ files: workspace })))
   )
-})
 
-describe("beginRun の対象の選び方", () => {
-  it.effect("通常のファイルでないもの(リンクなど)と、名前に\\を含むファイルは、理由を付けて外す", () =>
+  it.effect("差分では、比べる状態を決めずに実行ディレクトリを作る", () =>
     Effect.gen(function* () {
-      const result = yield* beginRun(options({}))
-      expect(result.skipped).toStrictEqual([
-        { path: "src/app/a\\b.c", reason: "unsupported" },
-        { path: "src/app/logo.png", reason: "binary" },
-        { path: "src/app/z-link", reason: "unsupported" }
-      ])
-      expect(result.manifest.files.map((file) => file.path)).toStrictEqual(["src/app/clean.c", "src/app/main.c"])
-    }).pipe(Effect.provide(testLayer({ files: { ...workspace, "src/app/a\\b.c": "x\n" }, others: ["src/app/z-link"] })))
+      yield* TestClock.setTime(START)
+      const result = yield* beginRun(options({ subject: { kind: "diff" } }))
+      expect(result.manifest).toMatchObject({ kind: "diff" })
+      expect("targets" in result.manifest).toBe(false)
+      expect((yield* (yield* TestFiles).state).directories.has(`${RUN}/.work/findings`)).toBe(true)
+    }).pipe(Effect.provide(testLayer({ files: workspace })))
   )
 })
 
@@ -135,101 +112,36 @@ describe("beginRun の実行IDと観点の場所", () => {
       Effect.provide(testLayer({ files: { ...workspace, "review-criteria/history/20261210T000000Z-0000/criteria/old.md": "# 古い\n" } }))
     )
   )
-
-  it.effect("差分では、違うファイルだけを変更前と変更後に分けて写す", () =>
-    Effect.gen(function* () {
-      yield* TestClock.setTime(START)
-      const result = yield* beginRun(options({ kind: "diff", targets: ["v1", "v2"] }))
-
-      const manifest = result.manifest
-      expect(manifest.kind === "diff" && manifest.diff).toStrictEqual({
-        before: "v1",
-        after: "v2",
-        pairs: [
-          { path: "add.c", status: "added", before: null, after: 0 },
-          { path: "del.c", status: "deleted", before: 1, after: null },
-          { path: "mod.c", status: "modified", before: 2, after: 3 }
-        ]
-      })
-      expect(manifest.kind === "diff" && manifest.files.map((file) => [file.path, file.side, file.snapshot])).toStrictEqual([
-        ["add.c", "after", "snapshot/after/add.c"],
-        ["del.c", "before", "snapshot/before/del.c"],
-        ["mod.c", "before", "snapshot/before/mod.c"],
-        ["mod.c", "after", "snapshot/after/mod.c"]
-      ])
-    }).pipe(Effect.provide(testLayer({ files: workspace })))
-  )
-
-  it.effect("差分でどちらかの側がバイナリのファイルは、対ごと外す", () =>
-    Effect.gen(function* () {
-      const binary = new Uint8Array([0x89, 0, 2])
-
-      const result = yield* beginRun(options({ kind: "diff", targets: ["v1", "v2"] })).pipe(
-        Effect.provide(
-          testLayer({
-            files: {
-              ...workspace,
-              "v1/i.png": new Uint8Array([0x89, 0, 1]),
-              "v2/i.png": binary,
-              "v1/half.dat": "text\n",
-              "v2/half.dat": binary
-            }
-          })
-        )
-      )
-
-      const manifest = result.manifest
-      expect(manifest.kind === "diff" && manifest.diff.pairs.map((pair) => pair.path)).toStrictEqual(["add.c", "del.c", "mod.c"])
-      expect(result.manifest.files.some((file) => file.path === "i.png" || file.path === "half.dat")).toBe(false)
-      expect(result.skipped).toStrictEqual([
-        { path: "v1/i.png", reason: "binary" },
-        { path: "v2/half.dat", reason: "binary" },
-        { path: "v2/i.png", reason: "binary" }
-      ])
-    })
-  )
-})
-
-describe("beginRun のUTF-8でないファイル", () => {
-  it.effect("UTF-8でないファイルも、ほかのファイルと同じく中身をそのまま写す", () =>
-    Effect.gen(function* () {
-      yield* TestClock.setTime(START)
-      const result = yield* beginRun(options({ kind: "file", targets: ["sjis/a.c", "src/app/main.c"] }))
-      const files = yield* (yield* TestFiles).read
-      expect(result.manifest.files.map((file) => file.path)).toStrictEqual(["sjis/a.c", "src/app/main.c"])
-      expect(files.get(`${RUN}/snapshot/sjis/a.c`)).toStrictEqual(new Uint8Array([0x82, 0xa0, 0x0a]))
-    }).pipe(Effect.provide(testLayer({ files: workspace })))
-  )
 })
 
 describe("beginRun の観点とパスの検証", () => {
+  it.effect("通常のファイルでないもの(リンクなど)と、名前に\\を含むファイルを、観点にしない", () =>
+    Effect.gen(function* () {
+      const result = yield* beginRun(options({}))
+      expect(result.manifest.criteria.map((criterion) => criterion.id)).toStrictEqual(["naming", "security/input"])
+    }).pipe(
+      Effect.provide(testLayer({ files: { ...workspace, "review-criteria/a\\b.md": "# 名前\n" }, others: ["review-criteria/link.md"] }))
+    )
+  )
+
   it.effect("指摘ファイルの名前が重なる観点を拒む", () =>
     Effect.gen(function* () {
       const conflict = yield* Effect.exit(beginRun(options({ criteriaFolder: "dup" })))
       expect(failureOf(conflict)).toStrictEqual(new InvalidCriteria({ paths: ["dup/a/b", "dup/a__b"] }))
-    }).pipe(Effect.provide(testLayer({ files: { ...workspace, "dup/a/b.md": "# 1\n", "dup/a__b.md": "# 2\n" } })))
-  )
-
-  it.effect.each<Partial<BeginOptions>>([
-    { kind: "file", targets: ["../x/a.c"] },
-    { kind: "file", targets: ["/abs/a.c"] },
-    { kind: "folder", targets: ["../x"] },
-    { kind: "diff", targets: ["v1", "../v2"] },
-    { kind: "diff", targets: ["v1", "./v1"] },
-    { historyFolder: "../history" },
-    { historyFolder: "." },
-    { criteriaFolder: "/criteria" }
-  ])("ワークスペースの外を指すパスや、同じフォルダどうしの差分を受け付けない(%j)", (overrides) =>
-    Effect.gen(function* () {
-      const failed = yield* Effect.exit(beginRun(options(overrides)))
-      expect(failureOf(failed)).toBeInstanceOf(InvalidTarget)
-      expect([...(yield* (yield* TestFiles).read).keys()].some((path) => path.startsWith(".review-history") || path.startsWith("x/"))).toBe(
-        false
+    }).pipe(
+      Effect.provide(
+        testLayer({
+          files: {
+            ...workspace,
+            "dup/a/b.md": "# 1\n",
+            "dup/a__b.md": "# 2\n"
+          }
+        })
       )
-    }).pipe(Effect.provide(testLayer({ files: workspace })))
+    )
   )
 
-  it.effect("ワークスペースの外を指したオプションの名前と、観点の無いフォルダを、失敗に入れる", () =>
+  it.effect("ワークスペースの外を指す履歴フォルダと観点フォルダの名前と、観点の無いフォルダを、失敗に入れる", () =>
     Effect.gen(function* () {
       const failures = yield* Effect.forEach(
         [options({ historyFolder: "../history" }), options({ criteriaFolder: "/criteria" }), options({ criteriaFolder: "src" })],
@@ -240,23 +152,31 @@ describe("beginRun の観点とパスの検証", () => {
       const details = failures.map((failure) => (failure !== undefined && "detail" in failure ? failure.detail : ""))
       expect(details[0]).toContain("--history")
       expect(details[1]).toContain("--criteria")
+      expect([...(yield* (yield* TestFiles).read).keys()].some((path) => path.startsWith(".review-history"))).toBe(false)
     }).pipe(Effect.provide(testLayer({ files: workspace })))
   )
 
-  it.effect("無いフォルダや無いファイルは、空のフォルダとして扱わずに名前を挙げて拒む", () =>
+  it.effect("対象が無いか見つからなければ、名前を挙げて拒む", () =>
     Effect.gen(function* () {
       const cases = [
-        options({ kind: "diff", targets: ["nope", "v2"] }),
-        options({ targets: ["nope"] }),
-        options({ kind: "file", targets: ["nope.c"] })
+        options({ subject: { kind: "paths", targets: [] } }),
+        options({ subject: { kind: "paths", targets: ["src", "nope", "nope.c"] } }),
+        options({ subject: { kind: "paths", targets: ["src", "/abs/x", "../y"] } })
       ]
 
       const details = yield* Effect.forEach(cases, (input) => Effect.exit(beginRun(input)).pipe(Effect.map(failureOf)))
       expect(details).toStrictEqual([
-        new InvalidTarget({ detail: "nopeがありません" }),
-        new InvalidTarget({ detail: "nopeがありません" }),
-        new InvalidTarget({ detail: "nope.cがありません" })
+        new InvalidTarget({ detail: "レビューするファイルかフォルダを1つ以上指定してください" }),
+        new InvalidTarget({ detail: "見つかりません: nope, nope.c" }),
+        new InvalidTarget({ detail: "ワークスペースの中を相対パスで指定してください: /abs/x, ../y" })
       ])
+    }).pipe(Effect.provide(testLayer({ files: workspace })))
+  )
+
+  it.effect("観点が無ければ始めない", () =>
+    Effect.gen(function* () {
+      const failed = yield* Effect.exit(beginRun(options({ criteriaFolder: "none" })))
+      expect(failureOf(failed)).toStrictEqual(new NoCriteria({ folder: "none" }))
     }).pipe(Effect.provide(testLayer({ files: workspace })))
   )
 })
@@ -277,41 +197,5 @@ describe("beginRun の実行IDの作り直し", () => {
       expect(failureOf(failed)).toBeInstanceOf(FileAccessFailed)
       expect(failureOf(failed)).toMatchObject({ detail: "新しい実行ディレクトリの名前を決められませんでした" })
     })
-  )
-})
-
-describe("beginRun の対象の数と種類", () => {
-  it.effect("観点が無い、または対象が種類に合わなければ始めない", () =>
-    Effect.gen(function* () {
-      const cases = [
-        options({ criteriaFolder: "none" }),
-        options({ targets: ["src", "v1"] }),
-        options({ targets: [] }),
-        options({ kind: "file", targets: [] }),
-        options({ kind: "diff", targets: ["v1"] }),
-        options({ kind: "diff", targets: ["v1", "./v1/"] }),
-        options({ targets: ["empty"] })
-      ]
-
-      const failures = yield* Effect.forEach(cases, (input) =>
-        Effect.exit(beginRun(input)).pipe(
-          Effect.map((exit) => {
-            const failure = failureOf(exit)
-
-            return failure === undefined ? undefined : [failure._tag, "detail" in failure ? failure.detail : undefined]
-          })
-        )
-      )
-
-      expect(failures).toStrictEqual([
-        ["NoCriteria", undefined],
-        ["InvalidTarget", "フォルダのレビューでは、フォルダを1つだけ指定してください"],
-        ["InvalidTarget", "フォルダのレビューでは、フォルダを1つだけ指定してください"],
-        ["InvalidTarget", "レビューするファイルを1つ以上指定してください"],
-        ["InvalidTarget", "差分のレビューでは、変更前と変更後のフォルダを順に指定してください"],
-        ["InvalidTarget", "変更前と変更後に同じフォルダが指定されています"],
-        ["InvalidTarget", "レビューできるテキストファイルがありません"]
-      ])
-    }).pipe(Effect.provide(testLayer({ files: { ...workspace, "empty/logo.png": new Uint8Array([0]) } })))
   )
 })

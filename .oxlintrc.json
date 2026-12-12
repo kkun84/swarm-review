@@ -110,6 +110,8 @@
         "src/core/manifest.ts",
         "src/core/manifest.test.ts",
         "src/core/findings.ts",
+        "src/core/diff-spec.ts",
+        "src/core/diff-spec.test.ts",
         "scripts/lint/pnpm-policy/rule.ts"
       ],
       "rules": {

@@ -151,7 +151,7 @@ describe("toSarif", () => {
 
   it("指摘に観点の添字を、ファイルにレビュー対象の役割を書く", () => {
     const run = toRun({
-      kind: "folder",
+      kind: "paths",
       successful: true,
       criteria: ["naming", "perf"],
       files: ["a.c"],
@@ -332,30 +332,30 @@ describe("parseSarif の実行の検証", () => {
 describe("parseSarif の差分の検証", () => {
   it("差分で、変更前の側にsnapshot/before/でないartifactを指す対を拒む", () => {
     const diff = toRun({ kind: "diff", successful: true, criteria: ["naming"], files: ["a.c"], statuses: ["modified"], findings: [] })
-
-    const log = setAt(sarifOf(diff), ["runs", 0, "properties", "reviewRun", "pairs", 0], {
-      path: "a.c",
-      status: "modified",
-      before: 1,
-      after: 0
-    })
-
+    const log = setAt(sarifOf(diff), ["runs", 0, "properties", "reviewRun", "pairs", 0], { status: "modified", before: 1, after: 0 })
     expect(parseSarif(JSON.stringify(log))).toMatchObject({
       ok: false,
       reason: "runs[0].properties.reviewRun.pairs[0].before: artifacts[1]のuriがsnapshot/before/で始まりません"
     })
   })
 
-  it("差分で、どの対にも無いファイルへの指摘と、snapshot/before/とsnapshot/after/の外のartifactを拒む", () => {
-    const diff = toRun({ kind: "diff", successful: true, criteria: ["naming"], files: ["a.c", "b.c"], findings: [finding(1)] })
+  it("差分で、どの組にも無いファイルへの指摘を読む", () => {
+    const diff = toRun({
+      kind: "diff",
+      successful: true,
+      criteria: ["naming"],
+      files: ["a.c", "b.c"],
+      statuses: ["added", "unchanged"],
+      findings: [finding(1)]
+    })
 
-    const log = setAt(
-      sarifOf(diff),
-      ["runs", 0, "properties", "reviewRun", "pairs"],
-      [{ path: "a.c", status: "added", before: null, after: 0 }]
-    )
+    const parsed = parseSarif(renderSarif(diff))
+    assert(parsed.ok)
+    assert(parsed.run.kind === "diff")
+    expect([parsed.run.diff.pairs.length, parsed.run.findings[0]?.artifactIndex]).toStrictEqual([1, 1])
+  })
 
-    expect(parseSarif(JSON.stringify(log))).toMatchObject({ ok: false, reason: "runs[0].results[0]: pairsに無いファイルを指しています" })
+  it("差分で、snapshot/before/とsnapshot/after/の外のartifactを拒む", () => {
     const plain = toRun({ kind: "diff", successful: true, criteria: ["naming"], files: ["a.c"], findings: [] })
     expect(parseSarif(JSON.stringify(setAt(sarifOf(plain), ["runs", 0, "artifacts", 0, "location", "uri"], "snapshot/a.c")))).toMatchObject(
       {
@@ -365,6 +365,52 @@ describe("parseSarif の差分の検証", () => {
     )
   })
 
+  it("差分で、同じ変更後のファイルを2つの組が指せば拒み、同じ変更前のファイルは共有を許す", () => {
+    const diff = toRun({ kind: "diff", successful: true, criteria: ["naming"], files: ["a.c"], statuses: ["modified"], findings: [] })
+
+    const pairs = (value: unknown) =>
+      parseSarif(JSON.stringify(setAt(sarifOf(diff), ["runs", 0, "properties", "reviewRun", "pairs"], value)))
+
+    expect(
+      pairs([
+        { status: "modified", before: 0, after: 1 },
+        { status: "added", before: null, after: 1 }
+      ])
+    ).toMatchObject({ ok: false, reason: "runs[0].properties.reviewRun.pairs: 変更後のartifacts[1]が、2つ以上の組にあります" })
+    expect(
+      pairs([
+        { status: "modified", before: 0, after: 1 },
+        { status: "deleted", before: 0, after: null }
+      ])
+    ).toMatchObject({ ok: true })
+  })
+
+  it("差分で、名前を変えた組とコピーした組と、状態のラベルを読む", () => {
+    const diff = toRun({
+      kind: "diff",
+      successful: true,
+      criteria: ["naming"],
+      files: ["a.c", "b.c"],
+      statuses: ["renamed", "copied"],
+      findings: []
+    })
+
+    const parsed = parseSarif(renderSarif(diff))
+    assert(parsed.ok)
+    assert(parsed.run.kind === "diff")
+    expect(parsed.run.diff).toStrictEqual({
+      before: { path: "v1" },
+      after: { path: "v2", label: "作業ツリー" },
+      pairs: [
+        { status: "renamed", before: 0, after: 1 },
+        { status: "copied", before: 2, after: 3 }
+      ]
+    })
+    expect(parsed.run.artifacts.map((artifact) => artifact.originalPath)).toStrictEqual(["old/a.c", "a.c", "old/b.c", "b.c"])
+  })
+})
+
+describe("parseSarif の差分の組", () => {
   it("差分で、snapshot/before/が途中に現れるだけのartifactを拒む", () => {
     const plain = toRun({ kind: "diff", successful: true, criteria: ["naming"], files: ["a.c"], findings: [] })
     const log = setAt(sarifOf(plain), ["runs", 0, "artifacts", 0, "location", "uri"], "other/snapshot/after/a.c")
@@ -445,7 +491,6 @@ describe("parseSarif の誤りの場所", () => {
     [["runs", 0, "invocations", 0, "executionSuccessful"], "yes"],
     [[...ARTIFACT, "location"], DELETE],
     [[...ARTIFACT, "properties", "reviewRun", "originalPath"], DELETE],
-    [[...ARTIFACT, "properties", "reviewRun", "snapshotStored"], "yes"],
     [[...RESULT, "ruleId"], DELETE],
     [[...RESULT, "message"], DELETE],
     [[...RESULT, "level"], "fatal"],
@@ -474,11 +519,11 @@ describe("parseSarif の誤りの場所", () => {
 
   const brokenDiff: ReadonlyArray<readonly [ReadonlyArray<Key>, unknown]> = [
     [[...REVIEW_RUN, "before"], DELETE],
-    [[...REVIEW_RUN, "before", "path"], ""],
+    [[...REVIEW_RUN, "before", "path"], 1],
+    [[...REVIEW_RUN, "before", "label"], 1],
     [[...REVIEW_RUN, "after"], DELETE],
-    [[...REVIEW_RUN, "after", "path"], ""],
-    [[...REVIEW_RUN, "pairs", 0, "path"], ""],
-    [[...REVIEW_RUN, "pairs", 0, "status"], "renamed"],
+    [[...REVIEW_RUN, "after", "path"], DELETE],
+    [[...REVIEW_RUN, "pairs", 0, "status"], "moved"],
     [[...REVIEW_RUN, "pairs", 0, "after"], 9]
   ]
 
