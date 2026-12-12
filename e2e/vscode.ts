@@ -37,12 +37,9 @@ const recordOutput = (app: ElectronApplication): (() => string) => {
   return () => output
 }
 
-export type ExtensionKind = "desktop" | "web"
-
 export type SettingValue = string | number | boolean | null | ReadonlyArray<SettingValue> | { readonly [key: string]: SettingValue }
 
 export interface LaunchOptions {
-  readonly kind: ExtensionKind
   readonly settings: Readonly<Record<string, SettingValue>>
   readonly files: Readonly<Record<string, string>>
   readonly openFolder: boolean
@@ -103,7 +100,6 @@ export const launch = async (options: LaunchOptions): Promise<Editor> => {
     args: [
       ...(options.openFolder ? [workspace] : []),
       `--extensionDevelopmentPath=${repository}`,
-      ...(options.kind === "web" ? ["--extensionDevelopmentKind=web"] : []),
       `--user-data-dir=${join(profile, "u")}`,
       `--extensions-dir=${join(profile, "x")}`,
       "--disable-extensions",
