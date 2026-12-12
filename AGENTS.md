@@ -7,6 +7,16 @@
 - 開発はLinuxかWSLの上で、Nixの開発環境(`nix develop`)で行います。WSLでは、リポジトリをWSLのファイルシステム(`~/`の下)に置きます。
 - Node.js、pnpm、Gitのフック(lefthook)は、`nix develop`と`pnpm install`で揃います。版が合っているかは`pnpm check-env`で確かめます。
 
+## Learning more about Effect
+
+This repository uses the Effect Typescript library.
+
+Before writing any Effect code, first read `node_modules/effect/AGENTS.md`
+**completely**, and follow the links in the file when required.
+
+If you need to learn more about particular Effect apis and concepts that the
+guide doesn't cover, search through the source code in `node_modules/effect/src`.
+
 ## 完了の条件
 
 変更を終える前に、次の2つを実行し、両方が成功することを確かめます。
