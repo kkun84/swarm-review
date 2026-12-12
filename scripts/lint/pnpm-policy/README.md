@@ -8,15 +8,15 @@ pnpmの供給網対策の設定が、消されたり緩められたりしてい�
 
 ## 守る設定
 
-| 設定                 | 値               | 理由                                                                          |
-| -------------------- | ---------------- | ----------------------------------------------------------------------------- |
-| `minimumReleaseAge`  | 10080以上        | 公開から7日未満の版を入れない。乗っ取られた版は数日で取り下げられることが多い |
-| `engineStrict`       | `true`           | `engines`のNode.jsとpnpmの版を強制する                                        |
-| `trustPolicy`        | `no-downgrade`   | 以前より信頼の低い方法で公開された版を拒む                                    |
-| `blockExoticSubdeps` | `true`           | 依存の依存がGitやURLから入るのを拒む                                          |
-| `allowBuilds`        | 下の表のみ`true` | インストールスクリプトを動かすパッケージを限る                                |
+| 設定                 | 値               | 理由                                                                                          |
+| -------------------- | ---------------- | --------------------------------------------------------------------------------------------- |
+| `minimumReleaseAge`  | 10080以上        | 公開から7日未満のバージョンを入れない。乗っ取られたバージョンは数日で取り下げられることが多い |
+| `engineStrict`       | `true`           | `engines`のNode.jsとpnpmのバージョンを強制する                                                |
+| `trustPolicy`        | `no-downgrade`   | 以前より信頼の低い方法で公開されたバージョンを拒む                                            |
+| `blockExoticSubdeps` | `true`           | 依存の依存がGitやURLから入るのを拒む                                                          |
+| `allowBuilds`        | 下の表のみ`true` | インストールスクリプトを動かすパッケージを限る                                                |
 
-`package.json`の`dependencies`、`devDependencies`、`optionalDependencies`と、`pnpm-workspace.yaml`の`overrides`の版は、`1.2.3`の形で完全に固定します。`^`や`~`の範囲を書くと、ロックファイルを作り直した時に、検証していない版が入るためです。
+`package.json`の`dependencies`、`devDependencies`、`optionalDependencies`と、`pnpm-workspace.yaml`の`overrides`のバージョンは、`1.2.3`の形で完全に固定します。`^`や`~`の範囲を書くと、ロックファイルを作り直した時に、検証していないバージョンが入るためです。
 
 コマンドの`--config.<key>`、`--no-frozen-lockfile`などで、設定を一時的に上書きすることも禁止します。
 

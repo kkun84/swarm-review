@@ -83,7 +83,7 @@ pnpm package         # .vsixを作る
 
 ## リリース
 
-`package.json`の`version`を上げ、`v`で始まる同じ版のタグを付けてpushすると、`.vsix`がReleaseに添付されます。Marketplaceには公開しません。
+`package.json`の`version`を上げ、`v`で始まる同じバージョンのタグを付けてpushすると、`.vsix`がReleaseに添付されます。Marketplaceには公開しません。
 
 ## 文書
 

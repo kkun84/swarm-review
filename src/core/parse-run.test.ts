@@ -876,7 +876,7 @@ describe("parseSarif の誤りの場所", () => {
   )
 })
 
-describe("parseSarif のguidの大文字とツールの版", () => {
+describe("parseSarif のguidの大文字とツールのバージョン", () => {
   it("guidの英字は大文字でも読み、大文字と小文字の違いだけのguidは重複として拒む", () => {
     const upper = "ABCDEF00-0000-4000-8000-000000000000"
     const [first] = sampleRun.findings
@@ -897,7 +897,7 @@ describe("parseSarif のguidの大文字とツールの版", () => {
     })
   })
 
-  it("ツールの版が無ければ空の文字列にし、書き出す時はSARIFのスキーマを示す", () => {
+  it("ツールのバージョンが無ければ空の文字列にし、書き出す時はSARIFのスキーマを示す", () => {
     const parsed = parseEdited(["runs", 0, "tool", "driver", "version"], DELETE)
     assert(parsed.ok)
     expect(parsed.run.tool.version).toBe("")

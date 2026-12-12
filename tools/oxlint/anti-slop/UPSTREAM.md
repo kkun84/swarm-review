@@ -5,7 +5,7 @@
 - 上流のコミット: `63dbb09f73438e550a6991dc6d778f979ffbf183`
 - 写した元: 上流の`skills/install-anti-slop/assets/anti-slop/`。上流の`src/`からテストのファイル(`*.test.ts`)を除いたものと同じ内容です
 - `LICENSE`: 上流のリポジトリの直下のMITライセンスをそのまま置いています。`vendor/eslint-stylistic/`には、ESLint Stylisticのライセンスと、その写しの記録が上流のまま入っています
-- 読み込み: `.oxlintrc.json`の`jsPlugins`が、汎用のルールを`index.ts`から、Effect用のルールを`effect/index.ts`から読みます。ルールが使う`@oxlint/plugins`は、oxlintと同じ版に固定しています
+- 読み込み: `.oxlintrc.json`の`jsPlugins`が、汎用のルールを`index.ts`から、Effect用のルールを`effect/index.ts`から読みます。ルールが使う`@oxlint/plugins`は、oxlintと同じバージョンに固定しています
 
 ## 写しに手を入れない
 

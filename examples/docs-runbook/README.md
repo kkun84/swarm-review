@@ -36,7 +36,7 @@ docs-runbook/
 | `ambiguity`   | `docs/runbook.md` | 17     | 「必要に応じて」では、どんな時に戻すかが決まらない                     |
 | `ambiguity`   | `docs/faq.md`     | 5      | 「しばらく」では、何分待つかが決まらない                               |
 | `procedure`   | `docs/runbook.md` | 11     | `./deploy.sh`を、どのディレクトリで実行するかが書いていない            |
-| `procedure`   | `docs/runbook.md` | 15〜17 | 前の版に戻す手順が書いていない                                         |
+| `procedure`   | `docs/runbook.md` | 15〜17 | 前のバージョンに戻す手順が書いていない                                 |
 
 `docs/runbook.md`の3〜6行に対して、作業に要る権限が書いていないという`procedure`の指摘が出ることもあります。`procedure`の観点は手順書だけを見るので、`design.md`と`faq.md`には出ないはずです。
 

@@ -17,7 +17,7 @@ updates:
       # Node.jsの型はNode.js 24に合わせる。Node.jsを上げるときに一緒に上げる。
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
-      # VS Codeの型は、最低の対応版(engines.vscode)を上げるときに一緒に上げる。
+      # VS Codeの型は、最低の対応バージョン(engines.vscode)を上げるときに一緒に上げる。
       - dependency-name: "@types/vscode"
 
   - package-ecosystem: github-actions

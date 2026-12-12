@@ -5,7 +5,7 @@
 ## 環境
 
 - 開発はLinuxかWSLの上で、Nixの開発環境(`nix develop`)で行います。WSLでは、リポジトリをWSLのファイルシステム(`~/`の下)に置きます。
-- Node.js、pnpm、Gitのフック(lefthook)は、`nix develop`と`pnpm install`で揃います。版が合っているかは`pnpm check-env`で確かめます。
+- Node.js、pnpm、Gitのフック(lefthook)は、`nix develop`と`pnpm install`で揃います。バージョンが合っているかは`pnpm check-env`で確かめます。
 
 ## Learning more about Effect
 
@@ -42,7 +42,7 @@ guide doesn't cover, search through the source code in `node_modules/effect/src`
 | 層の向きと、Node.jsの組み込みモジュールを使える場所                                         | fallowの`boundaries`と`architecture.rules.json`                                                   |
 | `src/core`と`src/services`で`Date.now`と`Math.random`を使わない                             | oxlintの`no-restricted-properties`                                                                |
 | 型付きのエラーを握りつぶすEffectの関数を使わない(テストと`commands.ts`の`catchCause`を除く) | oxlintの`no-restricted-properties`                                                                |
-| 依存関係の版を完全に固定し、`pnpm-workspace.yaml`の供給網対策を緩めない                     | `scripts/lint/pnpm-policy`                                                                        |
+| 依存関係のバージョンを完全に固定し、`pnpm-workspace.yaml`の供給網対策を緩めない             | `scripts/lint/pnpm-policy`                                                                        |
 | Effectの診断を含めて型検査する                                                              | `pnpm typecheck`(`@effect/tsgo`)                                                                  |
 | `pnpm check`の検査を、CIでも1つずつのステップで動かす                                       | `scripts/ci-steps.test.ts`                                                                        |
 | `docs/review-run-format.md`と`SKILL.md`のJSONの例が、実装で読める                           | `scripts/docs-examples.test.ts`                                                                   |

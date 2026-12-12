@@ -20,7 +20,7 @@ describe("runId", () => {
     expect(earlier.localeCompare(later)).toBeLessThan(0)
   })
 
-  it("UUID v4の版と変種のビットを立てる", () => {
+  it("UUID v4のバージョンと変種のビットを立てる", () => {
     expect(uuidFromBytes(Array.from({ length: 16 }, () => 0xff))).toBe("ffffffff-ffff-4fff-bfff-ffffffffffff")
     expect(uuidFromBytes(Array.from({ length: 16 }, () => 0))).toBe("00000000-0000-4000-8000-000000000000")
   })
