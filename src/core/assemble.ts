@@ -2,35 +2,25 @@ import type { DiffSpec } from "./diff-spec.ts"
 import type { FindingDraft } from "./findings.ts"
 import { DIFF_FILE, type Manifest } from "./manifest.ts"
 import { joinPath } from "./paths.ts"
-import {
-  diffPair,
-  pairWithAfter,
-  snapshotPath,
-  type DiffInfo,
-  type DiffPair,
-  type DiffSide,
-  type Finding,
-  type ReviewRun
-} from "./review-run.ts"
+import { diffPair, pairWithAfter, type DiffInfo, type DiffPair, type DiffSide, type Finding, type ReviewRun } from "./review-run.ts"
 
-export interface SnapshotLocation {
+export interface ArtifactLocation {
   readonly side: DiffSide | undefined
   readonly path: string
 }
 
-export interface SnapshotNeed {
-  readonly location: SnapshotLocation
+export interface ArtifactNeed {
+  readonly location: ArtifactLocation
   readonly file: string
-  readonly snapshot: string
   readonly sources: ReadonlyArray<string>
 }
 
-export interface LoadedSnapshot extends SnapshotNeed {
-  readonly text: string
+export interface LoadedArtifact extends ArtifactNeed {
+  readonly contents: string
 }
 
-export interface SnapshotPlan {
-  readonly needs: ReadonlyArray<SnapshotNeed>
+export interface ArtifactPlan {
+  readonly needs: ReadonlyArray<ArtifactNeed>
   readonly findingAt: ReadonlyArray<number>
   readonly pairs: ReadonlyArray<DiffPair>
 }
@@ -42,31 +32,33 @@ export type Subject =
 const rootOf = (subject: Subject, side: DiffSide | undefined): string =>
   subject.kind === "diff" && side !== undefined ? subject.spec.folders[side] : ""
 
-export const planSnapshots = (subject: Subject, drafts: ReadonlyArray<FindingDraft>): SnapshotPlan => {
+const keyOf = (location: ArtifactLocation): string => `${location.side ?? ""}/${location.path}`
+
+export const planArtifacts = (subject: Subject, drafts: ReadonlyArray<FindingDraft>): ArtifactPlan => {
   const changeList = subject.kind === "diff" ? subject.spec.changes : []
-  const needs = new Map<string, { readonly location: SnapshotLocation; readonly sources: Array<string> }>()
+  const needs = new Map<string, { readonly location: ArtifactLocation; readonly sources: Array<string> }>()
 
-  const need = (location: SnapshotLocation, source: string): string => {
-    const snapshot = snapshotPath(location.side, location.path)
-    const found = needs.get(snapshot) ?? { location, sources: [] }
+  const need = (location: ArtifactLocation, source: string): string => {
+    const key = keyOf(location)
+    const found = needs.get(key) ?? { location, sources: [] }
     found.sources.push(source)
-    needs.set(snapshot, found)
+    needs.set(key, found)
 
-    return snapshot
+    return key
   }
 
   const changes = new Set<number>()
 
-  const findingSnapshots = drafts.map((draft) => {
-    const snapshot = need(draft.location, draft.source)
+  const findingKeys = drafts.map((draft) => {
+    const key = need(draft.location, draft.source)
     const at = pairWithAfter(changeList, draft.location.path)
 
     if (at !== undefined) changes.add(at)
 
-    return snapshot
+    return key
   })
 
-  const changeSnapshots = [...changes].flatMap((at) => {
+  const changeKeys = [...changes].flatMap((at) => {
     const change = changeList[at]
     const source = `${DIFF_FILE}: changes[${at}]`
 
@@ -82,12 +74,12 @@ export const planSnapshots = (subject: Subject, drafts: ReadonlyArray<FindingDra
   })
 
   const ordered = [...needs.keys()].toSorted()
-  const indexOf = new Map(ordered.map((snapshot, at) => [snapshot, at]))
-  const position = (snapshot: string | null): number | null => (snapshot === null ? null : (indexOf.get(snapshot) ?? null))
+  const indexOf = new Map(ordered.map((key, at) => [key, at]))
+  const position = (key: string | null): number | null => (key === null ? null : (indexOf.get(key) ?? null))
 
   return {
-    needs: ordered.flatMap((snapshot) => {
-      const found = needs.get(snapshot)
+    needs: ordered.flatMap((key) => {
+      const found = needs.get(key)
 
       return found === undefined
         ? []
@@ -95,13 +87,12 @@ export const planSnapshots = (subject: Subject, drafts: ReadonlyArray<FindingDra
             {
               location: found.location,
               file: joinPath(rootOf(subject, found.location.side), found.location.path),
-              snapshot,
               sources: found.sources
             }
           ]
     }),
-    findingAt: findingSnapshots.map((snapshot) => indexOf.get(snapshot) ?? 0),
-    pairs: changeSnapshots
+    findingAt: findingKeys.map((key) => indexOf.get(key) ?? 0),
+    pairs: changeKeys
       .flatMap((change) => {
         const pair = diffPair(change.status, position(change.before), position(change.after))
 
@@ -114,8 +105,8 @@ export const planSnapshots = (subject: Subject, drafts: ReadonlyArray<FindingDra
 export interface AssembleInput {
   readonly manifest: Manifest
   readonly subject: Subject
-  readonly plan: SnapshotPlan
-  readonly snapshots: ReadonlyArray<LoadedSnapshot>
+  readonly plan: ArtifactPlan
+  readonly loaded: ReadonlyArray<LoadedArtifact>
   readonly findings: ReadonlyArray<FindingDraft & { readonly guid: string }>
   readonly help: ReadonlyMap<string, string>
   readonly endTime: string
@@ -124,7 +115,7 @@ export interface AssembleInput {
 
 const diffInfo = ({ before, after }: DiffSpec, pairs: ReadonlyArray<DiffPair>): DiffInfo => ({ before, after, pairs })
 
-export const assemble = ({ manifest, subject, plan, snapshots, findings, help, endTime, missing }: AssembleInput): ReviewRun => {
+export const assemble = ({ manifest, subject, plan, loaded, findings, help, endTime, missing }: AssembleInput): ReviewRun => {
   const assembled: ReadonlyArray<Finding> = findings.map((finding, at) => ({
     guid: finding.guid,
     criterionId: finding.criterionId,
@@ -140,7 +131,7 @@ export const assemble = ({ manifest, subject, plan, snapshots, findings, help, e
     endTime,
     successful: missing.length === 0,
     criteria: manifest.criteria.map(({ id, name }) => ({ id, name, help: help.get(id) ?? "", completed: !missing.includes(id) })),
-    artifacts: snapshots.map((snapshot) => ({ side: snapshot.location.side, path: snapshot.location.path, contents: snapshot.text })),
+    artifacts: loaded.map(({ location, contents }) => ({ side: location.side, path: location.path, contents })),
     findings: assembled
   }
 

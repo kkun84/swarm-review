@@ -62,7 +62,7 @@ const region = (finding: RawRun["findings"][number]): Region => {
   }
 }
 
-export const contentsOf = (path: string): string => `// ${path}\n`
+const contentsOf = (path: string): string => `// ${path}\n`
 
 interface Layout {
   readonly artifacts: ReadonlyArray<Artifact>

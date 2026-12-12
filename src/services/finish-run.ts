@@ -1,5 +1,5 @@
 import { DateTime, Effect } from "effect"
-import { assemble, planSnapshots, type LoadedSnapshot, type SnapshotNeed } from "../core/assemble.ts"
+import { assemble, planArtifacts, type LoadedArtifact, type ArtifactNeed } from "../core/assemble.ts"
 import { joinPath } from "../core/paths.ts"
 import { renderSarif, resultFile } from "../core/review-run.ts"
 import { uuidFromBytes } from "../core/run-id.ts"
@@ -21,14 +21,14 @@ export interface FinishResult {
 }
 
 interface Loaded {
-  readonly snapshots: ReadonlyArray<LoadedSnapshot>
+  readonly loaded: ReadonlyArray<LoadedArtifact>
   readonly problems: ReadonlyArray<string>
 }
 
-const loadNeed = Effect.fn("loadNeed")(function* (need: SnapshotNeed) {
+const loadNeed = Effect.fn("loadNeed")(function* (need: ArtifactNeed) {
   const store = yield* FileStore
   const where = `${stateName(need.location.side)}の${need.location.path}`
-  const problemAt = (text: string): Loaded => ({ snapshots: [], problems: need.sources.map((source) => `${source}: ${text}`) })
+  const problemAt = (text: string): Loaded => ({ loaded: [], problems: need.sources.map((source) => `${source}: ${text}`) })
 
   if (!(yield* store.exists(need.file))) {
     return problemAt(`${where}がありません(${need.file})`)
@@ -38,7 +38,7 @@ const loadNeed = Effect.fn("loadNeed")(function* (need: SnapshotNeed) {
     Effect.map((bytes): Loaded =>
       isBinary(bytes)
         ? problemAt(`${where}はバイナリなので、スナップショットを取れません`)
-        : { snapshots: [{ ...need, text: decodeText(bytes) }], problems: [] }
+        : { loaded: [{ ...need, contents: decodeText(bytes) }], problems: [] }
     ),
     Effect.catchTag("FileAccessFailed", (error) =>
       Effect.succeed(problemAt(`${where}をファイルとして読めません(${need.file}): ${error.detail}`))
@@ -62,7 +62,7 @@ export const finishRun = Effect.fn("finishRun")(function* (options: FinishOption
     return yield* new MissingFindings({ criteria: missing })
   }
 
-  const plan = planSnapshots(subject, findings)
+  const plan = planArtifacts(subject, findings)
   const loaded = yield* Effect.forEach(plan.needs, (need) => loadNeed(need))
   const problems = loaded.flatMap((item) => item.problems)
 
@@ -83,8 +83,8 @@ export const finishRun = Effect.fn("finishRun")(function* (options: FinishOption
   )
 
   const endTime = DateTime.formatIso(yield* DateTime.now)
-  const snapshots = loaded.flatMap((item) => item.snapshots)
-  const run = assemble({ manifest, subject, plan, snapshots, findings: withGuids, help, endTime, missing })
+  const artifacts = loaded.flatMap((item) => item.loaded)
+  const run = assemble({ manifest, subject, plan, loaded: artifacts, findings: withGuids, help, endTime, missing })
 
   const file = resultFile(manifest.historyFolder, manifest.runId)
   const temporary = `${file}.tmp`

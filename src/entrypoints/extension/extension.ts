@@ -3,8 +3,7 @@ import { ManagedRuntime } from "effect"
 import { vscodeLayer } from "../../layers/vscode/index.ts"
 import { historyTreeProvider } from "../../layers/vscode/viewer/history-tree.ts"
 import { RunCache } from "../../layers/vscode/viewer/run-cache.ts"
-import { SCHEME, snapshotComments, snapshotContentProvider } from "../../layers/vscode/viewer/snapshot-documents.ts"
-import { snapshotReader } from "../../layers/vscode/viewer/snapshot-reader.ts"
+import { SCHEME, findingComments, artifactContentProvider } from "../../layers/vscode/viewer/artifact-documents.ts"
 import { watchHistory } from "../../layers/vscode/viewer/watch.ts"
 import { commands, refresh, reportFailures, type AppRuntime } from "./commands.ts"
 
@@ -15,11 +14,13 @@ export const activate = (context: vscode.ExtensionContext): void => {
   current = runtime
   const cache = new RunCache()
   const treeProvider = historyTreeProvider(cache)
+  const contentProvider = artifactContentProvider(cache)
   context.subscriptions.push(
-    vscode.workspace.registerTextDocumentContentProvider(SCHEME, snapshotContentProvider(snapshotReader(runtime))),
+    contentProvider,
+    vscode.workspace.registerTextDocumentContentProvider(SCHEME, contentProvider),
     treeProvider,
     vscode.window.createTreeView("swarmReview.history", { treeDataProvider: treeProvider, showCollapseAll: true }),
-    snapshotComments(cache),
+    findingComments(cache),
     watchHistory(() => void runtime.runPromise(refresh(cache).pipe(reportFailures("swarmReview.refresh")))),
     ...commands(cache, context.extension.id).map((command) => command.register(runtime))
   )
