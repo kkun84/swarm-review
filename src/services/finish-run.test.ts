@@ -18,10 +18,6 @@ const workspace: TestOptions["files"] = {
   "src/app/clean.c": "int ok;\n",
   "src/app/logo.png": new Uint8Array([0x89, 0x50, 0, 1]),
   "lib/util.c": "int util;\n",
-  "base/mod.c": "old\n",
-  "base/del.c": "gone\n",
-  "base/old-name.c": "renamed\n",
-  "base/same.c": "same\n",
   "v2/mod.c": "new\n",
   "v2/add.c": "added\n",
   "v2/new-name.c": "renamed!\n",
@@ -41,8 +37,17 @@ interface DiffFile {
 
 type WorkFile = FindingsFile | DiffFile | string
 
+const BEFORE_STATE = `${RUN}/.work/before`
+
+const beforeFiles = {
+  "mod.c": "old\n",
+  "del.c": "gone\n",
+  "old-name.c": "renamed\n",
+  "same.c": "same\n"
+}
+
 const DIFF_SPEC: DiffFile = {
-  before: { path: "base", label: "main (a1b2c3d)" },
+  before: { path: BEFORE_STATE, label: "main (a1b2c3d)" },
   after: { path: "v2" },
   changes: [
     { status: "added", after: "add.c" },
@@ -83,6 +88,12 @@ const review = (
 
     yield* TestClock.adjust("8 minutes")
 
+    if (subject.kind === "diff") {
+      for (const [path, content] of Object.entries(beforeFiles)) {
+        yield* writeFile(`${started.runDirectory}/.work/before/${path}`, content)
+      }
+    }
+
     for (const [path, content] of Object.entries(work)) {
       yield* writeFile(`${started.runDirectory}/${path}`, JSON.stringify(content))
     }
@@ -111,11 +122,7 @@ describe("finishRun", () => {
       })
 
       expect(finished).toStrictEqual(Exit.succeed({ runDirectory: RUN, successful: true, findings: 2, missing: [] }))
-      expect([...files.keys()].filter((path) => path.startsWith(RUN)).toSorted()).toStrictEqual([
-        `${RUN}/criteria/naming.md`,
-        `${RUN}/criteria/security/input.md`,
-        `${RUN}/results.sarif`
-      ])
+      expect([...files.keys()].filter((path) => path.startsWith(RUN)).toSorted()).toStrictEqual([`${RUN}/results.sarif`])
       const parsed = parseSarif(text(files, `${RUN}/results.sarif`) ?? "")
       expect(parsed.ok && parsed.run).toMatchObject({
         kind: "paths",
@@ -123,9 +130,13 @@ describe("finishRun", () => {
         successful: true,
         startTime: "2026-12-11T08:13:00.000Z",
         endTime: "2026-12-11T08:21:00.000Z",
+        criteria: [
+          { id: "naming", name: "命名規則", help: "# 命名規則\n", completed: true },
+          { id: "security/input", name: "入力検証", help: "# 入力検証\n", completed: true }
+        ],
         artifacts: [
-          { uri: "snapshot/lib/util.c", originalPath: "lib/util.c", contents: "int util;\n" },
-          { uri: "snapshot/src/app/main.c", originalPath: "src/app/main.c", contents: "int tmp2;\n" }
+          { side: undefined, path: "lib/util.c", contents: "int util;\n" },
+          { side: undefined, path: "src/app/main.c", contents: "int tmp2;\n" }
         ],
         findings: [
           {
@@ -246,14 +257,14 @@ describe("finishRun の差分", () => {
       expect(parsed.ok && parsed.run).toMatchObject({
         kind: "diff",
         diff: {
-          before: { path: "base", label: "main (a1b2c3d)" },
+          before: { path: BEFORE_STATE, label: "main (a1b2c3d)" },
           after: { path: "v2" },
           pairs: [{ status: "renamed", before: 2, after: 0 }]
         },
         artifacts: [
-          { uri: "snapshot/after/new-name.c", contents: "renamed!\n" },
-          { uri: "snapshot/after/same.c", contents: "same\n" },
-          { uri: "snapshot/before/old-name.c", contents: "renamed\n" }
+          { side: "after", path: "new-name.c", contents: "renamed!\n" },
+          { side: "after", path: "same.c", contents: "same\n" },
+          { side: "before", path: "old-name.c", contents: "renamed\n" }
         ],
         findings: [{ artifactIndex: 0 }, { artifactIndex: 1 }]
       })

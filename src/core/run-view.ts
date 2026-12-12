@@ -29,13 +29,13 @@ const diffFiles = (
     const owner = pairWithAfter(run.diff.pairs, at)
 
     if (owner === undefined) {
-      unpaired.push({ path: run.artifacts[at]?.originalPath ?? "", artifact: at, findings })
+      unpaired.push({ path: run.artifacts[at]?.path ?? "", artifact: at, findings })
     } else {
       byPair.set(owner, [...(byPair.get(owner) ?? []), ...findings])
     }
   }
 
-  const pathOf = (at: number | null): string | undefined => (at === null ? undefined : run.artifacts[at]?.originalPath)
+  const pathOf = (at: number | null): string | undefined => (at === null ? undefined : run.artifacts[at]?.path)
 
   const paired = run.diff.pairs.flatMap((pair, at): ReadonlyArray<FileFindings> => {
     const findings = byPair.get(at) ?? []
@@ -57,7 +57,7 @@ export const filesWithFindings = (run: ReviewRun): ReadonlyArray<FileFindings> =
   return run.artifacts.flatMap((artifact, at) => {
     const findings = grouped.get(at) ?? []
 
-    return findings.length === 0 ? [] : [{ path: artifact.originalPath, artifact: at, findings }]
+    return findings.length === 0 ? [] : [{ path: artifact.path, artifact: at, findings }]
   })
 }
 

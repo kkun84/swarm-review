@@ -1,6 +1,6 @@
 import * as vscode from "vscode"
 import { fitRange, regionToRange } from "../../../core/position.ts"
-import type { Finding, ReviewRun } from "../../../core/review-run.ts"
+import { artifactKey, type Finding, type ReviewRun } from "../../../core/review-run.ts"
 import type { RunCache } from "./run-cache.ts"
 import { parseSnapshotUri, SCHEME, type SnapshotRef } from "./snapshot-uri.ts"
 
@@ -19,7 +19,11 @@ export const snapshotContentProvider = (read: ReadSnapshot): vscode.TextDocument
 })
 
 const findingsOf = (run: ReviewRun, ref: SnapshotRef): ReadonlyArray<Finding> =>
-  run.findings.filter((finding) => run.artifacts[finding.artifactIndex]?.uri === ref.uri)
+  run.findings.filter((finding) => {
+    const artifact = run.artifacts[finding.artifactIndex]
+
+    return artifact !== undefined && artifactKey(artifact) === ref.uri
+  })
 
 const lineLengthsOf = (document: vscode.TextDocument): ReadonlyArray<number> =>
   Array.from({ length: document.lineCount }, (_, line) => document.lineAt(line).text.length)
@@ -56,7 +60,7 @@ const createThread = (
   const { range, outOfRange } = findingRange(document, finding, lineLengths)
   const criterion = run.criteria.find((candidate) => candidate.id === finding.criterionId)
 
-  const body = new vscode.MarkdownString(
+  const body = new vscode.MarkdownString().appendText(
     outOfRange
       ? `${vscode.l10n.t("(The recorded position is outside this file: line {0})", finding.region.startLine)}\n\n${finding.message}`
       : finding.message

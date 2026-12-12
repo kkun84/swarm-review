@@ -1,5 +1,6 @@
 import * as fc from "fast-check"
-import type { Artifact, DiffPair, DiffStatus, Region, ReviewKind, ReviewRun } from "../../core/review-run.ts"
+import { isWithin } from "../../core/paths.ts"
+import type { Artifact, DiffInfo, DiffPair, DiffStatus, Region, ReviewKind, ReviewRun } from "../../core/review-run.ts"
 
 export type RawStatus = DiffStatus | "unchanged"
 
@@ -9,6 +10,7 @@ export interface RawRun {
   readonly criteria: ReadonlyArray<string>
   readonly files: ReadonlyArray<string>
   readonly statuses?: ReadonlyArray<RawStatus>
+  readonly versionControl?: boolean
   readonly findings: ReadonlyArray<{
     readonly criterion: number
     readonly file: number
@@ -22,7 +24,7 @@ export interface RawRun {
 }
 
 const PATHS = ["src/app/main.c", "src/app/util.c", "src/lib/a b.ts", "README.md", "日本語/ファイル.txt", "deep/x/y/z.py"]
-const MESSAGES = ["変数名が役割を表していない。", "**太字**と`code`を含む", "emoji 🙂 と結合文字 é", "改行を\n含む"]
+const MESSAGES = ["変数名が役割を表していない。", "if (a) { b }や{0}、{{を含む", "emoji 🙂 と結合文字 é", "改行を\n含む"]
 
 export const rawRun: fc.Arbitrary<RawRun> = fc.record({
   kind: fc.constantFrom<ReviewKind>("paths", "diff"),
@@ -33,6 +35,7 @@ export const rawRun: fc.Arbitrary<RawRun> = fc.record({
     minLength: 4,
     maxLength: 4
   }),
+  versionControl: fc.boolean(),
   findings: fc.array(
     fc.record({
       criterion: fc.nat(10),
@@ -68,13 +71,13 @@ interface Layout {
 
 const layout = (raw: RawRun): Layout => {
   if (raw.kind !== "diff") {
-    return { artifacts: raw.files.map((path) => ({ uri: `snapshot/${path}`, originalPath: path, contents: contentsOf(path) })), pairs: [] }
+    return { artifacts: raw.files.map((path) => ({ side: undefined, path, contents: contentsOf(path) })), pairs: [] }
   }
 
   const artifacts: Array<Artifact> = []
 
   const push = (name: "before" | "after", path: string): number => {
-    artifacts.push({ uri: `snapshot/${name}/${path}`, originalPath: path, contents: contentsOf(`${name}/${path}`) })
+    artifacts.push({ side: name, path, contents: contentsOf(`${name}/${path}`) })
 
     return artifacts.length - 1
   }
@@ -90,7 +93,12 @@ const layout = (raw: RawRun): Layout => {
 
     if (status === "added") return [{ status, before: null, after: push("after", path) }]
 
-    if (status === "deleted") return [{ status, before: push("before", path), after: null }]
+    if (status === "deleted") {
+      push("before", path)
+
+      return []
+    }
+
     const before = push("before", status === "modified" ? path : `old/${path}`)
 
     return [{ status, before, after: push("after", path) }]
@@ -99,9 +107,21 @@ const layout = (raw: RawRun): Layout => {
   return { artifacts, pairs }
 }
 
+const REPOSITORY = "https://github.com/example/app.git"
+
+const states = (versionControl: boolean): Omit<DiffInfo, "pairs"> =>
+  versionControl
+    ? {
+        before: { path: "v1", label: "v1.0" },
+        after: { path: "v2", label: "main" },
+        beforeRevision: { repositoryUri: REPOSITORY, revisionId: "1111111111111111111111111111111111111111" },
+        afterRevision: { repositoryUri: REPOSITORY, revisionId: "2222222222222222222222222222222222222222", branch: "main" }
+      }
+    : { before: { path: "v1", label: "main" }, after: { path: "v2", label: "作業ツリー" } }
+
 export const toRun = (raw: RawRun): ReviewRun => {
   const { artifacts, pairs } = layout(raw)
-  const findable = artifacts.flatMap((artifact, at) => (raw.kind === "diff" && artifact.uri.startsWith("snapshot/before/") ? [] : [at]))
+  const findable = artifacts.flatMap((artifact, at) => (artifact.side === "before" ? [] : [at]))
 
   const record = {
     tool: { name: "swarm-review", version: "0.1.0" },
@@ -111,7 +131,7 @@ export const toRun = (raw: RawRun): ReviewRun => {
     criteria: raw.criteria.map((id, at) => ({
       id,
       name: `観点 ${id}`,
-      snapshot: `criteria/${id}.md`,
+      help: at === 0 ? `# 観点 ${id}\n\n**太字**の説明\n\n${"`".repeat(4)}c\nif (a) { b }\n${"`".repeat(4)}\n` : "",
       completed: raw.successful || at > 0
     })),
     artifacts,
@@ -126,8 +146,8 @@ export const toRun = (raw: RawRun): ReviewRun => {
   }
 
   return raw.kind === "diff"
-    ? { ...record, kind: raw.kind, diff: { before: { path: "v1" }, after: { path: "v2", label: "作業ツリー" }, pairs } }
-    : { ...record, kind: raw.kind, targets: ["src"] }
+    ? { ...record, kind: raw.kind, diff: { ...states(raw.versionControl === true), pairs } }
+    : { ...record, kind: raw.kind, targets: ["src", ...raw.files.slice(0, 1).filter((path) => !isWithin(path, "src"))].toSorted() }
 }
 
 export const sampleRun: ReviewRun = toRun({

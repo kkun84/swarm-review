@@ -36,7 +36,7 @@ const toCase = (raw: RawDiff): Case => {
   const changes = raw.changes.map((status, at) => pathsOf(status, at))
 
   return {
-    subject: { kind: "diff", spec: { before: { path: "v1" }, after: { path: "v2" }, changes } },
+    subject: { kind: "diff", spec: { before: { path: "v1", label: "main" }, after: { path: "v2" }, changes } },
     drafts: raw.findings.map((finding, at) => ({
       criterionId: "naming",
       level: "warning",
@@ -131,7 +131,7 @@ const manifest: Manifest = {
   startTime: "2026-12-11T08:13:00.000Z",
   targets: ["src"],
   tool: { name: "swarm-review", version: "0.1.0" },
-  criteria: [{ id: "naming", name: "命名", snapshot: "criteria/naming.md", findings: ".work/findings/naming.json" }]
+  criteria: [{ id: "naming", name: "命名", snapshot: ".work/criteria/naming.md", findings: ".work/findings/naming.json" }]
 }
 
 const draft = (location: FindingDraft["location"], source = "findings[0]"): FindingDraft => ({
@@ -165,7 +165,7 @@ describe("planSnapshots", () => {
     const subject: Subject = {
       kind: "diff",
       spec: {
-        before: { path: "base" },
+        before: { path: "base", label: "main" },
         after: { path: "" },
         changes: [
           { status: "renamed", before: "old.c", after: "new.c" },
@@ -182,11 +182,31 @@ describe("planSnapshots", () => {
     expect(plan.pairs).toStrictEqual([{ status: "renamed", before: 1, after: 0 }])
   })
 
+  it("変更の組を、変更後のファイルの添字の順に並べる", () => {
+    const subject: Subject = {
+      kind: "diff",
+      spec: {
+        before: { path: "v1", label: "main" },
+        after: { path: "v2" },
+        changes: [
+          { status: "modified", before: "a.c", after: "a.c" },
+          { status: "modified", before: "b.c", after: "b.c" }
+        ]
+      }
+    }
+
+    const plan = planSnapshots(subject, [draft({ side: "after", path: "b.c" }), draft({ side: "after", path: "a.c" })])
+    expect(plan.pairs).toStrictEqual([
+      { status: "modified", before: 2, after: 0 },
+      { status: "modified", before: 3, after: 1 }
+    ])
+  })
+
   it("copiedの変更後に指摘があれば、コピー元と組にする", () => {
     const subject: Subject = {
       kind: "diff",
       spec: {
-        before: { path: "v1" },
+        before: { path: "v1", label: "main" },
         after: { path: "v2" },
         changes: [
           { status: "modified", before: "a.c", after: "a.c" },
@@ -214,6 +234,7 @@ describe("assemble", () => {
       plan,
       snapshots: plan.needs.map((need) => Object.assign({ text: "int main(void);\n" }, need)),
       findings: drafts.map((finding) => Object.assign({ guid: "g0" }, finding)),
+      help: new Map([["naming", "# 命名\n"]]),
       endTime: "2026-12-11T08:20:00.000Z",
       missing: ["naming"]
     })
@@ -225,8 +246,8 @@ describe("assemble", () => {
       startTime: manifest.startTime,
       endTime: "2026-12-11T08:20:00.000Z",
       successful: false,
-      criteria: [{ id: "naming", name: "命名", snapshot: "criteria/naming.md", completed: false }],
-      artifacts: [{ uri: "snapshot/src/b.c", originalPath: "src/b.c", contents: "int main(void);\n" }],
+      criteria: [{ id: "naming", name: "命名", help: "# 命名\n", completed: false }],
+      artifacts: [{ side: undefined, path: "src/b.c", contents: "int main(void);\n" }],
       findings: [{ guid: "g0", criterionId: "naming", level: "error", message: "m", artifactIndex: 0, region: { startLine: 2 } }]
     })
   })
@@ -247,6 +268,7 @@ describe("assemble", () => {
       plan,
       snapshots: plan.needs.map((need) => Object.assign({ text: "" }, need)),
       findings: drafts.map((finding) => Object.assign({ guid: "g0" }, finding)),
+      help: new Map(),
       endTime: "2026-12-11T08:20:00.000Z",
       missing: []
     })

@@ -175,7 +175,7 @@ const childrenOf = (cache: RunCache, node: HistoryNode | undefined): ReadonlyArr
 const findingItem = (node: Extract<HistoryNode, { kind: "finding" }>): vscode.TreeItem => {
   const item = new vscode.TreeItem(findingLabel(node.entry, node.finding), vscode.TreeItemCollapsibleState.None)
   item.description = vscode.l10n.t("line {0}", node.finding.region.startLine)
-  item.tooltip = new vscode.MarkdownString(node.finding.message)
+  item.tooltip = new vscode.MarkdownString().appendText(node.finding.message)
   item.iconPath = new vscode.ThemeIcon(levelIcon[node.finding.level])
   item.command = { command: OPEN_COMMAND, title: vscode.l10n.t("Open"), arguments: [{ ...node.target, finding: node.finding.guid }] }
 

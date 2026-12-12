@@ -1,6 +1,6 @@
 # Pythonの在庫管理(python-inventory)
 
-在庫を管理するPythonのコードを、4つの観点でレビューするサンプルです。ファイルやフォルダを指定するレビューと差分のレビュー、サブフォルダに置いた観点を試せます。
+在庫を管理するPythonのコードを、4つの観点でレビューするサンプルです。ファイルやフォルダを指定するレビューと、サブフォルダに置いた観点を試せます。
 
 ## 中身
 
@@ -15,8 +15,6 @@ python-inventory/
     repository.py            4観点の問題を全部含む
     report.py                命名、エラー処理、リソースの問題を含む
     money.py                 問題の無いファイル。指摘が無いので、結果にスナップショットが残らない
-  diff/v1/inventory/         差分レビューの変更前
-  diff/v2/inventory/         差分レビューの変更後
 ```
 
 ## 試し方
@@ -27,7 +25,6 @@ python-inventory/
 | ------------------ | -------------------------------------------------- |
 | ファイルのレビュー | `/swarm-review src/inventory/report.py`            |
 | フォルダのレビュー | `/swarm-review src`                                |
-| 差分のレビュー     | `/swarm-review diff/v1 diff/v2 の差分`             |
 | 観点を絞る         | `/swarm-review src 観点はreview-criteria/security` |
 
 ## 出るはずの指摘
@@ -50,19 +47,8 @@ python-inventory/
 
 `src/inventory/money.py`には指摘が出ないはずです。
 
-### 差分のレビュー(`diff/v1`と`diff/v2`)
-
-| 観点                     | ファイル                  | 行   | 内容                                             |
-| ------------------------ | ------------------------- | ---- | ------------------------------------------------ |
-| `naming`                 | `inventory/repository.py` | 15   | 1文字の名前`d`                                   |
-| `security/sql-injection` | `inventory/repository.py` | 15   | `LIKE`の条件にf文字列で`keyword`を埋め込んでいる |
-| `resource`               | `inventory/export.py`     | 5〜7 | `open()`を`with`で使っていない                   |
-
-`repository.py`は変更、`export.py`は追加、`legacy.py`は削除のファイルです。指摘は変更後のファイルにだけ付きます。削除した`legacy.py`と、変更後で直った`find_by_name`の問題には、指摘が出ないはずです。
-
 ## 確かめやすいこと
 
 - 観点の外の指摘が混ざらないか。例えば、命名の観点のサブエージェントが、SQLインジェクションを指摘していないか
 - 観点ファイルの「指摘しないもの」が守られるか。例えば、内包表記の`i`、`n`、`s`と、`except ... as e`の`e`が命名で指摘されていないか
 - 履歴ビューで、レビュー後に元のファイルを編集しても、指摘の位置がずれないか
-- 差分ビューで、変更後の側に指摘が出るか

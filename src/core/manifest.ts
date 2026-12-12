@@ -7,6 +7,7 @@ export const WORK_DIR = ".work"
 export const MANIFEST_FILE = `${WORK_DIR}/manifest.json`
 export const FINDINGS_DIR = `${WORK_DIR}/findings`
 export const DIFF_FILE = `${WORK_DIR}/diff.json`
+export const CRITERIA_DIR = `${WORK_DIR}/criteria`
 
 export interface ManifestCriterion {
   readonly id: string
@@ -42,7 +43,7 @@ const readCriterion = (value: unknown, path: string): Read<ManifestCriterion> =>
     return {
       id: yield* nonEmptyString(json["id"], `${path}.id`),
       name: yield* string(json["name"], `${path}.name`),
-      snapshot: yield* pathUnder(json["snapshot"], "criteria", `${path}.snapshot`),
+      snapshot: yield* pathUnder(json["snapshot"], CRITERIA_DIR, `${path}.snapshot`),
       findings: yield* pathUnder(json["findings"], FINDINGS_DIR, `${path}.findings`)
     }
   })

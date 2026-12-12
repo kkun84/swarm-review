@@ -16,7 +16,7 @@ const jsonBlockAfter = (path: string, heading: string): string => {
   return start === -1 ? "" : section.slice(start + "```json\n".length, section.indexOf("\n```", start))
 }
 
-const CRITERION = { id: "naming", name: "命名", snapshot: "criteria/naming.md", findings: ".work/findings/naming.json" }
+const CRITERION = { id: "naming", name: "命名", snapshot: ".work/criteria/naming.md", findings: ".work/findings/naming.json" }
 
 const manifest = parseManifest(
   JSON.stringify({
@@ -33,6 +33,21 @@ describe("文書の例", () => {
     expect(parseSarif(jsonBlockAfter("docs/review-run-format.md", "## results.sarifの例"))).toMatchObject({ ok: true })
   })
 
+  it("docs/review-run-format.mdの差分の例を、読み手が開ける", () => {
+    expect(parseSarif(jsonBlockAfter("docs/review-run-format.md", "## 差分のレビュー"))).toMatchObject({
+      ok: true,
+      run: {
+        kind: "diff",
+        diff: {
+          pairs: [
+            { status: "renamed", before: 2, after: 0 },
+            { status: "modified", before: 3, after: 1 }
+          ]
+        }
+      }
+    })
+  })
+
   it("SKILL.mdの指摘ファイルの例を、finishが受け付ける", () => {
     const example = jsonBlockAfter("skills/swarm-review/SKILL.md", "指摘ファイルの形式").replace('"<criteria[].id>"', `"${CRITERION.id}"`)
     assert(manifest.ok)
@@ -40,6 +55,11 @@ describe("文書の例", () => {
   })
 
   it("SKILL.mdの変更の一覧の例を、finishが受け付ける", () => {
-    expect(parseDiffSpec(jsonBlockAfter("skills/swarm-review/SKILL.md", "`diffFile`に、次の形のJSONを書く"))).toMatchObject({ ok: true })
+    expect(
+      parseDiffSpec(
+        jsonBlockAfter("skills/swarm-review/SKILL.md", "`diffFile`に、次の形のJSONを書く"),
+        ".review-history/20261211T081300Z-3fa9/.work"
+      )
+    ).toMatchObject({ ok: true })
   })
 })

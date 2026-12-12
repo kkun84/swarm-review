@@ -1,7 +1,7 @@
 import { Array as Arr, Effect, Order } from "effect"
 import { parseSarif } from "../core/parse-run.ts"
 import { baseName, isDirectChild, joinPath } from "../core/paths.ts"
-import { RESULTS_FILE, type ReviewRun } from "../core/review-run.ts"
+import { artifactKey, RESULTS_FILE, type ReviewRun } from "../core/review-run.ts"
 import { decodeText } from "../core/text.ts"
 import { FileAccessFailed, NotARun } from "./errors.ts"
 import { FileStore, Settings } from "./ports.ts"
@@ -57,7 +57,7 @@ const runDirectory = Effect.fn("runDirectory")(function* (directory: string) {
   return isDirectChild(directory, yield* historyRoot) ? directory : yield* new NotARun({ directory })
 })
 
-export const readSnapshot = Effect.fn("readSnapshot")(function* (directory: string, uri: string) {
+export const readSnapshot = Effect.fn("readSnapshot")(function* (directory: string, key: string) {
   const run = yield* runDirectory(directory)
   const entry = yield* loadEntry(run, baseName(run))
   const results = joinPath(run, RESULTS_FILE)
@@ -70,10 +70,10 @@ export const readSnapshot = Effect.fn("readSnapshot")(function* (directory: stri
     return yield* new FileAccessFailed({ path: results, detail: entry.reason })
   }
 
-  const artifact = entry.run.artifacts.find((candidate) => candidate.uri === uri)
+  const artifact = entry.run.artifacts.find((candidate) => artifactKey(candidate) === key)
 
   return artifact === undefined
-    ? yield* new FileAccessFailed({ path: results, detail: `artifactsに${uri}がありません` })
+    ? yield* new FileAccessFailed({ path: results, detail: `artifactsに${key}がありません` })
     : artifact.contents
 })
 

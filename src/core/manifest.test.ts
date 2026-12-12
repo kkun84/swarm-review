@@ -15,7 +15,7 @@ const diff: Manifest = {
   kind: "diff",
   startTime: "2026-12-11T08:13:00.000Z",
   tool: { name: "swarm-review", version: "0.1.0" },
-  criteria: [{ id: "naming", name: "", snapshot: "criteria/naming.md", findings: ".work/findings/naming.json" }]
+  criteria: [{ id: "naming", name: "", snapshot: ".work/criteria/naming.md", findings: ".work/findings/naming.json" }]
 }
 
 const paths: Manifest = { ...diff, kind: "paths", targets: ["src", "/abs/lib", "../shared"] }
@@ -40,7 +40,7 @@ describe("manifest", () => {
   })
 
   it.each([
-    ['"criteria/naming.md"', '"snapshot/naming.md"', "criteria[0].snapshot"],
+    ['".work/criteria/naming.md"', '"snapshot/naming.md"', "criteria[0].snapshot"],
     ['".work/findings/naming.json"', '"../../../x.json"', "criteria[0].findings"]
   ])("消したり読んだりするパスが決まった場所の外なら拒む(%s → %s)", (from, to, path) => {
     const result = parseManifest(renderManifest(diff).replace(from, to))
@@ -51,9 +51,9 @@ describe("manifest", () => {
 
 describe("manifest の誤りの場所", () => {
   it("決まった場所の外を指すパスは、場所と値を挙げて拒む", () => {
-    expect(parseManifest(renderManifest(diff).replace('"criteria/naming.md"', '"snapshot/naming.md"'))).toStrictEqual({
+    expect(parseManifest(renderManifest(diff).replace('".work/criteria/naming.md"', '"snapshot/naming.md"'))).toStrictEqual({
       ok: false,
-      reason: "criteria[0].snapshot: criteria/の中を指す相対パスではありません(snapshot/naming.md)"
+      reason: "criteria[0].snapshot: .work/criteria/の中を指す相対パスではありません(snapshot/naming.md)"
     })
   })
 
@@ -61,7 +61,7 @@ describe("manifest の誤りの場所", () => {
 
   const withCriterion = (field: string, value: unknown) => ({
     ...written,
-    criteria: [{ id: "naming", name: "", snapshot: "criteria/naming.md", findings: ".work/findings/naming.json", [field]: value }]
+    criteria: [{ id: "naming", name: "", snapshot: ".work/criteria/naming.md", findings: ".work/findings/naming.json", [field]: value }]
   })
 
   it.each([
