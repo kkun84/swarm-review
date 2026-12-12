@@ -30,7 +30,7 @@ allowBuilds:
   # comes from a platform package in optionalDependencies.
   lefthook: false
   # Not needed: its install script only downloads the signing binary for
-  # packaging, and this template never signs .vsix files or publishes to the
+  # packaging, and this extension never signs .vsix files or publishes to the
   # Marketplace. Pinned to false so pnpm stops reporting it as an ignored build.
   "@vscode/vsce-sign": false
 

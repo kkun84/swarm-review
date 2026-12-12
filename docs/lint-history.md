@@ -1,6 +1,6 @@
-# lintの設定と、その経緯
+# lintの設定と、その理由
 
-この雛形のlintの設定のうち、既定から変えたものと、その理由を記録します。カスタムlintの経緯は、各ルールのREADME.mdにあります。
+このリポジトリのlintの設定のうち、既定から変えたものと、その理由を記録します。カスタムlintの理由は、各ルールのREADME.mdにあります。
 
 - [ja-space](../scripts/lint/ja-space/README.md)
 - [no-suppress](../scripts/lint/no-suppress/README.md)
@@ -27,11 +27,11 @@ Effectのタグ付きの型は`_tag`で判別するので、この名前は避�
 
 ### `no-restricted-properties`: `src/core`と`src/services`で`Date.now`と`Math.random`を禁止
 
-時刻と乱数をテストで固定できるように、時刻はEffectの`Clock`から、乱数は`ports.ts`の`Entropy`から取ります。以前は`AGENTS.md`の文章だけで求めていたので、規則で強制しました。
+時刻と乱数をテストで固定できるように、時刻はEffectの`Clock`から、乱数は`ports.ts`の`Entropy`から取ります。
 
 ### `no-restricted-properties`: `src/core`と`src/services`で、型付きのエラーを握りつぶすEffectの関数を禁止
 
-`Effect.catch`、`catchCause`、`catchDefect`、`ignore`、`ignoreCause`、`orElseSucceed`、`orDie`、`option`、`result`、`exit`を禁止します。サービスの関数はエラーをそのまま返し、利用者への通知に変えるのは`src/entrypoints/shared/commands.ts`だけにするためです。別のエラーや値に移す時は、`catchTag`で種類を名指しします。テストでは`Effect.exit`で失敗を確かめるので、テストファイルには掛けません。以前は`AGENTS.md`の文章だけで求めていました。
+`Effect.catch`、`catchCause`、`catchDefect`、`ignore`、`ignoreCause`、`orElseSucceed`、`orDie`、`option`、`result`、`exit`を禁止します。サービスの関数はエラーをそのまま返し、利用者への通知に変えるのは`src/entrypoints/shared/commands.ts`だけにするためです。別のエラーや値に移す時は、`catchTag`で種類を名指しします。テストでは`Effect.exit`で失敗を確かめるので、テストファイルには掛けません。
 
 `src/layers`と`src/entrypoints`にも同じ禁止を掛け、`src/entrypoints/shared/commands.ts`では、使っている`catchCause`だけを許しています。`AGENTS.md`の「型付きのエラーを利用者への通知に変えるのは`commands.ts`だけ」という決まりに近づけるためです。ただし、`catchTag`で受けて通知を出す書き方や、`effect/Effect`から関数を直に読む書き方は止められないので、この決まりは`AGENTS.md`の文章にも残しています。
 
@@ -41,7 +41,7 @@ Effectのタグ付きの型は`_tag`で判別するので、この名前は避�
 
 ### 抜け道と書き方の規則
 
-`typescript/no-explicit-any`、`no-empty`、`typescript/no-empty-function`、`complexity`(上限15)、`unicorn/filename-case`(ケバブケース)、`import/no-default-export`を有効にしました。どれも、有効にした時点で違反はありませんでした。`vitest.config.ts`、`playwright.config.ts`、Playwrightの`globalSetup`は、道具が既定のexportを求めるので、名指しで`import/no-default-export`から外します。`new Function`は、既存の`typescript/no-implied-eval`が止めるので、`no-new-func`は足していません。
+`typescript/no-explicit-any`、`no-empty`、`typescript/no-empty-function`、`complexity`(上限15)、`unicorn/filename-case`(ケバブケース)、`import/no-default-export`を有効にしました。`vitest.config.ts`、`playwright.config.ts`、Playwrightの`globalSetup`は、道具が既定のexportを求めるので、名指しで`import/no-default-export`から外します。`new Function`は、既存の`typescript/no-implied-eval`が止めるので、`no-new-func`は足していません。
 
 次の規則は入れていません。
 
@@ -51,7 +51,7 @@ Effectのタグ付きの型は`_tag`で判別するので、この名前は避�
 
 ### `no-restricted-imports`: テストで`@tanstack/oracles`の`oracleProperty`を直接使うことを禁止
 
-法則には、わざと間違えた答えを拒むことを確かめる`calibrations`が要ります。`@tanstack/oracles`では省略できるので、`src/layers/test/oracles.ts`に`calibrations`を必須の引数にした`oracleProperty`を置き、テストはそちらを使うようにしました。以前は`AGENTS.md`の文章だけで求めていました。
+法則には、わざと間違えた答えを拒むことを確かめる`calibrations`が要ります。`@tanstack/oracles`では省略できるので、`src/layers/test/oracles.ts`に`calibrations`を必須の引数にした`oracleProperty`を置き、テストはそちらを使うようにしました。
 
 ### `no-restricted-properties`: `src`で`JSON.parse`を禁止(`core/json-reader.ts`を除く)
 
@@ -83,23 +83,17 @@ Effectのタグ付きの型は`_tag`で判別するので、この名前は避�
 
 [anti-slop](https://github.com/dmmulroy/anti-slop)のルールを`jsPlugins`で読み込みます。上流はnpmにパッケージを公開していないので、ソースを[tools/oxlint/anti-slop](../tools/oxlint/anti-slop/UPSTREAM.md)に写して使います。汎用のルール(`anti-slop/`)と、Effect用のルール(`anti-slop-effect/`)の両方を読み込み、下の3つを除いて全部をerrorにしています。`oxc/no-accumulating-spread`も、上流の推奨に合わせてerrorにしました。
 
-入れた時点で、既存のコードに856件の違反がありました。
-
-- `require-readable-spacing`の678件は、空行を足す自動修正で直しました
-- 106件は、型の付いた読み取りや名前の付いた型に書き換えて直しました。JSONの読み取りをEffectの`Schema`に変える、`_tag`を持つオブジェクトをエラーのクラスで作る、`filter`と`map`を`flatMap`にまとめる、などです
-- 残りの72件は、下の3つの設定で外しました
-
 #### `anti-slop/require-safety-comment-for-type-assertion`: off
 
-型の決め付けのたびに、理由を書いたコメントを求める規則です。このリポジトリはTypeScriptとJavaScriptにコメントを書かないと決めている([no-comments](../scripts/lint/no-comments/README.md))ので、両方を満たせません。`src`では`as`そのものを禁じています。入れた時点の違反は0件でした。
+型の決め付けのたびに、理由を書いたコメントを求める規則です。このリポジトリはTypeScriptとJavaScriptにコメントを書かないと決めている([no-comments](../scripts/lint/no-comments/README.md))ので、両方を満たせません。`src`では`as`そのものを禁じています。
 
 #### `anti-slop/no-conditional-empty-object-spread`: off
 
-`...(x === undefined ? {} : { x })`の形を禁じる規則です。tsconfigの`exactOptionalPropertyTypes`により、省略できるプロパティに`undefined`を入れられないので、値が無い時はキーごと省く必要があり、この形はそのための書き方です。入れた時点で14件ありました。
+`...(x === undefined ? {} : { x })`の形を禁じる規則です。tsconfigの`exactOptionalPropertyTypes`により、省略できるプロパティに`undefined`を入れられないので、値が無い時はキーごと省く必要があり、この形はそのための書き方です。
 
 #### 型の無いJSONとYAMLを読む関数で、`unknown`と`typeof`の規則を外す
 
-`src/core/json-reader.ts`、`parse-run.ts`、`manifest.ts`、`findings.ts`と、そのテストの`parse-run.test.ts`と`manifest.test.ts`、`scripts/lint/pnpm-policy/rule.ts`で、`no-unknown-parameters`、`no-unknown-returns`、`no-runtime-typeof`、`no-unsafe-dictionary-type`を外しました。入れた時点で58件ありました。
+`src/core/json-reader.ts`、`parse-run.ts`、`manifest.ts`、`findings.ts`と、そのテストの`parse-run.test.ts`と`manifest.test.ts`、`scripts/lint/pnpm-policy/rule.ts`で、`no-unknown-parameters`、`no-unknown-returns`、`no-runtime-typeof`、`no-unsafe-dictionary-type`を外しました。
 
 差分のレビューで、スキルが書く変更の一覧(`.work/diff.json`)を読む`src/core/diff-spec.ts`と、そのテストの`diff-spec.test.ts`も、同じ理由で外しています。
 
@@ -143,7 +137,7 @@ oxlintの`ignorePatterns`の`examples`と同じ理由です。サンプルはど
 
 - `deterministicKeys`: サービスの識別子を、ファイルの場所とクラス名から決まる名前にそろえる
 - `globalDateInEffect`: Effectの中では、日時を`new Date`ではなく`DateTime`で扱う
-- 有効にした時点で違反が無かった診断。`anyUnknownInErrorContext`、`effectTryWithoutCatch`、`strictBooleanExpressions`、`unsafeEffectTypeAssertion`などで、今後の違反を止めるために有効にしています
+- `anyUnknownInErrorContext`、`effectTryWithoutCatch`、`strictBooleanExpressions`、`unsafeEffectTypeAssertion`など: 違反を止めるために有効にしています
 
 次の診断は有効にしていません。
 

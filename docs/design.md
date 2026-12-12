@@ -1,6 +1,6 @@
 # 設計
 
-Swarm Reviewの構成と、その構成にした理由を書く。[vscode-ext-template](https://github.com/kkun84/vscode-ext-template)から作ったので、雛形に由来する決まりもここに残している。
+Swarm Reviewの構成と、その構成にした理由を書く。
 
 ## 目的
 
@@ -131,7 +131,7 @@ rolldownを直接呼ぶ`scripts/build.ts`で、拡張機能の2つのバンド�
 - desktop版は`dist/node/extension.js`にESMで出力する。VS Code 1.100以降は、`"type": "module"`の拡張をESMとして読み込む
 - web版は`dist/web/extension.cjs`にCommonJSで出力する。web版の拡張ホストはESMを読めない。`"type": "module"`のパッケージで拡張子を`.js`にすると、「ESM modules are not supported in the web worker extension host」で起動しない。E2Eで確かめた
 - スキルの書き出しスクリプトは`skills/swarm-review/scripts/swarm-review.mjs`にESMで出力する。生成物なのでGitには入れない
-- `scripts/package.ts`が配布用の`.vsix`を作る。`scripts/check-vsix.ts`が、`.vsix`に`dist`の2ファイル、スキルの2ファイル、文言と説明書以外が入っていないことを検査する。E2Eのdriverが混入すると、この検査で落ちる
+- `scripts/package.ts`が配布用の`.vsix`を作る。`scripts/check-vsix.ts`が、`.vsix`に`dist`の2ファイル、スキルの2ファイル、文言と説明書以外が入っていないことを検査する
 - `budgets.json`に、バンドルの大きさの上限を書く
 
 最低のVS Codeは1.116とする。ESMの読み込みに1.100以降が要り、Node.js 24を同梱している必要がある。そのうえで、CIのLinuxのE2Eが使うnixpkgsのVSCodiumが1.116なので、実際に確かめているバージョンを最低のバージョンにした。`@types/vscode`も1.116に固定し、それより新しいAPIを型の段階で使えなくする。
@@ -174,7 +174,6 @@ rolldownを直接呼ぶ`scripts/build.ts`で、拡張機能の2つのバンド�
 - Nixの`xvfb-run`の画面は標準で640×480なので、ウィンドウが狭く、Swarm Reviewのアイコンはアクティビティバーの「Additional Views」の中に入る。このメニューの項目は、描画から100ミリ秒はマウスのボタンを離す操作を受け付けない(VSCodium 1.116の実装で確認)。そのため、項目はボタンを押してから離すまでを空けてクリックする(`e2e/pages/workbench.ts`の`MENU_CLICK_DELAY_MS`)。空けないと、エディタが暇な時にはクリックが100ミリ秒以内に届き、ビューが開かない
 - 合否は画面に出たもので決める。拡張が保存したファイルのように、利用者が後で開けば見られる結果は、直接読んでよい
 - 準備は、起動前に書くファイルで行う。ユーザー設定は`settings.json`に、開くファイルは一時的なワークスペースに書く。テストは`settings`、`files`、`openFolder`のオプションで指定する
-- 起動後にVS Code APIで準備したいテストが出てきたら、テスト専用の拡張(driver)を`e2e/driver`に足す。driverを使えるのは準備用のフィクスチャだけにし、テスト本体から使えないことをfallowの境界検査で守る。いまの見本のテストには要らないので、雛形には入れていない
 - 内部のデータで合否を決めたいテストは、E2Eではなく結合テストに書く
 - 起動のたびに一時的なユーザーデータを作る。パスは短くする。macOSではソケットのパスが約103文字までのためである
 - `ELECTRON_RUN_AS_NODE`を外してから起動する。他のツールがこれを設定していると、VS CodeがNode.jsとして起動してしまう
@@ -231,11 +230,9 @@ VS Codeの実行ファイルは、環境変数`VSCODE_EXECUTABLE`があればそ
 - Biome。型を使うlintが、TypeScript本体ではなく独自の型推論で動くため
 - `node --test`。Effectの層やTestClockを扱う仕組みが無いため
 - `@vscode/test-cli`とMocha。E2EはPlaywrightに一本化した
-- `gh actions-lock`。この雛形を作った環境では使えず、ハッシュでの固定とDependabotで足りるため
+- `gh actions-lock`。ハッシュでの固定とDependabotで足りるため
 - `@vscode/test-web`。web版の確認は、desktop版のVS Codeのweb版拡張ホストで行う
 - tsdown。型定義の生成など、ライブラリ向けの機能が中心のため
 - 保存の入れ物としてのzipとSQLite。zipは、返信などを足すたびに全体を書き直す必要がある。SQLiteは、スキル側にsqlite3かPythonが要り、中身をテキストエディタで確かめられない。今要る操作(一覧と1回分を開く)はディレクトリで足りる。実行をまたぐ検索が要れば、ディレクトリから作り直せる索引として後から足す
 - 指摘の形式としてのReviewdog Diagnostic Format。2020年から提案の段階のままで、作者もSARIFを標準の候補に挙げている
 - MicrosoftのSARIF Viewer拡張。今のファイルに波線を出す作りで、編集で位置がずれる問題を解決しない。履歴、スナップショット、差分の前後の表示も無い
-- hk。npmで配布されず、使っている安定版のnixpkgsには無いか古いバージョンしか無いので、miseで入れる必要があった。開発環境をNixだけにするため、lefthookに戻した。以前lefthookをやめた理由は、pnpmの`trustPolicy: no-downgrade`が2.2.2を拒んだことだったが、2.2.4は通る
-- mise。hkを入れるためだけに使っていた

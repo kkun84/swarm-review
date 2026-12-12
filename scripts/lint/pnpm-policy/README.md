@@ -26,9 +26,8 @@ pnpmの供給網対策の設定が、消されたり緩められたりしてい�
 
 lefthookは`false`にしています。インストールスクリプトは`lefthook install`を実行するだけで、`pnpm install`の`prepare`が同じことをするためです。本体のバイナリは、`optionalDependencies`のプラットフォームごとのパッケージから入ります。
 
-`@vscode/vsce-sign`は`false`にしています。署名はMarketplaceへの公開で使うもので、この雛形は公開しないためです。
+`@vscode/vsce-sign`は`false`にしています。署名はMarketplaceへの公開で使うもので、この拡張機能は公開しないためです。
 
 ## 経緯
 
 - インストールが通らないとき、設定を緩めて通すのは手軽ですが、供給網対策が黙って外れます。設定はコマンドの引数でも上書きできるので、引数も検査します。
-- `trustPolicy: no-downgrade`がlefthook 2.2.2を拒み、2.2.1に留めていました。フックの管理を一度hkに移しましたが、開発環境をNixだけにするため、lefthookに戻しました。2.2.4は`trustPolicy`を通ります。

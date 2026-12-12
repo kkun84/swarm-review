@@ -26,8 +26,6 @@
 
 ## 構成
 
-[vscode-ext-template](https://github.com/kkun84/vscode-ext-template)から作りました。
-
 | 分類             | 採用したもの                                                                                                                 |
 | ---------------- | ---------------------------------------------------------------------------------------------------------------------------- |
 | 言語とライブラリ | TypeScript 7、Effect 4                                                                                                       |
@@ -65,17 +63,6 @@ pnpm package         # .vsixを作る
 - 全件は時間がかかるので、毎回は動かしません。手元とPRでは`pnpm mutation:diff`（`mutator --since origin/main --include-test-changes`）で、変えた行と、変えたテストが届くコードだけを動かします
 - 全件は`.github/workflows/mutation.yml`が1日1回動かし、スコアをジョブの概要に書きます。手動でも動かせます
 - 検出できなかったミュータントの扱いは、[AGENTS.md](AGENTS.md)の完了の条件と[docs/design.md](docs/design.md)のミューテーションテストの節にあります
-
-### やめるとき
-
-次を消し、`pnpm remove @mizchi/mutator`を実行します。
-
-- `package.json`の`mutation`と`mutation:diff`
-- `.github/workflows/ci.yml`の`Mutation tests (changed lines)`と`fetch-depth: 0`、`.github/workflows/mutation.yml`の`Mutation tests (all)`
-- `scripts/lint/no-suppress/rule.ts`の`mutator-disable`と`Stryker disable`、そのテストとREADMEの記述（残しても害はない）
-- `mutator.config.json`と`mutator.accepted.json`
-- `.mutator`の除外（`.gitignore`、`.oxlintrc.json`、`.rumdl.toml`、`.fallowrc.json`、`scripts/lint/shared/files.ts`）
-- `AGENTS.md`の完了の条件、`docs/design.md`、このREADMEにあるミューテーションテストの記述
 
 ## Web版をやめるとき
 
