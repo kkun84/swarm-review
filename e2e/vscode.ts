@@ -6,15 +6,29 @@ import { _electron as electron, type ElectronApplication, type Page } from "@pla
 
 const CLOSE_TIMEOUT_MS = 10_000
 
-const closeWithin = async (app: ElectronApplication, timeout: number): Promise<void> => {
+const closeWithin = async (app: ElectronApplication, timeout: number): Promise<boolean> => {
   const closed = app.close().then(
     () => true,
     () => false
   )
-  if (!(await Promise.race([closed, delay(timeout, false)]))) {
-    app.process().kill("SIGKILL")
-    await closed
+  if (await Promise.race([closed, delay(timeout, false)])) {
+    return true
   }
+  app.process().kill("SIGKILL")
+  await closed
+  return false
+}
+
+const OUTPUT_TAIL_CHARS = 8000
+
+const recordOutput = (app: ElectronApplication): (() => string) => {
+  let output = ""
+  const append = (chunk: unknown): void => {
+    output = `${output}${String(chunk)}`.slice(-OUTPUT_TAIL_CHARS)
+  }
+  app.process().stdout?.on("data", append)
+  app.process().stderr?.on("data", append)
+  return () => output
 }
 
 export type ExtensionKind = "desktop" | "web"
@@ -90,12 +104,17 @@ export const launch = async (options: LaunchOptions): Promise<Editor> => {
       "--locale=en"
     ]
   })
+  const output = recordOutput(app)
   return {
     app,
     window: await app.firstWindow(),
     workspace,
     close: async () => {
-      await closeWithin(app, CLOSE_TIMEOUT_MS)
+      if (!(await closeWithin(app, CLOSE_TIMEOUT_MS))) {
+        process.stderr.write(
+          `エディタが${CLOSE_TIMEOUT_MS}ミリ秒で閉じなかったので、プロセスを終了しました。エディタの出力の末尾:\n${output()}\n`
+        )
+      }
       await rm(profile, { recursive: true, force: true, maxRetries: 3 })
     }
   }
