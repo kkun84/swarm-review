@@ -271,9 +271,6 @@ const maskUrls = (chars: string[], active: boolean[]): void => {
   const text = chars.join("")
   for (const match of text.matchAll(URL_PATTERN)) {
     const start = match.index
-    if (start === undefined) {
-      continue
-    }
     for (let i = start; i < start + match[0].length; i += 1) {
       active[i] = false
     }

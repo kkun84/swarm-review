@@ -1,4 +1,4 @@
-import { Clock, Effect } from "effect"
+import { DateTime, Effect } from "effect"
 import { assemble } from "../core/assemble.ts"
 import { parseFindings, type FindingDraft } from "../core/findings.ts"
 import { MANIFEST_FILE, parseManifest, WORK_DIR, type Manifest } from "../core/manifest.ts"
@@ -67,7 +67,7 @@ export const finishRun = Effect.fn("finishRun")(function* (options: FinishOption
   const withGuids = yield* Effect.forEach(findings, (finding) =>
     entropy.bytes(16).pipe(Effect.map((bytes) => ({ ...finding, guid: uuidFromBytes(bytes) })))
   )
-  const endTime = new Date(yield* Clock.currentTimeMillis).toISOString()
+  const endTime = DateTime.formatIso(yield* DateTime.now)
   const { run, unusedSnapshots } = assemble({ manifest, findings: withGuids, endTime, missing })
 
   yield* Effect.forEach(unusedSnapshots, (snapshot) => store.remove(joinPath(runDirectory, snapshot)), { discard: true })
