@@ -66,7 +66,7 @@ const kindLabel = (run: ReviewRun): string => ({ paths: vscode.l10n.t("Files"), 
 
 const pathLabel = (path: string): string => (path === "" ? "." : path)
 
-const stateLabel = (state: DiffState): string => state.label ?? pathLabel(state.path)
+const stateLabel = (state: DiffState): string => state.label ?? state.revision?.revisionId ?? pathLabel(state.path)
 
 const subjectLabel = (run: ReviewRun): string =>
   run.kind === "diff" ? `${stateLabel(run.diff.before)} → ${stateLabel(run.diff.after)}` : run.targets.map(pathLabel).join(", ")

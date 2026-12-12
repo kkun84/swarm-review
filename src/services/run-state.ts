@@ -2,7 +2,7 @@ import { Effect } from "effect"
 import type { Subject } from "../core/assemble.ts"
 import { parseDiffSpec, type DiffSpec } from "../core/diff-spec.ts"
 import { parseFindings, type FindingDraft } from "../core/findings.ts"
-import { DIFF_FILE, MANIFEST_FILE, parseManifest, WORK_DIR, type Manifest } from "../core/manifest.ts"
+import { DIFF_FILE, MANIFEST_FILE, parseManifest, type Manifest } from "../core/manifest.ts"
 import { joinPath } from "../core/paths.ts"
 import type { DiffSide } from "../core/review-run.ts"
 import { decodeText } from "../core/text.ts"
@@ -37,7 +37,7 @@ export const readSubject = Effect.fn("readSubject")(function* (runDirectory: str
     return { subject: undefined, errors: [`${DIFF_FILE}: ありません。比べる2つの状態と、変更の一覧を書いてください`] }
   }
 
-  const parsed = parseDiffSpec(decodeText(yield* store.read(path)), joinPath(runDirectory, WORK_DIR))
+  const parsed = parseDiffSpec(decodeText(yield* store.read(path)), runDirectory)
 
   if (!parsed.ok) {
     return { subject: undefined, errors: parsed.errors.map((error) => `${DIFF_FILE}: ${error}`) }

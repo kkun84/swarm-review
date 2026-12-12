@@ -204,36 +204,6 @@ describe("toSarif", () => {
     ])
   })
 
-  it("差分の状態をoriginalUriBaseIdsに、変更の種類をrolesに、元の名前をpreviousに書く", () => {
-    const diff = toRun({
-      kind: "diff",
-      successful: true,
-      criteria: ["naming"],
-      files: ["a.c", "b.c", "c.c"],
-      statuses: ["renamed", "modified", "unchanged"],
-      findings: [finding(2), finding(0)]
-    })
-
-    const [sarifRun] = toSarif(diff).runs
-    expect(sarifRun?.originalUriBaseIds).toStrictEqual({
-      BEFORE: { uri: "v1/", uriBaseId: "%SRCROOT%", description: { text: "main" } },
-      AFTER: { uri: "v2/", uriBaseId: "%SRCROOT%", description: { text: "作業ツリー" } }
-    })
-    expect(sarifRun?.artifacts.map((artifact) => [artifact.location.uriBaseId, artifact.location.uri, artifact.roles])).toStrictEqual([
-      ["BEFORE", "old/a.c", undefined],
-      ["AFTER", "a.c", ["analysisTarget", "renamed"]],
-      ["BEFORE", "b.c", undefined],
-      ["AFTER", "b.c", ["analysisTarget", "modified"]],
-      ["AFTER", "c.c", ["resultFile", "unmodified"]]
-    ])
-    expect(sarifRun).not.toHaveProperty("versionControlProvenance")
-    expect(sarifRun?.properties.reviewRun).not.toHaveProperty("baseRevision")
-    expect(sarifRun?.artifacts.map((artifact) => Object.hasOwn(artifact, "properties"))).toStrictEqual([false, true, false, false, false])
-    expect(sarifRun?.artifacts[1]).toMatchObject({
-      properties: { reviewRun: { previous: { uri: "old/a.c", uriBaseId: "BEFORE", index: 0 } } }
-    })
-  })
-
   it("観点ファイルをhelpに、終えていない観点をerrorの通知に書く", () => {
     const run = toRun({ kind: "paths", successful: false, criteria: ["naming", "perf"], files: ["a.c"], findings: [] })
     const [sarifRun] = toSarif(run).runs
@@ -247,6 +217,41 @@ describe("toSarif", () => {
     expect(sarifRun?.invocations[0]?.toolExecutionNotifications).toStrictEqual([
       { level: "error", message: { text: "この観点のレビューを終えていません" }, associatedRule: { id: "naming", index: 0 } }
     ])
+  })
+})
+
+describe("toSarif の差分", () => {
+  it("差分の状態をoriginalUriBaseIdsに、変更の種類をrolesに、元の名前をpreviousに書く", () => {
+    const diff = toRun({
+      kind: "diff",
+      successful: true,
+      criteria: ["naming"],
+      files: ["a.c", "b.c", "c.c"],
+      statuses: ["renamed", "modified", "unchanged"],
+      findings: [finding(2), finding(0)]
+    })
+
+    const [sarifRun] = toSarif(diff).runs
+    expect(sarifRun?.originalUriBaseIds).toStrictEqual({
+      BEFORE: { uri: ".review-history/20261211T081300Z-3fa9/.work/before/", uriBaseId: "%SRCROOT%", description: { text: "v1.0" } },
+      AFTER: { uri: "./", uriBaseId: "%SRCROOT%", description: { text: "作業ツリー" } }
+    })
+    expect(sarifRun?.artifacts.map((artifact) => [artifact.location.uriBaseId, artifact.location.uri, artifact.roles])).toStrictEqual([
+      ["BEFORE", "old/a.c", undefined],
+      ["AFTER", "a.c", ["analysisTarget", "renamed"]],
+      ["BEFORE", "b.c", undefined],
+      ["AFTER", "b.c", ["analysisTarget", "modified"]],
+      ["AFTER", "c.c", ["resultFile", "unmodified"]]
+    ])
+    expect(sarifRun).not.toHaveProperty("versionControlProvenance")
+    expect(sarifRun?.properties.reviewRun).toStrictEqual({
+      formatVersion: 1,
+      baseRevision: { repositoryUri: "https://github.com/example/app.git", revisionId: "1111111111111111111111111111111111111111" }
+    })
+    expect(sarifRun?.artifacts.map((artifact) => Object.hasOwn(artifact, "properties"))).toStrictEqual([false, true, false, false, false])
+    expect(sarifRun?.artifacts[1]).toMatchObject({
+      properties: { reviewRun: { previous: { uri: "old/a.c", uriBaseId: "BEFORE", index: 0 } } }
+    })
   })
 })
 
@@ -601,8 +606,12 @@ describe("parseSarif の差分の組", () => {
     assert(parsed.ok)
     assert(parsed.run.kind === "diff")
     expect(parsed.run.diff).toStrictEqual({
-      before: { path: "v1", label: "main" },
-      after: { path: "v2", label: "作業ツリー" },
+      before: {
+        path: ".review-history/20261211T081300Z-3fa9/.work/before",
+        label: "v1.0",
+        revision: { repositoryUri: "https://github.com/example/app.git", revisionId: "1111111111111111111111111111111111111111" }
+      },
+      after: { path: "", label: "作業ツリー" },
       pairs: [
         { status: "renamed", before: 0, after: 1 },
         { status: "copied", before: 2, after: 3 }
@@ -701,11 +710,23 @@ describe("toSarif の道具と、parseSarif の指摘の文", () => {
 })
 
 describe("parseSarif の差分の変更前", () => {
-  it("差分で、変更前のコミットかリビジョンが無ければ拒む", () => {
-    expect(edited(renamedDiff, ["runs", 0, "originalUriBaseIds", "BEFORE", "description"], DELETE)).toMatchObject({
+  it("差分で、変更前のリビジョン(baseRevision)が無ければ拒む", () => {
+    expect(edited(renamedDiff, ["runs", 0, "properties", "reviewRun", "baseRevision"], DELETE)).toMatchObject({
       ok: false,
-      reason: "runs[0].originalUriBaseIds.BEFORE.description.text: 変更前のコミットかリビジョンがありません"
+      reason: "runs[0].properties.reviewRun.baseRevision: オブジェクトではありません"
     })
+  })
+
+  it("変更前の名前(description)が無いか空でも、リビジョンがあれば読む", () => {
+    const labels = [DELETE, { text: "" }].map((description) => {
+      const parsed = edited(renamedDiff, ["runs", 0, "originalUriBaseIds", "BEFORE", "description"], description)
+      assert(parsed.ok)
+      assert(parsed.run.kind === "diff")
+
+      return parsed.run.diff.before.label
+    })
+
+    expect(labels).toStrictEqual([undefined, undefined])
   })
 })
 
@@ -719,7 +740,7 @@ const versionedDiff = toRun({
   criteria: ["naming"],
   files: ["a.c"],
   statuses: ["modified"],
-  versionControl: true,
+  afterRevision: true,
   findings: []
 })
 
@@ -746,7 +767,7 @@ describe("toSarif のanalysisTargetとversionControlProvenance", () => {
 
     assert(parsed.ok)
     assert(parsed.run.kind === "diff")
-    expect([toSarif(versionedDiff).runs[0]?.properties.reviewRun, parsed.run.diff.beforeRevision]).toStrictEqual([
+    expect([toSarif(versionedDiff).runs[0]?.properties.reviewRun, parsed.run.diff.before.revision]).toStrictEqual([
       { formatVersion: 1, baseRevision: { repositoryUri: REPOSITORY, revisionId: BASE_REVISION } },
       { repositoryUri: REPOSITORY, revisionId: BASE_REVISION }
     ])
@@ -754,17 +775,18 @@ describe("toSarif のanalysisTargetとversionControlProvenance", () => {
 
   it.each([
     ["main", "runs[0].properties.reviewRun.baseRevision: オブジェクトではありません"],
-    [{ repositoryUri: "app" }, "runs[0].properties.reviewRun.baseRevision.repositoryUri: 絶対URIではありません(app)"]
+    [{ repositoryUri: "app" }, "runs[0].properties.reviewRun.baseRevision.repositoryUri: 絶対URIではありません(app)"],
+    [{ repositoryUri: REPOSITORY }, "runs[0].properties.reviewRun.baseRevision.revisionId: 文字列ではありません"]
   ] as const)("baseRevisionが%sなら拒む", (replacement, reason) => {
     expect(edited(versionedDiff, ["runs", 0, "properties", "reviewRun", "baseRevision"], replacement)).toMatchObject({ ok: false, reason })
   })
 
-  it("無ければ変更後のリビジョンを付けずに読む", () => {
+  it("無ければ変更後を作業ツリーとして読む", () => {
     const parsed = edited(versionedDiff, PROVENANCE, [])
 
     assert(parsed.ok)
     assert(parsed.run.kind === "diff")
-    expect(parsed.run.diff).not.toHaveProperty("afterRevision")
+    expect(parsed.run.diff.after).not.toHaveProperty("revision")
   })
 
   it.each([
@@ -785,7 +807,7 @@ describe("toSarif のanalysisTargetとversionControlProvenance", () => {
     [[0, "branch"], 1, "runs[0].versionControlProvenance[0].branch: 文字列ではありません"],
     [
       [1],
-      { repositoryUri: REPOSITORY, mappedTo: { uriBaseId: "AFTER" } },
+      { repositoryUri: REPOSITORY, revisionId: REVISION, mappedTo: { uriBaseId: "AFTER" } },
       "runs[0].versionControlProvenance: 要素は変更後のリビジョンの1つだけです"
     ],
     [[], {}, "runs[0].versionControlProvenance: 配列ではありません"]
@@ -855,8 +877,8 @@ describe("parseSarif の誤りの場所", () => {
     [[...BASES, "BEFORE", "uri"], "v1"],
     [[...BASES, "BEFORE", "uri"], "../v1/"],
     [[...BASES, "BEFORE", "uriBaseId"], DELETE],
-    [[...BASES, "BEFORE", "description", "text"], DELETE],
-    [[...BASES, "BEFORE", "description", "text"], ""],
+    [[...BASES, "BEFORE", "description", "text"], 1],
+    [["runs", 0, "properties", "reviewRun", "baseRevision", "revisionId"], DELETE],
     [[...BASES, "AFTER", "description"], "作業ツリー"],
     [[...BASES, "AFTER", "description", "text"], 1],
     [

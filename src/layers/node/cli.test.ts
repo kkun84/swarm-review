@@ -63,19 +63,21 @@ describe("main", () => {
     expect(parsed.ok).toBe(true)
   })
 
-  it("差分では、作業用のフォルダに取り出した状態と比べられる", async () => {
+  it("差分では、beginが示したフォルダに取り出した変更前のリビジョンと比べられる", async () => {
     const started = await begun("--criteria", "rc", "--diff")
     expect(started.output).toMatchObject({
       ok: true,
       kind: "diff",
       workDirectory: `${started.runDirectory}/.work`,
+      beforeDirectory: `${started.runDirectory}/.work/before`,
+      afterDirectory: `${started.runDirectory}/.work/after`,
       diffFile: `${started.runDirectory}/.work/diff.json`
     })
     await write({
       [`${started.runDirectory}/.work/before/a.c`]: "int b;\n",
       [`${started.runDirectory}/.work/diff.json`]: JSON.stringify({
-        before: { path: `${started.runDirectory}/.work/before`, label: "main" },
-        after: { path: "src", label: "作業ツリー" },
+        before: { repositoryUri: "https://github.com/example/app.git", revisionId: "a1b2c3d", label: "main" },
+        after: { workingTree: "src", label: "作業ツリー" },
         changes: [{ status: "modified", before: "a.c", after: "a.c" }]
       }),
       [`${started.runDirectory}/.work/findings/naming.json`]: JSON.stringify({

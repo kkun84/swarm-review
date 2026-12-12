@@ -64,27 +64,25 @@ export const pairWithAfter = <A>(pairs: ReadonlyArray<DiffPairOf<A>>, after: A):
   return at === -1 ? undefined : at
 }
 
-export interface VersionControl {
+export interface Revision {
   readonly repositoryUri: string
-  readonly revisionId?: string
+  readonly revisionId: string
   readonly branch?: string
 }
 
 export interface DiffState {
   readonly path: string
   readonly label?: string
+  readonly revision?: Revision
 }
 
-export interface DiffBaseline {
-  readonly path: string
-  readonly label: string
+export interface DiffBaseline extends DiffState {
+  readonly revision: Revision
 }
 
 export interface DiffInfo {
   readonly before: DiffBaseline
   readonly after: DiffState
-  readonly beforeRevision?: VersionControl
-  readonly afterRevision?: VersionControl
   readonly pairs: ReadonlyArray<DiffPair>
 }
 
@@ -139,7 +137,7 @@ const stateJson = (state: DiffState) => ({
   ...(state.label === undefined ? {} : { description: { text: state.label } })
 })
 
-interface ProvenanceJson extends VersionControl {
+interface ProvenanceJson extends Revision {
   readonly mappedTo: { readonly uriBaseId: string }
 }
 
@@ -151,9 +149,9 @@ const diffJson = (
 } => {
   const originalUriBaseIds = { [STATE_BASES.before]: stateJson(diff.before), [STATE_BASES.after]: stateJson(diff.after) }
 
-  return diff.afterRevision === undefined
+  return diff.after.revision === undefined
     ? { originalUriBaseIds }
-    : { originalUriBaseIds, versionControlProvenance: [{ ...diff.afterRevision, mappedTo: { uriBaseId: STATE_BASES.after } }] }
+    : { originalUriBaseIds, versionControlProvenance: [{ ...diff.after.revision, mappedTo: { uriBaseId: STATE_BASES.after } }] }
 }
 
 const CHANGE_ROLES = { added: "added", copied: "added", modified: "modified", renamed: "renamed", deleted: "deleted" } as const
@@ -268,7 +266,7 @@ export const toSarif = (run: ReviewRun) => ({
       properties: {
         reviewRun: {
           formatVersion: FORMAT_VERSION,
-          ...(run.kind === "diff" && run.diff.beforeRevision !== undefined ? { baseRevision: run.diff.beforeRevision } : {})
+          ...(run.kind === "diff" ? { baseRevision: run.diff.before.revision } : {})
         }
       }
     }

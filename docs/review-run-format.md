@@ -7,7 +7,7 @@
 情報はSARIFの標準の項目に置く。標準に置き場の無いものだけを、独自の項目`properties.reviewRun`に置く。独自の項目は次の3つだけである。
 
 - `runs[0].properties.reviewRun.formatVersion`: この形式のバージョン。今は1
-- `runs[0].properties.reviewRun.baseRevision`: 差分のレビューで比べた変更前のリビジョン。SARIFの`versionControlProvenance`はレビューしたファイルのリビジョンを書く項目で、比べた先のリビジョンを書く項目が無い。形は`versionControlProvenance`の要素(versionControlDetails)から`mappedTo`を除いたもの
+- `runs[0].properties.reviewRun.baseRevision`: 差分のレビューで比べた変更前のリビジョン。差分のレビューでは必ず書く。SARIFの`versionControlProvenance`はレビューしたファイルのリビジョンを書く項目で、比べた先のリビジョンを書く項目が無い。形は`versionControlProvenance`の要素(versionControlDetails)から`mappedTo`を除いたもの
 - `artifacts[].properties.reviewRun.previous`: 名前を変えたファイルとコピーしたファイルの、変更前のパス。SARIFの`roles`は`renamed`を表せるが、元の名前を書く項目が無い
 
 ## ディレクトリ
@@ -59,10 +59,11 @@
 | `invocations[0].executionSuccessful`                       | 真偽値                      | 必須               |                        |
 | `invocations[0].toolExecutionNotifications`                | 配列                        | 任意               | 全ての観点を終えている |
 | `originalUriBaseIds.BEFORE`、`AFTER`                       | 状態のフォルダ              | 差分では必須       |                        |
-| `originalUriBaseIds.BEFORE.description.text`               | 空でない文字列              | 差分では必須       |                        |
+| `originalUriBaseIds.BEFORE`、`AFTER`の`description.text`   | 文字列                      | 任意               |                        |
 | `versionControlProvenance`                                 | 要素が0か1つの配列          | 任意               | 空の配列               |
 | `versionControlProvenance[0].repositoryUri`                | 絶対URI                     | 要素があれば必須   |                        |
-| `versionControlProvenance[0].revisionId`、`branch`         | 空でない文字列              | 任意               |                        |
+| `versionControlProvenance[0].revisionId`                   | 空でない文字列              | 要素があれば必須   |                        |
+| `versionControlProvenance[0].branch`                       | 空でない文字列              | 任意               |                        |
 | `versionControlProvenance[0].mappedTo.uriBaseId`           | `AFTER`                     | 要素があれば必須   |                        |
 | `artifacts[].location.uri`、`uriBaseId`                    | 文字列                      | 必須               |                        |
 | `artifacts[].roles`                                        | 文字列の配列                | 任意               | 空の配列               |
@@ -74,8 +75,9 @@
 | `results[].locations[0].physicalLocation.artifactLocation` | `uri`、`uriBaseId`、`index` | 必須               |                        |
 | `results[].locations[0].physicalLocation.region.startLine` | 1以上の整数                 | 必須               |                        |
 | `properties.reviewRun.formatVersion`                       | `1`                         | 必須               |                        |
-| `properties.reviewRun.baseRevision.repositoryUri`          | 絶対URI                     | 任意               |                        |
-| `properties.reviewRun.baseRevision.revisionId`、`branch`   | 空でない文字列              | 任意               |                        |
+| `properties.reviewRun.baseRevision.repositoryUri`          | 絶対URI                     | 差分では必須       |                        |
+| `properties.reviewRun.baseRevision.revisionId`             | 空でない文字列              | 差分では必須       |                        |
+| `properties.reviewRun.baseRevision.branch`                 | 空でない文字列              | 任意               |                        |
 
 ## results.sarifの例
 
@@ -301,11 +303,10 @@ SARIFの`region`とVS Codeの`Range`の変換は、行と列からそれぞれ1�
 }
 ```
 
-- `originalUriBaseIds`の`BEFORE`と`AFTER`は、比べた2つの状態。`uri`はレビューした時のフォルダのワークスペースからの相対パスに`/`を付けたもので、`uriBaseId`は`%SRCROOT%`。ワークスペースそのものは`./`。`description.text`は人が読むための名前
-- 変更前(`BEFORE`)はGitのコミットかSVNのリビジョンで、`description.text`にそのコミットかリビジョンを書く(`main (a1b2c3d)`、`r1234`など)。SARIF 2.1.0の3.24.6節は、`added`などの`roles`を、基準の時点(baseline time)からの変化として定めている。時点の無い2つのフォルダは比べない
-- 変更後(`AFTER`)はコミットかリビジョンか作業ツリーで、`description.text`は省略できる
-- `versionControlProvenance`は、変更後の状態がGitやSVNのリビジョンそのものである時に、そのリビジョンを1要素だけ書く。SARIFでは、この項目はレビューしたファイルのリビジョンを表す(SARIF 2.1.0の3.14.13)。変更前の状態は、変更の種類を決める基準でレビューの対象ではないので書かない。`mappedTo.uriBaseId`は`AFTER`で、変更後の状態のフォルダがリポジトリの根に当たる。`repositoryUri`はリポジトリの絶対URI、`revisionId`はコミットのIDやSVNのリビジョン番号、`branch`はブランチ名。未コミットの変更を含む作業ツリーのようにリビジョンで表せない時と、リポジトリの分からない時は、`versionControlProvenance`そのものを省く
-- `properties.reviewRun.baseRevision`は、変更前の状態がGitやSVNのリビジョンそのものである時に、そのリビジョンを`repositoryUri`、`revisionId`、`branch`で書く。各項目の意味は`versionControlProvenance`と同じ。リビジョンで表せない時と、リポジトリの分からない時は省く
+- `originalUriBaseIds`の`BEFORE`と`AFTER`は、比べた2つの状態。`uri`はレビューした時のフォルダのワークスペースからの相対パスに`/`を付けたもので、`uriBaseId`は`%SRCROOT%`。ワークスペースそのものは`./`。`description.text`は人が読むための名前で(`main (a1b2c3d)`、`r1234`など)、省略できる
+- 変更前(`BEFORE`)はGitのコミットかSVNのリビジョンで、そのリビジョンを`properties.reviewRun.baseRevision`に`repositoryUri`、`revisionId`、`branch`で書く。各項目の意味は`versionControlProvenance`と同じ。変更後のファイルの`roles`の`added`などは、このリビジョンの時点からの変化を表す(SARIF 2.1.0の3.24.6節の基準の時点、baseline time)
+- 変更後(`AFTER`)はコミットかリビジョンか作業ツリー。コミットかリビジョンなら、`versionControlProvenance`にそのリビジョンを1要素だけ書く。`versionControlProvenance`の無い変更後は作業ツリーである
+- `versionControlProvenance`は、SARIFではレビューしたファイルのリビジョンを表す(SARIF 2.1.0の3.14.13)。変更前は変更の種類を決める基準でレビューの対象ではないので、ここには書かない。`mappedTo.uriBaseId`は`AFTER`で、変更後の状態のフォルダがリポジトリの根に当たる。`repositoryUri`はリポジトリの絶対URI、`revisionId`はコミットのIDやSVNのリビジョン番号、`branch`はブランチ名
 - 全ての`artifacts`の`uriBaseId`は`BEFORE`か`AFTER`である
 - 変更後のファイル(`AFTER`)の`roles`に、変更の種類を1つだけ書く。`added`は追加、`modified`は変更、`renamed`は名前の変更、`unmodified`は変更していないファイル。`deleted`は書かない。コピーしたファイルは、SARIFに`copied`が無いので`added`と`previous`で表す
 - `properties.reviewRun.previous`は、名前を変えたファイルとコピーしたファイルの変更前のファイルを、`uri`、`uriBaseId`、`index`で指す。`index`は`BEFORE`の`artifacts`の添字である。`modified`と、元の名前が同じ`renamed`では省き、読み手は変更前の同じパスのファイルと組にする

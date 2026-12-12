@@ -30,8 +30,8 @@ interface FindingsFile {
 }
 
 interface DiffFile {
-  readonly before: { readonly path: string; readonly label?: string }
-  readonly after: { readonly path: string; readonly label?: string }
+  readonly before: Readonly<Record<string, string>>
+  readonly after: Readonly<Record<string, string>>
   readonly changes: ReadonlyArray<Readonly<Record<string, string>>>
 }
 
@@ -46,9 +46,11 @@ const beforeFiles = {
   "same.c": "same\n"
 }
 
+const BEFORE_REVISION = { repositoryUri: "https://github.com/example/app.git", revisionId: "a1b2c3d" }
+
 const DIFF_SPEC: DiffFile = {
-  before: { path: BEFORE_STATE, label: "main (a1b2c3d)" },
-  after: { path: "v2" },
+  before: { ...BEFORE_REVISION, label: "main (a1b2c3d)" },
+  after: { workingTree: "v2" },
   changes: [
     { status: "added", after: "add.c" },
     { status: "deleted", before: "del.c" },
@@ -257,7 +259,7 @@ describe("finishRun の差分", () => {
       expect(parsed.ok && parsed.run).toMatchObject({
         kind: "diff",
         diff: {
-          before: { path: BEFORE_STATE, label: "main (a1b2c3d)" },
+          before: { path: BEFORE_STATE, label: "main (a1b2c3d)", revision: BEFORE_REVISION },
           after: { path: "v2" },
           pairs: [{ status: "renamed", before: 2, after: 0 }]
         },
