@@ -1,8 +1,7 @@
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
-import { afterEach, assert, beforeEach, describe, expect, it } from "vitest"
-import { isObject } from "../../core/json-reader.ts"
+import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import { parseSarif } from "../../core/parse-run.ts"
 import { main } from "./cli.ts"
 
@@ -22,9 +21,11 @@ const cli = (...argv: ReadonlyArray<string>) => main(argv, root, "0.0.0")
 const begun = async (...argv: ReadonlyArray<string>) => {
   const result = await cli("begin", ...argv)
   const output = result.output
-  if (typeof output !== "object" || output === null || !("runDirectory" in output) || typeof output.runDirectory !== "string") {
+
+  if (!("runDirectory" in output)) {
     throw new TypeError(JSON.stringify(output))
   }
+
   return { ...result, runDirectory: output.runDirectory, output }
 }
 
@@ -41,11 +42,11 @@ describe("main", () => {
   it("引数の誤りも、JSONのok: falseと終了コード2で返す", async () => {
     const cases = [["begin", "--bogus"], ["begin", "src"], ["begin", "--criteria", "rc", "--diff", "v1"], ["finish"], ["nope"]]
     const results = await Promise.all(cases.map((argv) => cli(...argv)))
+
     for (const result of results) {
       expect(result.exitCode).toBe(2)
-      assert(isObject(result.output))
-      expect(result.output["ok"]).toBe(false)
-      expect(String(result.output["error"])).toContain("使い方:")
+      expect(result.output).toMatchObject({ ok: false })
+      expect(JSON.stringify(result.output)).toContain("使い方:")
     }
   })
 
@@ -93,9 +94,8 @@ describe("main の絶対パス", () => {
     const started = await begun("--criteria", "rc", join(root, "src"))
     expect(started.output).toMatchObject({ ok: true, kind: "paths", targets: ["src"] })
     const outside = await cli("begin", "--criteria", "rc", tmpdir())
-    expect(outside.exitCode).toBe(1)
-    assert(isObject(outside.output))
-    expect(String(outside.output["error"])).toContain("ワークスペースの中を相対パスで指定してください")
+    expect(outside).toMatchObject({ exitCode: 1, output: { ok: false } })
+    expect(JSON.stringify(outside.output)).toContain("ワークスペースの中を相対パスで指定してください")
   })
 
   it("finishは実行ディレクトリを絶対パスでも受け取り、フォルダへの指摘を場所とともに挙げる", async () => {
@@ -103,9 +103,8 @@ describe("main の絶対パス", () => {
     const findings = join(root, started.runDirectory, ".work/findings/naming.json")
     await writeFile(findings, JSON.stringify({ criterion: "naming", findings: [{ file: "src", startLine: 1, message: "m" }] }))
     const rejected = await cli("finish", join(root, started.runDirectory))
-    expect(rejected.exitCode).toBe(1)
-    assert(isObject(rejected.output))
-    expect(String(rejected.output["error"])).toContain(
+    expect(rejected).toMatchObject({ exitCode: 1, output: { ok: false } })
+    expect(JSON.stringify(rejected.output)).toContain(
       ".work/findings/naming.json: findings[0]: ワークスペースのsrcをファイルとして読めません"
     )
     await writeFile(findings, JSON.stringify({ criterion: "naming", findings: [{ file: "src/a.c", startLine: 1, message: "m" }] }))

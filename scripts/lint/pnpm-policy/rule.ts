@@ -45,23 +45,27 @@ const unpinned = (file: string, field: string, versions: unknown): ReadonlyArray
 export const checkWorkspace = (source: string): ReadonlyArray<string> => {
   const parsed: unknown = parse(source)
   const config = isRecord(parsed) ? parsed : {}
-  const required = REQUIRED.filter(([key, ok]) => !ok(config[key])).map(
-    ([key, , expected]) => `pnpm-workspace.yaml: ${key} must be ${expected}`
-  )
-  const forbidden = FORBIDDEN_KEYS.filter((key) => key in config).map((key) => `pnpm-workspace.yaml: ${key} is not allowed`)
+
+  const required = REQUIRED.flatMap(([key, ok, expected]) => (ok(config[key]) ? [] : [`pnpm-workspace.yaml: ${key} must be ${expected}`]))
+  const forbidden = FORBIDDEN_KEYS.flatMap((key) => (key in config ? [`pnpm-workspace.yaml: ${key} is not allowed`] : []))
   const builds = isRecord(config["allowBuilds"]) ? Object.entries(config["allowBuilds"]) : []
+
   const unexpectedBuilds = builds
     .filter(([name, allowed]) => allowed !== false && !ALLOWED_BUILDS.has(name))
     .map(([name]) => `pnpm-workspace.yaml: allowBuilds must not enable ${name}`)
+
   return [...required, ...forbidden, ...unexpectedBuilds, ...unpinned("pnpm-workspace.yaml", "overrides", config["overrides"])]
 }
 
 export const checkPackageJson = (source: string): ReadonlyArray<string> => {
   const parsed: unknown = JSON.parse(source)
+
   if (!isRecord(parsed)) {
     return []
   }
+
   const settings = "pnpm" in parsed ? ['package.json: move the "pnpm" settings to pnpm-workspace.yaml'] : []
+
   return [...settings, ...DEPENDENCY_FIELDS.flatMap((field) => unpinned("package.json", field, parsed[field]))]
 }
 
@@ -76,7 +80,9 @@ export const checkCommands = (file: string, source: string): ReadonlyArray<strin
   source
     .split("\n")
     .flatMap((line, index) =>
-      FORBIDDEN_OPTIONS.filter((option) => new RegExp(`${option.replaceAll(".", "\\.")}(?![\\w-])`, "u").test(line)).map(
-        (option) => `${file}:${index + 1}: ${option} overrides the pnpm supply-chain policy`
+      FORBIDDEN_OPTIONS.flatMap((option) =>
+        new RegExp(`${option.replaceAll(".", "\\.")}(?![\\w-])`, "u").test(line)
+          ? [`${file}:${index + 1}: ${option} overrides the pnpm supply-chain policy`]
+          : []
       )
     )

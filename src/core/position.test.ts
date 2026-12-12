@@ -50,7 +50,9 @@ oracleProperty(
     driver: (range, observe) => {
       if (range.startCharacter === 0 && range.endCharacter === undefined && range.endLine === range.startLine)
         observe("reach", "whole-line")
+
       if (range.endLine > range.startLine) observe("reach", "multi-line")
+
       if (range.startCharacter === 0 && range.endCharacter !== undefined) observe("reach", "first-column")
       observeOutcome(observe, "range", () => regionToRange(rangeToRegion(range)))
     },
@@ -82,11 +84,14 @@ interface FitPlan {
 
 const fitModel = ({ range, lineLengths }: FitPlan): ReturnType<typeof fitRange> => {
   const inside = range.endLine < lineLengths.length
+
   if (!inside) {
     return { range: { startLine: 0, startCharacter: 0, endLine: 0, endCharacter: undefined }, outOfRange: true }
   }
+
   const startLength = lineLengths[range.startLine] ?? 0
   const endLength = lineLengths[range.endLine] ?? 0
+
   return {
     range: {
       ...range,

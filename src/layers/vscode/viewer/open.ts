@@ -26,14 +26,18 @@ const findingOf = (run: ReviewRun, guid: string | undefined): Finding | undefine
 
 const openArtifact = async (run: ReviewRun, target: OpenTarget, at: number): Promise<boolean> => {
   const artifact = run.artifacts[at]
+
   if (artifact === undefined) {
     return false
   }
+
   const editor = await vscode.window.showTextDocument(uriOf(target, artifact, artifact.uri), { preview: true })
   const finding = findingOf(run, target.finding)
+
   if (finding !== undefined) {
     select(editor, finding)
   }
+
   return true
 }
 
@@ -41,6 +45,7 @@ const artifactAt = (run: ReviewRun, index: number | null): Artifact | undefined 
 
 const pairUris = (target: OpenTarget, before: Artifact | undefined, after: Artifact | undefined) => {
   const path = after?.originalPath ?? before?.originalPath ?? ""
+
   return {
     path,
     beforeUri: uriOf(target, before, before?.uri ?? snapshotPath("before", path)),
@@ -50,9 +55,11 @@ const pairUris = (target: OpenTarget, before: Artifact | undefined, after: Artif
 
 const openPair = async (run: ReviewRun, target: OpenTarget, at: number): Promise<boolean> => {
   const pair = run.kind === "diff" ? run.diff.pairs[at] : undefined
+
   if (pair === undefined) {
     return false
   }
+
   const { path, beforeUri, afterUri } = pairUris(target, artifactAt(run, pair.before), artifactAt(run, pair.after))
   await vscode.commands.executeCommand(
     "vscode.diff",
@@ -62,12 +69,15 @@ const openPair = async (run: ReviewRun, target: OpenTarget, at: number): Promise
     { preview: true }
   )
   const finding = findingOf(run, target.finding)
+
   if (finding !== undefined) {
     const editor = vscode.window.visibleTextEditors.find((candidate) => candidate.document.uri.toString() === afterUri.toString())
+
     if (editor !== undefined) {
       select(editor, finding)
     }
   }
+
   return true
 }
 
@@ -75,5 +85,6 @@ export const openTarget = (run: ReviewRun, target: OpenTarget): Promise<boolean>
   if (target.pair === undefined) {
     return target.artifact === undefined ? Promise.resolve(false) : openArtifact(run, target, target.artifact)
   }
+
   return openPair(run, target, target.pair)
 }

@@ -53,6 +53,7 @@ describe("checkPackageJson", () => {
       optionalDependencies: { f: "3.0.0+build.5" },
       peerDependencies: { g: "^4.0.0" }
     })
+
     expect(checkPackageJson(source)).toStrictEqual([
       'package.json: dependencies b must be an exact version, not "^1.2.3"',
       'package.json: devDependencies d must be an exact version, not "~2.0.0"',

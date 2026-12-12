@@ -16,10 +16,13 @@ const newestFirst: Order.Order<RunEntry> = Order.flip(Order.mapInput(Order.Strin
 const loadEntry = Effect.fn("loadEntry")(function* (directory: string, id: string) {
   const store = yield* FileStore
   const results = joinPath(directory, RESULTS_FILE)
+
   if (!(yield* store.exists(results))) {
     return { status: "incomplete", id, directory } satisfies RunEntry
   }
+
   const parsed = parseSarif(decodeText(yield* store.read(results)))
+
   return parsed.ok
     ? ({ status: "complete", id, directory, run: parsed.run } satisfies RunEntry)
     : ({ status: "invalid", id, directory, reason: parsed.reason, newerFormat: parsed.newerFormat } satisfies RunEntry)
@@ -33,10 +36,12 @@ export const listRuns = Effect.fn("listRuns")(function* () {
   const store = yield* FileStore
   const root = yield* historyRoot
   const entries = yield* store.list(root)
+
   const runs = yield* Effect.forEach(
     entries.filter((entry) => entry.type === "directory"),
     (entry) => {
       const directory = joinPath(root, entry.name)
+
       return loadEntry(directory, entry.name).pipe(
         Effect.catchTag("FileAccessFailed", (error) =>
           Effect.succeed<RunEntry>({ status: "invalid", id: entry.name, directory, reason: error.detail, newerFormat: false })
@@ -44,6 +49,7 @@ export const listRuns = Effect.fn("listRuns")(function* () {
       )
     }
   )
+
   return Arr.sort(runs, newestFirst)
 })
 
@@ -53,10 +59,13 @@ const runDirectory = Effect.fn("runDirectory")(function* (directory: string) {
 
 export const readSnapshot = Effect.fn("readSnapshot")(function* (directory: string, uri: string) {
   const run = yield* runDirectory(directory)
+
   if (!isSafeRelativePath(uri)) {
     return yield* new FileAccessFailed({ path: uri, detail: "実行ディレクトリの外を指しています" })
   }
+
   const bytes = yield* (yield* FileStore).read(joinPath(run, uri))
+
   return decodeText(bytes)
 })
 

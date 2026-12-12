@@ -19,10 +19,13 @@ export const readState = (value: unknown, path: string): Read<DiffState> =>
     const json = yield* object(value, path)
     const text = yield* string(json["path"], `${path}.path`)
     const statePath = normalizePath(text)
+
     if (!isWorkspacePath(statePath)) {
       return yield* fail(`${path}.path`, `ワークスペースの中のフォルダを相対パスで書いてください(${text})`)
     }
+
     const label = yield* optional(json["label"], (v) => string(v, `${path}.label`))
+
     return label === undefined || label === "" ? { path: statePath } : { path: statePath, label }
   })
 
@@ -31,6 +34,7 @@ const filePath = (value: unknown, path: string): Read<string | null> =>
     ? Result.succeed(null)
     : Result.flatMap(string(value, path), (text) => {
         const normalized = normalizePath(text)
+
         return isSafeRelativePath(normalized)
           ? Result.succeed(normalized)
           : fail(path, `状態のフォルダの中のファイルを相対パスで書いてください(${text})`)
@@ -47,20 +51,21 @@ export const readStatusPair = <A>(
     const status = yield* oneOf(json["status"], DIFF_STATUSES, `${path}.status`)
     const before = yield* readSide(json["before"], `${path}.before`, "before")
     const after = yield* readSide(json["after"], `${path}.after`, "after")
+
     return diffPair(status, before, after) ?? (yield* fail(path, mismatch(status)))
   })
 
+const ONE_SIDED: ReadonlyMap<DiffStatus, string> = new Map([
+  ["added", "addedにはafterだけを書きます"],
+  ["deleted", "deletedにはbeforeだけを書きます"]
+])
+
 const readChange = (value: unknown, path: string): Read<DiffChange> =>
-  readStatusPair(value, path, filePath, (status) =>
-    status === "added"
-      ? "addedにはafterだけを書きます"
-      : status === "deleted"
-        ? "deletedにはbeforeだけを書きます"
-        : `${status}にはbeforeとafterの両方を書きます`
-  )
+  readStatusPair(value, path, filePath, (status) => ONE_SIDED.get(status) ?? `${status}にはbeforeとafterの両方を書きます`)
 
 const duplicatedAfters = (changes: ReadonlyArray<DiffChange>): ReadonlyArray<string> => {
   const afters = changes.map((change) => change.after)
+
   return changes.flatMap((change, at) =>
     change.after !== null && afters.indexOf(change.after) !== at
       ? [`changes[${at}].after: 変更後の同じファイルが、2つ以上の変更にあります(${change.after})`]
@@ -74,9 +79,11 @@ const readSpec = (
   Result.gen(function* () {
     const before = yield* readState(json["before"], "before")
     const after = yield* readState(json["after"], "after")
+
     if (before.path === after.path) {
       return yield* fail("after.path", "変更前と変更後に同じフォルダが書かれています")
     }
+
     return { before, after, changes: yield* array(json["changes"], "changes") }
   })
 
@@ -85,11 +92,14 @@ export const parseDiffSpec = (text: string): DiffSpecResult => {
     Result.flatMap(parseJson(text, DIFF_FILE), (json) => object(json, DIFF_FILE)),
     readSpec
   )
+
   if (Result.isFailure(read)) {
     return { ok: false, errors: [read.failure] }
   }
+
   const [changes, errors] = Arr.separate(read.success.changes.map((change, at) => readChange(change, `changes[${at}]`)))
   const all = [...errors, ...duplicatedAfters(changes)]
+
   return all.length > 0
     ? { ok: false, errors: all }
     : { ok: true, spec: { before: read.success.before, after: read.success.after, changes } }

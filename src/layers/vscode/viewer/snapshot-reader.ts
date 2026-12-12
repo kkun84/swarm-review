@@ -9,9 +9,11 @@ export const snapshotReader =
   (runtime: ManagedRuntime.ManagedRuntime<never, never>): ReadSnapshot =>
   async (ref) => {
     const exit = await runtime.runPromiseExit(inFolder(ref.folder)(readSnapshot(ref.directory, ref.uri)))
+
     if (Exit.isSuccess(exit)) {
       return exit.value
     }
+
     const failure = Cause.findErrorOption(exit.cause)
     throw new Error(Option.isSome(failure) ? errorMessage(failure.value) : Cause.pretty(exit.cause))
   }

@@ -1,9 +1,9 @@
 import { describe, expect, it } from "@effect/vitest"
 import { Cause, Effect, Exit, Option } from "effect"
 import { TestClock } from "effect/testing"
-import { isObject } from "../core/json-reader.ts"
 import { TestFiles, testLayer, type TestOptions } from "../layers/test/index.ts"
 import { beginRun, type BeginOptions } from "./begin-run.ts"
+import { FileAccessFailed, InvalidCriteria, InvalidTarget, NoCriteria } from "./errors.ts"
 
 const START = Date.UTC(2026, 11, 11, 8, 13, 0)
 const RUN = ".review-history/20261211T081300Z-0001"
@@ -25,14 +25,13 @@ const options = (overrides: Partial<BeginOptions>): BeginOptions => ({
   ...overrides
 })
 
-const fieldOf = (value: unknown, key: string): string => (isObject(value) ? String(value[key]) : "")
-
 const text = (files: ReadonlyMap<string, Uint8Array>, path: string): string | undefined => {
   const bytes = files.get(path)
+
   return bytes === undefined ? undefined : new TextDecoder().decode(bytes)
 }
 
-const failureOf = (exit: Exit.Exit<unknown, unknown>): unknown =>
+const failureOf = <A, E>(exit: Exit.Exit<A, E>): E | undefined =>
   Exit.isFailure(exit) ? Option.getOrUndefined(Cause.findErrorOption(exit.cause)) : undefined
 
 describe("beginRun", () => {
@@ -71,6 +70,7 @@ describe("beginRun", () => {
       const result = yield* beginRun(
         options({ subject: { kind: "paths", targets: ["src/app/main.c", "./src/app/main.c", "src", ".", "lib/"] } })
       )
+
       expect(result.manifest).toMatchObject({ kind: "paths", targets: ["src/app/main.c", "src", "", "lib"] })
     }).pipe(Effect.provide(testLayer({ files: workspace })))
   )
@@ -99,7 +99,8 @@ describe("beginRun の実行IDと観点の場所", () => {
     Effect.gen(function* () {
       yield* TestClock.setTime(START)
       const failed = yield* Effect.exit(beginRun(options({})))
-      expect(failureOf(failed)).toMatchObject({ _tag: "FileAccessFailed", path: ".review-history" })
+      expect(failureOf(failed)).toBeInstanceOf(FileAccessFailed)
+      expect(failureOf(failed)).toMatchObject({ path: ".review-history" })
     }).pipe(Effect.provide(testLayer({ files: { ...workspace, [`${RUN}/results.sarif`]: "{}" }, entropy: [0, 1] })))
   )
 
@@ -126,7 +127,7 @@ describe("beginRun の観点とパスの検証", () => {
   it.effect("指摘ファイルの名前が重なる観点を拒む", () =>
     Effect.gen(function* () {
       const conflict = yield* Effect.exit(beginRun(options({ criteriaFolder: "dup" })))
-      expect(failureOf(conflict)).toMatchObject({ _tag: "InvalidCriteria", paths: ["dup/a/b", "dup/a__b"] })
+      expect(failureOf(conflict)).toStrictEqual(new InvalidCriteria({ paths: ["dup/a/b", "dup/a__b"] }))
     }).pipe(
       Effect.provide(
         testLayer({
@@ -146,10 +147,11 @@ describe("beginRun の観点とパスの検証", () => {
         [options({ historyFolder: "../history" }), options({ criteriaFolder: "/criteria" }), options({ criteriaFolder: "src" })],
         (input) => Effect.exit(beginRun(input)).pipe(Effect.map(failureOf))
       )
-      expect(failures.map((failure) => fieldOf(failure, "_tag"))).toStrictEqual(["InvalidTarget", "InvalidTarget", "NoCriteria"])
-      expect(fieldOf(failures[0], "detail")).toContain("--history")
-      expect(fieldOf(failures[1], "detail")).toContain("--criteria")
-      expect(fieldOf(failures[2], "folder")).toBe("src")
+
+      expect(failures).toStrictEqual([expect.any(InvalidTarget), expect.any(InvalidTarget), new NoCriteria({ folder: "src" })])
+      const details = failures.map((failure) => (failure !== undefined && "detail" in failure ? failure.detail : ""))
+      expect(details[0]).toContain("--history")
+      expect(details[1]).toContain("--criteria")
       expect([...(yield* (yield* TestFiles).read).keys()].some((path) => path.startsWith(".review-history"))).toBe(false)
     }).pipe(Effect.provide(testLayer({ files: workspace })))
   )
@@ -161,11 +163,12 @@ describe("beginRun の観点とパスの検証", () => {
         options({ subject: { kind: "paths", targets: ["src", "nope", "nope.c"] } }),
         options({ subject: { kind: "paths", targets: ["src", "/abs/x", "../y"] } })
       ]
+
       const details = yield* Effect.forEach(cases, (input) => Effect.exit(beginRun(input)).pipe(Effect.map(failureOf)))
-      expect(details).toMatchObject([
-        { _tag: "InvalidTarget", detail: "レビューするファイルかフォルダを1つ以上指定してください" },
-        { _tag: "InvalidTarget", detail: "見つかりません: nope, nope.c" },
-        { _tag: "InvalidTarget", detail: "ワークスペースの中を相対パスで指定してください: /abs/x, ../y" }
+      expect(details).toStrictEqual([
+        new InvalidTarget({ detail: "レビューするファイルかフォルダを1つ以上指定してください" }),
+        new InvalidTarget({ detail: "見つかりません: nope, nope.c" }),
+        new InvalidTarget({ detail: "ワークスペースの中を相対パスで指定してください: /abs/x, ../y" })
       ])
     }).pipe(Effect.provide(testLayer({ files: workspace })))
   )
@@ -173,7 +176,7 @@ describe("beginRun の観点とパスの検証", () => {
   it.effect("観点が無ければ始めない", () =>
     Effect.gen(function* () {
       const failed = yield* Effect.exit(beginRun(options({ criteriaFolder: "none" })))
-      expect(failureOf(failed)).toMatchObject({ _tag: "NoCriteria" })
+      expect(failureOf(failed)).toStrictEqual(new NoCriteria({ folder: "none" }))
     }).pipe(Effect.provide(testLayer({ files: workspace })))
   )
 })
@@ -191,7 +194,8 @@ describe("beginRun の実行IDの作り直し", () => {
       const lastTry = yield* beginRun(options({})).pipe(Effect.provide(testLayer({ files: { ...workspace, ...occupied(15) } })))
       expect(lastTry.runDirectory).toBe(runOf(15))
       const failed = yield* Effect.exit(beginRun(options({})).pipe(Effect.provide(testLayer({ files: { ...workspace, ...occupied(16) } }))))
-      expect(failureOf(failed)).toMatchObject({ _tag: "FileAccessFailed", detail: "新しい実行ディレクトリの名前を決められませんでした" })
+      expect(failureOf(failed)).toBeInstanceOf(FileAccessFailed)
+      expect(failureOf(failed)).toMatchObject({ detail: "新しい実行ディレクトリの名前を決められませんでした" })
     })
   )
 })

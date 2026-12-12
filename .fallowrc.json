@@ -13,11 +13,13 @@
     ".oracle-gaps/**",
     "test-results/**",
     ".vscode-test/**",
-    ".ref/**"
+    ".ref/**",
+    "tools/oxlint/anti-slop/**"
   ],
   // @effect/tsgoはscripts/typecheck.tsがバイナリとして呼び、@effect/language-serviceは
   // tsconfig.jsonのプラグインとして読み込むので、fallowからは使っているように見えない。
-  "ignoreDependencies": ["@effect/language-service", "@effect/tsgo"],
+  // @oxlint/pluginsは.oxlintrc.jsonのjsPluginsが読む、tools/oxlint/anti-slopのルールが使う。
+  "ignoreDependencies": ["@effect/language-service", "@effect/tsgo", "@oxlint/plugins"],
   "rulePacks": ["architecture.rules.json"],
   // テストは、準備、実行、確認が1か所で読めることを優先し、重複を許す。
   "duplicates": {

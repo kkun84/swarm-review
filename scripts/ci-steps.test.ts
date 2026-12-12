@@ -1,28 +1,26 @@
 import { readFileSync } from "node:fs"
 import { resolve } from "node:path"
+import { Schema } from "effect"
 import { describe, expect, it } from "vitest"
 import { parse } from "yaml"
 
 const REPO_ROOT = resolve(import.meta.dirname, "..")
 
-const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> => typeof value === "object" && value !== null
+const PackageJson = Schema.fromJsonString(Schema.Struct({ scripts: Schema.Struct({ check: Schema.String }) }))
 
-const field = (value: unknown, key: string): unknown => (isRecord(value) ? value[key] : undefined)
+const Workflow = Schema.Struct({
+  jobs: Schema.Record(Schema.String, Schema.Struct({ steps: Schema.Array(Schema.Struct({ run: Schema.optional(Schema.String) })) }))
+})
 
-const checkSteps = (packageJson: string): ReadonlyArray<string> => {
-  const check = field(field(JSON.parse(packageJson), "scripts"), "check")
-  return typeof check === "string" ? check.split("&&").map((step) => step.trim().replace(/^pnpm -s /u, "pnpm ")) : []
-}
+const checkSteps = (packageJson: string): ReadonlyArray<string> =>
+  Schema.decodeSync(PackageJson)(packageJson)
+    .scripts.check.split("&&")
+    .map((step) => step.trim().replace(/^pnpm -s /u, "pnpm "))
 
-const jobRuns = (workflow: string, job: string): ReadonlyArray<string> => {
-  const steps = field(field(field(parse(workflow), "jobs"), job), "steps")
-  return Array.isArray(steps)
-    ? steps.flatMap((step: unknown) => {
-        const run = field(step, "run")
-        return typeof run === "string" ? [run.trim()] : []
-      })
-    : []
-}
+const jobRuns = (workflow: string, job: string): ReadonlyArray<string> =>
+  (Schema.decodeUnknownSync(Workflow)(parse(workflow)).jobs[job]?.steps ?? []).flatMap((step) =>
+    step.run === undefined ? [] : [step.run.trim()]
+  )
 
 describe("CIのステップ", () => {
   const steps = checkSteps(readFileSync(resolve(REPO_ROOT, "package.json"), "utf8"))

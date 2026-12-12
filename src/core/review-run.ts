@@ -3,7 +3,9 @@ export const FORMAT_VERSION = 1
 export const RESULTS_FILE = "results.sarif"
 
 export type ReviewKind = "paths" | "diff"
+
 export type Level = "error" | "warning" | "note"
+
 export type DiffSide = "before" | "after"
 
 export interface Region {
@@ -47,12 +49,15 @@ export const DIFF_STATUSES: ReadonlyArray<DiffStatus> = ["added", "deleted", "mo
 
 export const diffPair = <A>(status: DiffStatus, before: A | null, after: A | null): DiffPairOf<A> | undefined => {
   if (status === "added") return before === null && after !== null ? { status, before: null, after } : undefined
+
   if (status === "deleted") return before !== null && after === null ? { status, before, after: null } : undefined
+
   return before !== null && after !== null ? { status, before, after } : undefined
 }
 
 export const pairWithAfter = <A>(pairs: ReadonlyArray<DiffPairOf<A>>, after: A): number | undefined => {
   const at = pairs.findIndex((pair) => pair.after === after)
+
   return at === -1 ? undefined : at
 }
 
@@ -91,18 +96,9 @@ export type ReviewRun =
 
 const SCHEMA_URI = "https://json.schemastore.org/sarif-2.1.0.json"
 
-const regionJson = (region: Region): Record<string, number> => {
-  const json: Record<string, number> = { startLine: region.startLine }
-  if (region.startColumn !== undefined) json["startColumn"] = region.startColumn
-  if (region.endLine !== undefined) json["endLine"] = region.endLine
-  if (region.endColumn !== undefined) json["endColumn"] = region.endColumn
-  return json
-}
+const stateJson = (state: DiffState) => ({ path: state.path, label: state.label })
 
-const stateJson = (state: DiffState): Record<string, string> =>
-  state.label === undefined ? { path: state.path } : { path: state.path, label: state.label }
-
-const kindJson = (run: ReviewRun): Record<string, unknown> =>
+const kindJson = (run: ReviewRun) =>
   run.kind === "diff"
     ? { kind: run.kind, before: stateJson(run.diff.before), after: stateJson(run.diff.after), pairs: run.diff.pairs }
     : { kind: run.kind, targets: run.targets }
@@ -140,7 +136,7 @@ export const toSarif = (run: ReviewRun) => ({
           {
             physicalLocation: {
               artifactLocation: { uri: run.artifacts[finding.artifactIndex]?.uri, index: finding.artifactIndex },
-              region: regionJson(finding.region)
+              region: finding.region
             }
           }
         ]

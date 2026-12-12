@@ -21,7 +21,9 @@ const rawDiff: fc.Arbitrary<RawDiff> = fc.record({
 
 const pathsOf = (status: (typeof STATUSES)[number], at: number): DiffChange => {
   if (status === "added") return { status, before: null, after: `f${at}.c` }
+
   if (status === "deleted") return { status, before: `f${at}.c`, after: null }
+
   return { status, before: status === "renamed" ? `old${at}.c` : `f${at}.c`, after: `f${at}.c` }
 }
 
@@ -32,6 +34,7 @@ interface Case {
 
 const toCase = (raw: RawDiff): Case => {
   const changes = raw.changes.map((status, at) => pathsOf(status, at))
+
   return {
     subject: { kind: "diff", spec: { before: { path: "v1" }, after: { path: "v2" }, changes } },
     drafts: raw.findings.map((finding, at) => ({
@@ -48,14 +51,18 @@ const toCase = (raw: RawDiff): Case => {
 const keptModel = ({ subject, drafts }: Case): ReadonlyArray<string> => {
   const changes = subject.kind === "diff" ? subject.spec.changes : []
   const kept = new Set<string>()
+
   for (const draft of drafts) {
     kept.add(`snapshot/after/${draft.location.path}`)
     const change = changes.find((candidate) => candidate.after === draft.location.path)
+
     for (const pairSide of ["before", "after"] as const) {
       const path = change?.[pairSide]
-      if (typeof path === "string") kept.add(`snapshot/${pairSide}/${path}`)
+
+      if (path !== undefined && path !== null) kept.add(`snapshot/${pairSide}/${path}`)
     }
   }
+
   return [...kept].toSorted()
 }
 
@@ -91,10 +98,12 @@ oracleProperty(
     model: keptModel,
     driver: (plan, observe) => {
       const changes = plan.subject.kind === "diff" ? plan.subject.spec.changes : []
+
       for (const draft of plan.drafts) {
         const touched = changes.some((change) => change.after === draft.location.path)
         observe("reach", touched ? "changed-file-finding" : "unchanged-file-finding")
       }
+
       observeOutcome(observe, "kept", () => planSnapshots(plan.subject, plan.drafts).needs.map((need) => need.snapshot))
     },
     check: (_plan, observations, expected) =>
@@ -141,6 +150,7 @@ describe("planSnapshots", () => {
       draft({ side: undefined, path: "lib/a.c" }, "b"),
       draft({ side: undefined, path: "src/b.c" }, "c")
     ])
+
     expect(plan).toStrictEqual({
       needs: [
         { location: { side: undefined, path: "lib/a.c" }, file: "lib/a.c", snapshot: "snapshot/lib/a.c", sources: ["b"] },
@@ -163,6 +173,7 @@ describe("planSnapshots", () => {
         ]
       }
     }
+
     const plan = planSnapshots(subject, [draft({ side: "after", path: "new.c" })])
     expect(plan.needs.map((need) => [need.file, need.snapshot, need.sources])).toStrictEqual([
       ["new.c", "snapshot/after/new.c", ["findings[0]", ".work/diff.json: changes[0]"]],
@@ -183,6 +194,7 @@ describe("planSnapshots", () => {
         ]
       }
     }
+
     const plan = planSnapshots(subject, [draft({ side: "after", path: "b.c" })])
     expect(plan.needs.map((need) => need.snapshot)).toStrictEqual(["snapshot/after/b.c", "snapshot/before/a.c"])
     expect(plan.pairs).toStrictEqual([{ status: "copied", before: 1, after: 0 }])
@@ -193,6 +205,7 @@ describe("assemble", () => {
   it("計画したスナップショットを結果にし、指摘をその添字につなぐ", () => {
     const subject: Subject = { kind: "paths", targets: ["src"] }
     const drafts = [draft({ side: undefined, path: "src/b.c" })]
+
     const run = assemble({
       manifest,
       subject,
@@ -201,6 +214,7 @@ describe("assemble", () => {
       endTime: "2026-12-11T08:20:00.000Z",
       missing: ["naming"]
     })
+
     expect(run).toStrictEqual({
       kind: "paths",
       targets: ["src"],
@@ -219,7 +233,9 @@ describe("assemble", () => {
       kind: "diff",
       spec: { before: { path: "v1", label: "main" }, after: { path: "v2" }, changes: [{ status: "added", before: null, after: "n.c" }] }
     }
+
     const drafts = [draft({ side: "after", path: "n.c" })]
+
     const run = assemble({
       manifest: { ...manifest, kind: "diff" },
       subject,
@@ -228,6 +244,7 @@ describe("assemble", () => {
       endTime: "2026-12-11T08:20:00.000Z",
       missing: []
     })
+
     expect(run).toMatchObject({
       kind: "diff",
       successful: true,

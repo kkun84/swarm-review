@@ -27,9 +27,11 @@ const locationOf = (manifest: Manifest, file: unknown, path: string): Read<FileL
   Result.gen(function* () {
     const text = yield* nonEmptyString(file, `${path}.file`)
     const normalized = normalizePath(text)
+
     if (!isSafeRelativePath(normalized)) {
       return yield* fail(`${path}.file`, `ファイルを相対パスで書いてください(${text})`)
     }
+
     return { side: manifest.kind === "diff" ? "after" : undefined, path: normalized }
   })
 
@@ -38,6 +40,7 @@ const readFinding = (manifest: Manifest, criterion: ManifestCriterion, value: un
     const json = yield* object(value, path)
     const location = yield* locationOf(manifest, json["file"], path)
     yield* positiveInteger(json["startLine"], `${path}.startLine`)
+
     return {
       criterionId: criterion.id,
       level: (yield* optional(json["level"], (v) => oneOf(v, ["error", "warning", "note"], `${path}.level`))) ?? "warning",
@@ -52,18 +55,24 @@ const readFindings = (manifest: Manifest, criterion: ManifestCriterion, text: st
   Result.gen(function* () {
     const json = yield* object(yield* parseJson(text, criterion.findings), criterion.findings)
     const declared = yield* nonEmptyString(json["criterion"], "criterion")
+
     if (declared !== criterion.id) {
       return yield* Result.fail(`criterion: ${criterion.id}であるべきところが${declared}です`)
     }
+
     const findings = yield* array(json["findings"], "findings")
+
     return findings.map((finding, at) => readFinding(manifest, criterion, finding, `findings[${at}]`))
   })
 
 export const parseFindings = (manifest: Manifest, criterion: ManifestCriterion, text: string): FindingsResult => {
   const read = readFindings(manifest, criterion, text)
+
   if (Result.isFailure(read)) {
     return { ok: false, errors: [read.failure] }
   }
+
   const [findings, errors] = Arr.separate(read.success)
+
   return errors.length > 0 ? { ok: false, errors } : { ok: true, findings }
 }
