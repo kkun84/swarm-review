@@ -1,5 +1,7 @@
 import { expect, type Locator, type Page } from "@playwright/test"
 
+const MENU_CLICK_DELAY_MS = 300
+
 export class Workbench {
   private readonly window: Page
 
@@ -25,7 +27,7 @@ export class Workbench {
       await icon.click()
     } else {
       await overflow.click()
-      await this.window.getByRole("menuitemcheckbox", { name: "Swarm Review" }).click()
+      await this.window.getByRole("menuitemcheckbox", { name: "Swarm Review" }).click({ delay: MENU_CLICK_DELAY_MS })
     }
 
     const view = this.window.locator(".part.sidebar")
