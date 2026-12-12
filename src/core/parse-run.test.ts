@@ -345,6 +345,27 @@ describe("parseSarif の差分の検証", () => {
     assert(parsed.run.kind === "diff")
     expect([parsed.run.diff.pairs.length, parsed.run.findings[0]?.artifactIndex]).toStrictEqual([1, 1])
   })
+})
+
+describe("parseSarif の差分の指摘", () => {
+  it("差分で、変更前のファイルを指す指摘を拒む", () => {
+    const diff = toRun({
+      kind: "diff",
+      successful: true,
+      criteria: ["naming"],
+      files: ["a.c"],
+      statuses: ["modified"],
+      findings: [finding(0)]
+    })
+    const log = setAt(sarifOf(diff), ["runs", 0, "results", 0, "locations", 0, "physicalLocation", "artifactLocation"], {
+      uri: "snapshot/before/a.c",
+      index: 0
+    })
+    expect(parseSarif(JSON.stringify(log))).toMatchObject({
+      ok: false,
+      reason: "runs[0].results[0]: 差分のレビューでは、指摘は変更後のファイル(snapshot/after/)にだけ付けます"
+    })
+  })
 
   it("差分で、snapshot/before/とsnapshot/after/の外のartifactを拒む", () => {
     const plain = toRun({ kind: "diff", successful: true, criteria: ["naming"], files: ["a.c"], findings: [] })

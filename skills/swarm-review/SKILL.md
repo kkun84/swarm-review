@@ -112,7 +112,6 @@ node <このスキルのフォルダ>/scripts/swarm-review.mjs begin --criteria 
   "findings": [
     {
       "file": "src/app/main.c",
-      "side": "after",
       "startLine": 42,
       "startColumn": 5,
       "endLine": 42,
@@ -124,8 +123,8 @@ node <このスキルのフォルダ>/scripts/swarm-review.mjs begin --criteria 
 }
 ```
 
-- `file`は、パスのレビューではワークスペースからの相対パス、差分のレビューでは`side`の状態のフォルダからの相対パス
-- `side`は差分のレビューだけで書き、`before`か`after`。省略すると`after`
+- `file`は、パスのレビューではワークスペースからの相対パス、差分のレビューでは変更後の状態のフォルダからの相対パス
+- 差分のレビューでも、指摘は変更後の状態のファイルに付ける。消したコードに問題があれば、その影響を受ける変更後の箇所に付ける
 - `startLine`は必須。`startColumn`、`endLine`、`endColumn`、`level`は省略できる。列は1始まりで、`endColumn`は範囲の最後の文字の次の列
 - `level`は`error`、`warning`、`note`のどれか。省略すると`warning`
 - `message`はMarkdownで書ける

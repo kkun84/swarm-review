@@ -239,6 +239,11 @@ const readRun = (log: JsonObject): Read<ReviewRun> =>
           "差分のレビューでは、snapshot/before/かsnapshot/after/で始めてください"
         )
       }
+      const afters = new Set(artifacts.flatMap((artifact, at) => (sideOfUri(artifact.uri) === "after" ? [at] : [])))
+      const onBefore = findings.findIndex((finding) => !afters.has(finding.artifactIndex))
+      if (onBefore !== -1) {
+        return yield* fail(`${RUN}.results[${onBefore}]`, "差分のレビューでは、指摘は変更後のファイル(snapshot/after/)にだけ付けます")
+      }
     }
     const record = {
       tool: {

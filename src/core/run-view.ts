@@ -1,10 +1,9 @@
-import { pairOwning, RESULTS_FILE, sideOfUri, type DiffSide, type Finding, type ReviewRun } from "./review-run.ts"
+import { pairOwning, RESULTS_FILE, type Finding, type ReviewRun } from "./review-run.ts"
 
 export interface FileFindings {
   readonly path: string
   readonly artifact?: number
   readonly pair?: number
-  readonly side?: DiffSide
   readonly from?: string
   readonly findings: ReadonlyArray<Finding>
 }
@@ -24,11 +23,9 @@ const diffFiles = (
   const byPair = new Map<number, Array<Finding>>()
   const unpaired: Array<FileFindings> = []
   for (const [at, findings] of grouped) {
-    const artifact = run.artifacts[at]
-    const side = artifact === undefined ? undefined : sideOfUri(artifact.uri)
-    const owner = side === undefined ? undefined : pairOwning(run.diff.pairs, side, at)
+    const owner = pairOwning(run.diff.pairs, "after", at)
     if (owner === undefined) {
-      unpaired.push({ path: artifact?.originalPath ?? "", artifact: at, ...(side === undefined ? {} : { side }), findings })
+      unpaired.push({ path: run.artifacts[at]?.originalPath ?? "", artifact: at, findings })
     } else {
       byPair.set(owner, [...(byPair.get(owner) ?? []), ...findings])
     }

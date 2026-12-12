@@ -239,7 +239,7 @@ describe("finishRun の文字コード", () => {
 })
 
 describe("finishRun の差分", () => {
-  it.effect("指摘の付いた変更は両側のスナップショットを取り、変更していないファイルは片側だけ取る", () =>
+  it.effect("指摘の付いた変更は両側のスナップショットを取り、変更していないファイルは変更後だけ取る", () =>
     Effect.gen(function* () {
       const { finished, files } = yield* review(DIFF, {
         ".work/diff.json": DIFF_SPEC,
@@ -247,13 +247,13 @@ describe("finishRun の差分", () => {
           criterion: "naming",
           findings: [
             { file: "new-name.c", startLine: 1, message: "名前を変えた後" },
-            { file: "same.c", side: "before", startLine: 1, message: "変更していない" }
+            { file: "same.c", startLine: 1, message: "変更していない" }
           ]
         },
         ".work/findings/security__input.json": NO_INPUT
       })
       expect(Exit.isSuccess(finished)).toBe(true)
-      expect(snapshotsOf(files)).toStrictEqual(["snapshot/after/new-name.c", "snapshot/before/old-name.c", "snapshot/before/same.c"])
+      expect(snapshotsOf(files)).toStrictEqual(["snapshot/after/new-name.c", "snapshot/after/same.c", "snapshot/before/old-name.c"])
       expect(text(files, `${RUN}/snapshot/before/old-name.c`)).toBe("renamed\n")
       const parsed = parseSarif(text(files, `${RUN}/results.sarif`) ?? "")
       expect(parsed.ok && parsed.run).toMatchObject({
@@ -261,9 +261,25 @@ describe("finishRun の差分", () => {
         diff: {
           before: { path: "base", label: "main (a1b2c3d)" },
           after: { path: "v2" },
-          pairs: [{ status: "renamed", before: 1, after: 0 }]
+          pairs: [{ status: "renamed", before: 2, after: 0 }]
         },
-        findings: [{ artifactIndex: 0 }, { artifactIndex: 2 }]
+        findings: [{ artifactIndex: 0 }, { artifactIndex: 1 }]
+      })
+    }).pipe(Effect.provide(testLayer({ files: workspace })))
+  )
+})
+
+describe("finishRun の差分の誤り", () => {
+  it.effect("削除したファイルへの指摘は、変更後の状態に無いので拒む", () =>
+    Effect.gen(function* () {
+      const { finished } = yield* review(DIFF, {
+        ".work/diff.json": DIFF_SPEC,
+        ".work/findings/naming.json": { criterion: "naming", findings: [{ file: "del.c", startLine: 1, message: "m" }] },
+        ".work/findings/security__input.json": NO_INPUT
+      })
+      expect(failureOf(finished)).toMatchObject({
+        _tag: "InvalidFindings",
+        errors: [".work/findings/naming.json: findings[0]: 変更後の状態のdel.cがありません(v2/del.c)"]
       })
     }).pipe(Effect.provide(testLayer({ files: workspace })))
   )

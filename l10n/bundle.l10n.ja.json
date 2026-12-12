@@ -2,8 +2,6 @@
   "Swarm Review": "Swarm Review",
   "(The recorded position is outside this file: line {0})": "(記録された位置がこのファイルの外です: {0}行目)",
   "(not finished)": "(未完了)",
-  "After": "変更後",
-  "Before": "変更前",
   "Could not access {0}.": "{0}にアクセスできませんでした。",
   "Could not load": "読み込めません",
   "Delete": "削除",

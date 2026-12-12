@@ -1,6 +1,6 @@
 import * as vscode from "vscode"
 import { buildTree, type TreeNode } from "../../../core/file-tree.ts"
-import type { DiffSide, DiffState, Finding, ReviewRun } from "../../../core/review-run.ts"
+import type { DiffState, Finding, ReviewRun } from "../../../core/review-run.ts"
 import { runIdTime } from "../../../core/run-id.ts"
 import { filesWithFindings, localTimeLabel } from "../../../core/run-view.ts"
 import type { RunEntry } from "../../../services/history.ts"
@@ -32,7 +32,6 @@ interface FileValue {
   readonly target: FileTarget
   readonly findings: ReadonlyArray<Finding>
   readonly from: string | undefined
-  readonly side: DiffSide | undefined
 }
 
 const OPEN_COMMAND = "swarmReview.open"
@@ -52,8 +51,7 @@ const fileValues = (
         ...(file.pair === undefined ? {} : { pair: file.pair })
       },
       findings: file.findings,
-      from: file.from,
-      side: file.side
+      from: file.from
     }
   }))
 
@@ -73,14 +71,8 @@ const stateLabel = (state: DiffState): string => state.label ?? pathLabel(state.
 const subjectLabel = (run: ReviewRun): string =>
   run.kind === "diff" ? `${stateLabel(run.diff.before)} → ${stateLabel(run.diff.after)}` : run.targets.map(pathLabel).join(", ")
 
-const sideLabel = (side: DiffSide): string => ({ before: vscode.l10n.t("Before"), after: vscode.l10n.t("After") })[side]
-
 const fileDescription = (value: FileValue): string =>
-  [
-    String(value.findings.length),
-    ...(value.from === undefined ? [] : [`← ${value.from}`]),
-    ...(value.side === undefined ? [] : [sideLabel(value.side)])
-  ].join(" · ")
+  [String(value.findings.length), ...(value.from === undefined ? [] : [`← ${value.from}`])].join(" · ")
 
 const startLabel = (entry: RunEntry): string => {
   const time = entry.status === "complete" ? new Date(entry.run.startTime) : runIdTime(entry.id)

@@ -68,8 +68,7 @@ const openPair = async (run: ReviewRun, target: OpenTarget, at: number): Promise
   )
   const finding = findingOf(run, target.finding)
   if (finding !== undefined) {
-    const side = finding.artifactIndex === pair.before ? beforeUri : afterUri
-    const editor = vscode.window.visibleTextEditors.find((candidate) => candidate.document.uri.toString() === side.toString())
+    const editor = vscode.window.visibleTextEditors.find((candidate) => candidate.document.uri.toString() === afterUri.toString())
     if (editor !== undefined) {
       select(editor, finding)
     }

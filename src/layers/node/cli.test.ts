@@ -86,7 +86,7 @@ describe("main", () => {
       }),
       [`${started.runDirectory}/.work/findings/naming.json`]: JSON.stringify({
         criterion: "naming",
-        findings: [{ file: "a.c", side: "before", startLine: 1, message: "m" }]
+        findings: [{ file: "a.c", startLine: 1, message: "m" }]
       })
     })
     expect(await cli("finish", started.runDirectory)).toMatchObject({ exitCode: 0, output: { ok: true, findings: 1 } })
