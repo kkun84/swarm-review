@@ -80,8 +80,11 @@ const RunNodeArgs = Schema.Struct({
   entry: Schema.Struct({ directory: Schema.String, id: Schema.String })
 })
 
-export const commands = (cache: RunCache): ReadonlyArray<Command> => [
+export const commands = (cache: RunCache, extensionId: string): ReadonlyArray<Command> => [
   defineCommand("swarmReview.refresh", Schema.Unknown, () => refresh(cache)),
+  defineCommand("swarmReview.openSettings", Schema.Unknown, () =>
+    Effect.promise(() => Promise.resolve(vscode.commands.executeCommand("workbench.action.openSettings", `@ext:${extensionId}`)))
+  ),
   defineCommand("swarmReview.open", OpenArgs, (target) =>
     Effect.fromNullishOr(cache.run(target.folder, target.directory)).pipe(
       Effect.mapError(() => new NotARun({ directory: target.directory })),

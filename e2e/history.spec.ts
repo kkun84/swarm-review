@@ -79,4 +79,10 @@ test.describe("履歴が無い場合", () => {
     const view = await workbench.openHistory()
     await expect(view.getByText(/Type \/swarm-review in the chat/u)).toBeVisible()
   })
+
+  test("歯車のボタンで、この拡張の設定だけを開く", async ({ workbench }) => {
+    const view = await workbench.openHistory()
+    await view.getByRole("button", { name: "Open Settings" }).click()
+    await expect(workbench.setting("History Folder")).toBeVisible()
+  })
 })
