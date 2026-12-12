@@ -31,22 +31,28 @@ const findingOf = (run: ReviewRun, guid: string | undefined): Finding | undefine
 
 const openArtifact = async (run: ReviewRun, target: OpenTarget, at: number): Promise<boolean> => {
   const artifact = run.artifacts[at]
+
   if (artifact === undefined) {
     return false
   }
+
   const editor = await vscode.window.showTextDocument(uriOf(target, artifact, artifact.uri), { preview: true })
   const finding = findingOf(run, target.finding)
+
   if (finding !== undefined) {
     select(editor, finding)
   }
+
   return true
 }
 
 const openPair = async (run: ReviewRun, target: OpenTarget, at: number): Promise<boolean> => {
   const pair = run.kind === "diff" ? run.diff.pairs[at] : undefined
+
   if (pair === undefined) {
     return false
   }
+
   const before = pair.before === null ? undefined : run.artifacts[pair.before]
   const after = pair.after === null ? undefined : run.artifacts[pair.after]
   const beforeUri = uriOf(target, before, before?.uri ?? `snapshot/before/${pair.path}`)
@@ -59,13 +65,16 @@ const openPair = async (run: ReviewRun, target: OpenTarget, at: number): Promise
     { preview: true }
   )
   const finding = findingOf(run, target.finding)
+
   if (finding !== undefined) {
     const side = finding.artifactIndex === pair.before ? beforeUri : afterUri
     const editor = vscode.window.visibleTextEditors.find((candidate) => candidate.document.uri.toString() === side.toString())
+
     if (editor !== undefined) {
       select(editor, finding)
     }
   }
+
   return true
 }
 
@@ -73,5 +82,6 @@ export const openTarget = (run: ReviewRun, target: OpenTarget): Promise<boolean>
   if (target.pair === undefined) {
     return target.artifact === undefined ? Promise.resolve(false) : openArtifact(run, target, target.artifact)
   }
+
   return openPair(run, target, target.pair)
 }

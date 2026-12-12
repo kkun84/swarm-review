@@ -11,7 +11,11 @@ export const oracleProperty = <const THistory, TExpected, TPlan = THistory>(
   register({ ...options, calibrations })
 }
 
-export const observeOutcome = (observe: (checkpoint: string, value: unknown) => void, checkpoint: string, run: () => unknown): void => {
+export const observeOutcome = <A>(
+  observe: (checkpoint: string, value: A | { readonly threw: string }) => void,
+  checkpoint: string,
+  run: () => A
+): void => {
   try {
     observe(checkpoint, run())
   } catch (error) {

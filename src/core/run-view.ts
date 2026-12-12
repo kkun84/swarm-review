@@ -9,20 +9,25 @@ export interface FileFindings {
 
 const findingsByArtifact = (run: ReviewRun): ReadonlyMap<number, ReadonlyArray<Finding>> => {
   const grouped = new Map<number, Array<Finding>>()
+
   for (const finding of run.findings) {
     grouped.set(finding.artifactIndex, [...(grouped.get(finding.artifactIndex) ?? []), finding])
   }
+
   return grouped
 }
 
 export const filesWithFindings = (run: ReviewRun): ReadonlyArray<FileFindings> => {
   const grouped = findingsByArtifact(run)
+
   const findingsOf = (indexes: ReadonlyArray<number | null>): ReadonlyArray<Finding> =>
     indexes.flatMap((at) => (at === null ? [] : (grouped.get(at) ?? [])))
+
   const files: ReadonlyArray<FileFindings> =
     run.kind === "diff"
       ? run.diff.pairs.map((pair, at) => ({ path: pair.path, pair: at, findings: findingsOf([pair.before, pair.after]) }))
       : run.artifacts.map((artifact, at) => ({ path: artifact.originalPath, artifact: at, findings: findingsOf([at]) }))
+
   return files.filter((file) => file.findings.length > 0)
 }
 
@@ -33,5 +38,6 @@ export const localTimeLabel = (time: Date): string =>
 
 export const affectsRunList = (pathInHistory: string): boolean => {
   const [, ...inRun] = pathInHistory.split("/")
+
   return inRun.length === 0 || inRun.join("/") === RESULTS_FILE
 }

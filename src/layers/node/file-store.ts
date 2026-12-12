@@ -1,20 +1,22 @@
 import { randomBytes } from "node:crypto"
 import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises"
 import { dirname, join } from "node:path"
-import { Effect, Layer } from "effect"
+import { Effect, Layer, Schema } from "effect"
 import { FileAccessFailed } from "../../services/errors.ts"
 import { accessFile, moveFile } from "../../services/file-access.ts"
 import { Entropy, FileStore, type EntryType } from "../../services/ports.ts"
 
-const isMissing = (error: unknown): boolean => typeof error === "object" && error !== null && "code" in error && error.code === "ENOENT"
+const isMissing = Schema.is(Schema.Struct({ code: Schema.Literal("ENOENT") }))
 
 const typeOf = (entry: { isFile: () => boolean; isDirectory: () => boolean }): EntryType =>
   entry.isFile() ? "file" : entry.isDirectory() ? "directory" : "other"
 
 export const nodeFileStoreLayer = (root: string): Layer.Layer<FileStore | Entropy> => {
   const resolve = (path: string): string => join(root, ...path.split("/"))
+
   const attempt = <A>(path: string, run: (absolute: string) => Promise<A>): Effect.Effect<A, FileAccessFailed> =>
     accessFile(path, () => run(resolve(path)))
+
   return Layer.mergeAll(
     Layer.succeed(FileStore, {
       read: (path) => attempt(path, (absolute) => readFile(absolute)),
@@ -27,11 +29,13 @@ export const nodeFileStoreLayer = (root: string): Layer.Layer<FileStore | Entrop
         attempt(path, async (absolute) => {
           try {
             const entries = await readdir(absolute, { withFileTypes: true })
+
             return entries.map((entry) => ({ name: entry.name, type: typeOf(entry) }))
           } catch (error) {
             if (isMissing(error)) {
               return []
             }
+
             throw error
           }
         }),
@@ -39,11 +43,12 @@ export const nodeFileStoreLayer = (root: string): Layer.Layer<FileStore | Entrop
         attempt(path, (absolute) =>
           stat(absolute).then(
             () => true,
-            (error: unknown) => {
-              if (isMissing(error)) {
+            (cause: unknown) => {
+              if (isMissing(cause)) {
                 return false
               }
-              throw error
+
+              throw cause
             }
           )
         ),

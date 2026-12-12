@@ -49,6 +49,7 @@
     "@effect/tsgo": "0.67.5",
     "@effect/vitest": "4.2.0",
     "@mizchi/mutator": "0.5.7",
+    "@oxlint/plugins": "1.92.0",
     "@playwright/test": "1.65.0",
     "@tanstack/oracles": "0.0.1",
     "@types/node": "24.19.2",

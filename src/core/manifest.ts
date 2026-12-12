@@ -41,6 +41,7 @@ export const renderManifest = (manifest: Manifest): string => {
     manifest.kind === "diff"
       ? { ...manifest, diff: { ...manifest.diff, pairs: manifest.diff.pairs.map(({ path, status }) => ({ path, status })) } }
       : manifest
+
   return `${JSON.stringify(json, undefined, 2)}\n`
 }
 
@@ -54,6 +55,7 @@ const pathUnder = (value: unknown, prefix: string, path: string): Read<string> =
 const readFile = (value: unknown, path: string): Read<ManifestFile & { readonly side: DiffSide | undefined }> =>
   Result.gen(function* () {
     const json = yield* object(value, path)
+
     return {
       path: yield* nonEmptyString(json["path"], `${path}.path`),
       snapshot: yield* pathUnder(json["snapshot"], "snapshot", `${path}.snapshot`),
@@ -65,6 +67,7 @@ const readFile = (value: unknown, path: string): Read<ManifestFile & { readonly 
 const readCriterion = (value: unknown, path: string): Read<ManifestCriterion> =>
   Result.gen(function* () {
     const json = yield* object(value, path)
+
     return {
       id: yield* nonEmptyString(json["id"], `${path}.id`),
       name: yield* string(json["name"], `${path}.name`),
@@ -94,17 +97,20 @@ const readDiff = (value: unknown, files: ReadonlyArray<DiffManifestFile>): Read<
     const json = yield* object(value, "diff")
     const indexes = new Map(files.map((file, at) => [`${file.side}:${file.path}`, at]))
     const at = (side: DiffSide, path: string): number | null => indexes.get(`${side}:${path}`) ?? null
+
     const pairs = yield* arrayOf(json["pairs"], "diff.pairs", (pair, path) =>
       Result.gen(function* () {
         const item = yield* object(pair, path)
         const pairPath = yield* nonEmptyString(item["path"], `${path}.path`)
         const status = yield* oneOf(item["status"], STATUSES, `${path}.status`)
+
         return (
           diffPair(pairPath, status, at("before", pairPath), at("after", pairPath)) ??
           (yield* fail(path, `statusが${status}なのに、filesの変更前と変更後のファイルと合いません`))
         )
       })
     )
+
     return {
       before: yield* nonEmptyString(json["before"], "diff.before"),
       after: yield* nonEmptyString(json["after"], "diff.after"),
@@ -119,6 +125,7 @@ const readManifest = (json: JsonObject): Read<Manifest> =>
     const tool = yield* object(json["tool"], "tool")
     const kind = yield* oneOf<ReviewKind>(json["kind"], ["file", "folder", "diff"], "kind")
     const files = yield* arrayOf(json["files"], "files", readFile)
+
     const record: ManifestRecord = {
       runId: yield* nonEmptyString(json["runId"], "runId"),
       startTime: yield* nonEmptyString(json["startTime"], "startTime"),
@@ -126,12 +133,15 @@ const readManifest = (json: JsonObject): Read<Manifest> =>
       tool: { name: yield* nonEmptyString(tool["name"], "tool.name"), version: yield* string(tool["version"], "tool.version") },
       criteria: yield* arrayOf(json["criteria"], "criteria", readCriterion)
     }
+
     if (kind !== "diff") {
       return json["diff"] === undefined
         ? { ...record, kind, files: yield* plainFiles(files) }
         : yield* fail("diff", "差分のレビューでだけ書けます")
     }
+
     const sided = yield* diffFiles(files)
+
     return { ...record, kind, files: sided, diff: yield* readDiff(json["diff"], sided) }
   })
 

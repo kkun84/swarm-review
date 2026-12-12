@@ -27,16 +27,20 @@ const freeze = <A>(folder: MutableFolder<A>): ReadonlyArray<TreeNode<A>> => [
 
 export const buildTree = <A>(entries: ReadonlyArray<{ readonly path: string; readonly value: A }>): ReadonlyArray<TreeNode<A>> => {
   const root: MutableFolder<A> = { folders: new Map(), files: [] }
+
   for (const entry of entries) {
     const slash = entry.path.lastIndexOf("/")
     const name = entry.path.slice(slash + 1)
     let folder = root
+
     for (const segment of slash === -1 ? [] : entry.path.slice(0, slash).split("/")) {
       const next = folder.folders.get(segment) ?? { folders: new Map(), files: [] }
       folder.folders.set(segment, next)
       folder = next
     }
+
     folder.files.push({ kind: "file", name, path: entry.path, value: entry.value })
   }
+
   return freeze(root)
 }

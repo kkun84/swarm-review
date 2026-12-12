@@ -3,7 +3,9 @@ export const FORMAT_VERSION = 1
 export const RESULTS_FILE = "results.sarif"
 
 export type ReviewKind = "file" | "folder" | "diff"
+
 export type Level = "error" | "warning" | "note"
+
 export type DiffSide = "before" | "after"
 
 export interface Region {
@@ -45,8 +47,11 @@ export type DiffStatus = DiffPair["status"]
 
 export const diffPair = (path: string, status: DiffStatus, before: number | null, after: number | null): DiffPair | undefined => {
   if (status === "added" && before === null && after !== null) return { path, status, before, after }
+
   if (status === "deleted" && before !== null && after === null) return { path, status, before, after }
+
   if (status === "modified" && before !== null && after !== null) return { path, status, before, after }
+
   return undefined
 }
 
@@ -73,15 +78,7 @@ export type ReviewRun =
 
 const SCHEMA_URI = "https://json.schemastore.org/sarif-2.1.0.json"
 
-const regionJson = (region: Region): Record<string, number> => {
-  const json: Record<string, number> = { startLine: region.startLine }
-  if (region.startColumn !== undefined) json["startColumn"] = region.startColumn
-  if (region.endLine !== undefined) json["endLine"] = region.endLine
-  if (region.endColumn !== undefined) json["endColumn"] = region.endColumn
-  return json
-}
-
-const diffJson = (run: ReviewRun): Record<string, unknown> =>
+const diffJson = (run: ReviewRun) =>
   run.kind === "diff" ? { before: { path: run.diff.before }, after: { path: run.diff.after }, pairs: run.diff.pairs } : {}
 
 export const toSarif = (run: ReviewRun) => ({
@@ -118,7 +115,7 @@ export const toSarif = (run: ReviewRun) => ({
           {
             physicalLocation: {
               artifactLocation: { uri: run.artifacts[finding.artifactIndex]?.uri, index: finding.artifactIndex },
-              region: regionJson(finding.region)
+              region: finding.region
             }
           }
         ]
