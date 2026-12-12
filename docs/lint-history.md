@@ -7,6 +7,7 @@
 - [no-comments](../scripts/lint/no-comments/README.md)
 - [pnpm-policy](../scripts/lint/pnpm-policy/README.md)
 - [errors-as-values](../scripts/lint/errors-as-values/README.md)
+- [require-catch-binding](../scripts/lint/require-catch-binding/README.md)
 
 設定を変えるときは、ここに理由を書き足します。lintに掛かる書き方を別の書き方で避けるのではなく、設定を変えるべきかをここで判断します。
 
@@ -31,6 +32,22 @@ Effectのタグ付きの型は`_tag`で判別するので、この名前は避�
 ### `no-restricted-properties`: `src/core`と`src/services`で、型付きのエラーを握りつぶすEffectの関数を禁止
 
 `Effect.catch`、`catchCause`、`catchDefect`、`ignore`、`ignoreCause`、`orElseSucceed`、`orDie`、`option`、`result`、`exit`を禁止します。サービスの関数はエラーをそのまま返し、利用者への通知に変えるのは`src/entrypoints/shared/commands.ts`だけにするためです。別のエラーや値に移す時は、`catchTag`で種類を名指しします。テストでは`Effect.exit`で失敗を確かめるので、テストファイルには掛けません。以前は`AGENTS.md`の文章だけで求めていました。
+
+`src/layers`と`src/entrypoints`にも同じ禁止を掛け、`src/entrypoints/shared/commands.ts`では、使っている`catchCause`だけを許しています。`AGENTS.md`の「型付きのエラーを利用者への通知に変えるのは`commands.ts`だけ」という決まりに近づけるためです。ただし、`catchTag`で受けて通知を出す書き方や、`effect/Effect`から関数を直に読む書き方は止められないので、この決まりは`AGENTS.md`の文章にも残しています。
+
+### `src`で外との通信、`process.env`、同期のファイル操作を禁止
+
+`no-restricted-globals`で`fetch`、`XMLHttpRequest`、`WebSocket`、`EventSource`を、fallowの`architecture.rules.json`(ARCH-NETWORK-001)で`node:http`などの通信のモジュールを、`node/no-process-env`で`process.env`を、`node/no-sync`で`readFileSync`などを、`src`で禁じます。この拡張機能は外と通信せず、設定はVS Codeの設定から、ファイルは`FileStore`から非同期に読みます。エージェントが手近な書き方で、この設計を迂回しないようにしました。`scripts`と`e2e`は、手元とCIで動く道具なので掛けません。`globalThis.fetch`や`const { env } = process`のように、名前を直に書かない形は止まりません。
+
+### 抜け道と書き方の規則
+
+`typescript/no-explicit-any`、`no-empty`、`typescript/no-empty-function`、`complexity`(上限15)、`unicorn/filename-case`(ケバブケース)、`import/no-default-export`を有効にしました。どれも、有効にした時点で違反はありませんでした。`vitest.config.ts`、`playwright.config.ts`、Playwrightの`globalSetup`は、道具が既定のexportを求めるので、名指しで`import/no-default-export`から外します。`new Function`は、既存の`typescript/no-implied-eval`が止めるので、`no-new-func`は足していません。
+
+次の規則は入れていません。
+
+- `unicorn/throw-new-error`: Effectの`Schema.TaggedError`のクラスの宣言を誤って違反にするため
+- テストを飛ばす時にIssueの参照を求める規則: vitestの`no-disabled-tests`と`no-focused-tests`がテストを飛ばすこと自体を止めます。Playwrightの`test.fixme`には理由の文を必須の引数として書いています
+- 外部のクライアントの直接の生成を禁じて共通のラッパーに寄せる規則、並列数の上限、エラーの分類: この拡張機能は外と通信しません。並列数は`Effect.forEach`の`concurrency`で、エラーの分類はEffectの型付きのエラーで扱います
 
 ### `no-restricted-imports`: テストで`@tanstack/oracles`の`oracleProperty`を直接使うことを禁止
 

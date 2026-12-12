@@ -1,17 +1,17 @@
-import { relative, resolve, sep } from "node:path"
-import { lintFiles, runAsCli } from "../shared/files.ts"
+import { resolve } from "node:path"
+import { lintFiles, runAsCli, typeScriptUnder } from "../shared/files.ts"
 import { findThrows } from "./rule.ts"
 
 const REPO_ROOT = resolve(import.meta.dirname, "../../..")
-const SCOPES = [
-  ["src", "core"],
-  ["src", "services"]
-].map((parts) => parts.join(sep) + sep)
 
-export const isInScope = (file: string): boolean => {
-  const path = relative(REPO_ROOT, file)
-  return SCOPES.some((scope) => path.startsWith(scope)) && path.endsWith(".ts") && !path.endsWith(".test.ts")
-}
+export const isInScope = typeScriptUnder(
+  REPO_ROOT,
+  [
+    ["src", "core"],
+    ["src", "services"]
+  ],
+  false
+)
 
 export const run = (args: ReadonlyArray<string>): { readonly output: string; readonly exitCode: number } =>
   lintFiles(

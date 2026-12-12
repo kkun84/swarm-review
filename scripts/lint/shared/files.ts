@@ -1,5 +1,5 @@
 import { lstatSync, readFileSync, readdirSync } from "node:fs"
-import { basename, join, relative, resolve } from "node:path"
+import { basename, join, relative, resolve, sep } from "node:path"
 
 const SKIP_DIRS: ReadonlySet<string> = new Set([
   ".git",
@@ -87,3 +87,12 @@ export const lintFiles = (
   })
   return report(name, lines, remedy)
 }
+
+export const typeScriptUnder =
+  (root: string, scopes: ReadonlyArray<ReadonlyArray<string>>, includeTests: boolean) =>
+  (file: string): boolean => {
+    const path = relative(root, file)
+    return (
+      scopes.some((parts) => path.startsWith(parts.join(sep) + sep)) && path.endsWith(".ts") && (includeTests || !path.endsWith(".test.ts"))
+    )
+  }

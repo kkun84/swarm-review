@@ -191,14 +191,15 @@ VS Codeの実行ファイルは、環境変数`VSCODE_EXECUTABLE`があればそ
 - oxfmtで整形する
 - fallowで、層の境界、禁止した呼び出し、未使用のコード、循環参照、重複を検査する
 - rumdlでMarkdownを検査する
-- oxlintの`no-restricted-properties`、`no-restricted-imports`、`typescript/consistent-type-assertions`で、「型と設計の原則」と、`AGENTS.md`の表にある決まりを守らせる。それぞれの理由は[lint-history.md](lint-history.md)にある
+- oxlintの`no-restricted-properties`、`no-restricted-imports`、`no-restricted-globals`、`node/no-process-env`、`node/no-sync`、`typescript/consistent-type-assertions`で、「型と設計の原則」と、`AGENTS.md`の表にある決まりを守らせる。それぞれの理由は[lint-history.md](lint-history.md)にある
 - 文書の例とCIの設定は、`scripts`のテストで実装と突き合わせる
-- 自作のlintを5つ持つ
+- 自作のlintを6つ持つ
   - `ja-space`は、和文と英数字の間の半角空白を検出し、直す
   - `no-suppress`は、lintや型検査、ミューテーションテストを黙らせるコメントを禁止する
   - `no-comments`は、TypeScriptとJavaScriptのソースのコメントを全て禁止する
   - `pnpm-policy`は、供給網対策のpnpmの設定が消えたり緩められたりしていないかを検査する
   - `errors-as-values`は、`core`と`services`の`throw`と`try`を禁止する
+  - `require-catch-binding`は、エラーを受けない`catch`を禁止する。受けたエラーを使わない`catch`は、oxlintの`no-unused-vars`が止める
 
 ## 開発環境
 
