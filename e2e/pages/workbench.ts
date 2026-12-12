@@ -7,17 +7,6 @@ export class Workbench {
     this.window = window
   }
 
-  async runCommand(title: string, name: RegExp = new RegExp(`^${title}`, "u")): Promise<void> {
-    const option = this.window.getByRole("option", { name })
-    await expect(async () => {
-      await this.window.keyboard.press("Escape")
-      await this.window.keyboard.press("F1")
-      await this.quickInput.fill(`>${title}`, { timeout: 2000 })
-      await expect(option).toBeVisible({ timeout: 2000 })
-    }).toPass({ timeout: 30_000 })
-    await option.click()
-  }
-
   async type(text: string): Promise<void> {
     await this.window.keyboard.type(text)
   }
@@ -27,7 +16,16 @@ export class Workbench {
   }
 
   async openHistory(): Promise<Locator> {
-    await this.runCommand("Focus on Review History View", /Focus on Review History View/u)
+    const activityBar = this.window.locator(".part.activitybar")
+    const icon = activityBar.getByRole("tab", { name: /^Swarm Review/u })
+    const overflow = activityBar.getByRole("tab", { name: "Additional Views" })
+    await expect(icon.or(overflow).first()).toBeVisible()
+    if (await icon.isVisible()) {
+      await icon.click()
+    } else {
+      await overflow.click()
+      await this.window.getByRole("menuitemcheckbox", { name: "Swarm Review" }).click()
+    }
     const view = this.window.locator(".part.sidebar")
     await expect(view.getByRole("heading", { name: /Review History/u })).toBeVisible()
     return view
@@ -47,9 +45,5 @@ export class Workbench {
 
   get diffEditor(): Locator {
     return this.window.locator(".monaco-diff-editor").first()
-  }
-
-  private get quickInput(): Locator {
-    return this.window.locator(".quick-input-widget").getByRole("textbox")
   }
 }

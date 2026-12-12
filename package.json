@@ -125,6 +125,10 @@
     "menus": {
       "commandPalette": [
         {
+          "command": "swarmReview.refresh",
+          "when": "false"
+        },
+        {
           "command": "swarmReview.open",
           "when": "false"
         },
