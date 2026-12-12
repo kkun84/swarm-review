@@ -8,7 +8,7 @@ import { FileStore, Settings } from "./ports.ts"
 
 export type RunEntry =
   | { readonly status: "complete"; readonly id: string; readonly file: string; readonly run: ReviewRun }
-  | { readonly status: "invalid"; readonly id: string; readonly file: string; readonly reason: string; readonly newerFormat: boolean }
+  | { readonly status: "invalid"; readonly id: string; readonly file: string; readonly reason: string }
 
 const newestFirst: Order.Order<RunEntry> = Order.flip(Order.mapInput(Order.String, (entry: RunEntry) => entry.id))
 
@@ -21,7 +21,7 @@ const loadEntry = Effect.fn("loadEntry")(function* (file: string) {
 
   return parsed.ok
     ? ({ status: "complete", id, file, run: parsed.run } satisfies RunEntry)
-    : ({ status: "invalid", id, file, reason: parsed.reason, newerFormat: parsed.newerFormat } satisfies RunEntry)
+    : ({ status: "invalid", id, file, reason: parsed.reason } satisfies RunEntry)
 })
 
 const historyRoot = Effect.gen(function* () {
@@ -40,7 +40,7 @@ export const listRuns = Effect.fn("listRuns")(function* () {
 
       return loadEntry(file).pipe(
         Effect.catchTag("FileAccessFailed", (error) =>
-          Effect.succeed<RunEntry>({ status: "invalid", id: runIdOf(file), file, reason: error.detail, newerFormat: false })
+          Effect.succeed<RunEntry>({ status: "invalid", id: runIdOf(file), file, reason: error.detail })
         )
       )
     }

@@ -1,7 +1,7 @@
 import { DateTime, Effect } from "effect"
 import { FINDINGS_DIR, MANIFEST_FILE, renderManifest, type Manifest } from "../core/manifest.ts"
-import { resultFile } from "../core/review-run.ts"
-import { isSafeRelativePath, isWithin, isWorkspacePath, joinPath, normalizePath } from "../core/paths.ts"
+import { baseName, isSafeRelativePath, isWithin, isWorkspacePath, joinPath, normalizePath } from "../core/paths.ts"
+import { resultFile, type Target } from "../core/review-run.ts"
 import { runId } from "../core/run-id.ts"
 import { FileAccessFailed, InvalidTarget, type BeginError } from "./errors.ts"
 import { Entropy, FileStore, TempFolder } from "./ports.ts"
@@ -23,9 +23,18 @@ export interface BeginResult {
 
 const RUN_ID_ATTEMPTS = 16
 
-const checkedTargets = Effect.fn("checkedTargets")(function* (targets: ReadonlyArray<string>) {
-  const store = yield* FileStore
+const entryType = Effect.fn("entryType")(function* (path: string) {
+  if (path === "") {
+    return "directory" as const
+  }
 
+  const store = yield* FileStore
+  const entries = yield* store.list(path.slice(0, Math.max(0, path.lastIndexOf("/"))))
+
+  return entries.find((entry) => entry.name === baseName(path))?.type
+})
+
+const checkedTargets = Effect.fn("checkedTargets")(function* (targets: ReadonlyArray<string>) {
   if (targets.length === 0) {
     return yield* new InvalidTarget({ detail: "レビューするファイルかフォルダを1つ以上指定してください" })
   }
@@ -37,13 +46,17 @@ const checkedTargets = Effect.fn("checkedTargets")(function* (targets: ReadonlyA
     return yield* new InvalidTarget({ detail: `ワークスペースの中を相対パスで指定してください: ${outside.join(", ")}` })
   }
 
-  const missing = yield* Effect.filter(normalized, (path) => Effect.map(store.exists(path), (exists) => !exists))
+  const found = yield* Effect.forEach(normalized, (path) => Effect.map(entryType(path), (type) => ({ path, type })))
+  const missing = found.filter(({ type }) => type === undefined).map(({ path }) => path)
 
   if (missing.length > 0) {
     return yield* new InvalidTarget({ detail: `見つかりません: ${missing.join(", ")}` })
   }
 
-  return normalized.filter((path) => !normalized.some((other) => other !== path && isWithin(path, other)))
+  return found
+    .filter(({ path }) => !normalized.some((other) => other !== path && isWithin(path, other)))
+    .map(({ path, type }): Target => ({ path, directory: type === "directory" }))
+    .toSorted((left, right) => (left.path < right.path ? -1 : 1))
 })
 
 const newRunId = Effect.fn("newRunId")(function* (historyFolder: string, now: Date) {

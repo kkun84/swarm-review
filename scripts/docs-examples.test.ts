@@ -34,7 +34,15 @@ const manifest = parseManifest(
 
 describe("文書の例", () => {
   it("docs/review-run-format.mdの結果ファイルの例を、読み手が開ける", () => {
-    expect(parseSarif(jsonBlockAfter("docs/review-run-format.md", "## 結果ファイルの例"))).toMatchObject({ ok: true })
+    expect(parseSarif(jsonBlockAfter("docs/review-run-format.md", "## 結果ファイルの例"))).toMatchObject({
+      ok: true,
+      run: {
+        targets: [
+          { path: "README.md", directory: false },
+          { path: "src/app", directory: true }
+        ]
+      }
+    })
   })
 
   it("docs/review-run-format.mdの差分の例を、読み手が開ける", () => {

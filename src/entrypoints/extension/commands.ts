@@ -76,7 +76,7 @@ const OpenArgs = Schema.Struct({
   file: Schema.String,
   artifact: Schema.optional(Schema.Finite),
   pair: Schema.optional(Schema.Finite),
-  finding: Schema.optional(Schema.String)
+  finding: Schema.optional(Schema.Finite)
 })
 
 const RunNodeArgs = Schema.Struct({

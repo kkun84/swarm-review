@@ -19,7 +19,15 @@ const diff: Manifest = {
   criteria: [{ id: "naming", name: "", snapshot: "criteria/naming.md", findings: "findings/naming.jsonl" }]
 }
 
-const paths: Manifest = { ...diff, kind: "paths", targets: ["src", "/abs/lib", "../shared"] }
+const paths: Manifest = {
+  ...diff,
+  kind: "paths",
+  targets: [
+    { path: "src", directory: true },
+    { path: "/abs/lib", directory: true },
+    { path: "../shared/a.c", directory: false }
+  ]
+}
 
 describe("manifest", () => {
   it("書いた作業状態を読み戻せる", () => {
@@ -82,6 +90,8 @@ describe("manifest の誤りの場所", () => {
     ["historyFolder", { ...written, historyFolder: "" }],
     ["targets", { ...written, targets: "src" }],
     ["targets[0]", { ...written, targets: [1] }],
+    ["targets[0].path", { ...written, targets: [{ directory: true }] }],
+    ["targets[0].directory", { ...written, targets: [{ path: "src" }] }],
     ["tool.name", { ...written, tool: { name: "", version: "0.1.0" } }],
     ["tool.version", { ...written, tool: { name: "swarm-review", version: 1 } }]
   ])("%sが壊れていれば、その場所を理由の先頭に書く", (path, broken) => {

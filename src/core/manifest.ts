@@ -1,7 +1,7 @@
 import { Result } from "effect"
-import { arrayOf, fail, nonEmptyString, object, oneOf, parseJson, string, type JsonObject, type Read } from "./json-reader.ts"
+import { arrayOf, boolean, fail, nonEmptyString, object, oneOf, parseJson, string, type JsonObject, type Read } from "./json-reader.ts"
 import { isSafeRelativePath } from "./paths.ts"
-import type { ReviewKind } from "./review-run.ts"
+import type { ReviewKind, Target } from "./review-run.ts"
 
 export const MANIFEST_FILE = "manifest.json"
 export const FINDINGS_DIR = "findings"
@@ -26,7 +26,7 @@ interface ManifestRecord {
 }
 
 export type Manifest =
-  | (ManifestRecord & { readonly kind: "paths"; readonly targets: ReadonlyArray<string> })
+  | (ManifestRecord & { readonly kind: "paths"; readonly targets: ReadonlyArray<Target> })
   | (ManifestRecord & { readonly kind: "diff" })
 
 export const renderManifest = (manifest: Manifest): string => `${JSON.stringify(manifest, undefined, 2)}\n`
@@ -55,6 +55,13 @@ const readCriterion = (value: unknown, path: string): Read<ManifestCriterion> =>
     }
   })
 
+const readTarget = (value: unknown, path: string): Read<Target> =>
+  Result.gen(function* () {
+    const json = yield* object(value, path)
+
+    return { path: yield* string(json["path"], `${path}.path`), directory: yield* boolean(json["directory"], `${path}.directory`) }
+  })
+
 export type ManifestResult = { readonly ok: true; readonly manifest: Manifest } | { readonly ok: false; readonly reason: string }
 
 const readManifest = (json: JsonObject): Read<Manifest> =>
@@ -74,7 +81,7 @@ const readManifest = (json: JsonObject): Read<Manifest> =>
       return json["targets"] === undefined ? { ...record, kind } : yield* fail("targets", "差分のレビューでは書けません")
     }
 
-    return { ...record, kind, targets: yield* arrayOf(json["targets"], "targets", string) }
+    return { ...record, kind, targets: yield* arrayOf(json["targets"], "targets", readTarget) }
   })
 
 export const parseManifest = (text: string): ManifestResult =>

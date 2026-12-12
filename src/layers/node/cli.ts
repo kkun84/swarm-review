@@ -115,7 +115,7 @@ const begin = (
       workDirectory: normalize(workDirectory),
       ...(manifest.kind === "diff"
         ? { beforeDirectory: inWork(BEFORE_DIR), afterDirectory: inWork(AFTER_DIR), diffFile: inWork(DIFF_FILE) }
-        : { targets: manifest.targets }),
+        : { targets: manifest.targets.map((target) => target.path) }),
       criteria: manifest.criteria.map((criterion) => ({
         id: criterion.id,
         name: criterion.name,

@@ -93,8 +93,6 @@ const createThread = (
   return thread
 }
 
-const runKey = (run: ReviewRun): string => `${run.endTime}|${run.findings.map((finding) => finding.guid).join(",")}`
-
 export const findingComments = (cache: RunCache): vscode.Disposable => {
   const controller = vscode.comments.createCommentController("swarmReview", vscode.l10n.t("Swarm Review"))
   const threads = new Map<string, { readonly key: string; readonly threads: ReadonlyArray<vscode.CommentThread> }>()
@@ -125,7 +123,7 @@ export const findingComments = (cache: RunCache): vscode.Disposable => {
     const found = located(document)
     const shown = threads.get(document.uri.toString())
 
-    if (found !== undefined && shown?.key === runKey(found.run)) {
+    if (found !== undefined && shown?.key === found.run.endTime) {
       return
     }
 
@@ -137,7 +135,7 @@ export const findingComments = (cache: RunCache): vscode.Disposable => {
 
     const lineLengths = lineLengthsOf(document)
     threads.set(document.uri.toString(), {
-      key: runKey(found.run),
+      key: found.run.endTime,
       threads: findingsOf(found.run, found.ref).map((finding) => createThread(controller, document, found.run, finding, lineLengths))
     })
   }

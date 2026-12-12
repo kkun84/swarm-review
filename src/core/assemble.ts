@@ -2,7 +2,16 @@ import type { DiffSpec } from "./diff-spec.ts"
 import type { FindingDraft } from "./findings.ts"
 import { DIFF_FILE, type Manifest } from "./manifest.ts"
 import { joinPath } from "./paths.ts"
-import { diffPair, pairWithAfter, type DiffInfo, type DiffPair, type DiffSide, type Finding, type ReviewRun } from "./review-run.ts"
+import {
+  diffPair,
+  pairWithAfter,
+  type DiffInfo,
+  type DiffPair,
+  type DiffSide,
+  type Finding,
+  type ReviewRun,
+  type Target
+} from "./review-run.ts"
 
 export interface ArtifactLocation {
   readonly side: DiffSide | undefined
@@ -26,7 +35,7 @@ export interface ArtifactPlan {
 }
 
 export type Subject =
-  | { readonly kind: "paths"; readonly targets: ReadonlyArray<string> }
+  | { readonly kind: "paths"; readonly targets: ReadonlyArray<Target> }
   | { readonly kind: "diff"; readonly spec: DiffSpec }
 
 const rootOf = (subject: Subject, side: DiffSide | undefined): string =>
@@ -107,17 +116,15 @@ export interface AssembleInput {
   readonly subject: Subject
   readonly plan: ArtifactPlan
   readonly loaded: ReadonlyArray<LoadedArtifact>
-  readonly findings: ReadonlyArray<FindingDraft & { readonly guid: string }>
-  readonly help: ReadonlyMap<string, string>
+  readonly findings: ReadonlyArray<FindingDraft>
   readonly endTime: string
   readonly missing: ReadonlyArray<string>
 }
 
 const diffInfo = ({ before, after }: DiffSpec, pairs: ReadonlyArray<DiffPair>): DiffInfo => ({ before, after, pairs })
 
-export const assemble = ({ manifest, subject, plan, loaded, findings, help, endTime, missing }: AssembleInput): ReviewRun => {
+export const assemble = ({ manifest, subject, plan, loaded, findings, endTime, missing }: AssembleInput): ReviewRun => {
   const assembled: ReadonlyArray<Finding> = findings.map((finding, at) => ({
-    guid: finding.guid,
     criterionId: finding.criterionId,
     level: finding.level,
     message: finding.message,
@@ -130,12 +137,12 @@ export const assemble = ({ manifest, subject, plan, loaded, findings, help, endT
     startTime: manifest.startTime,
     endTime,
     successful: missing.length === 0,
-    criteria: manifest.criteria.map(({ id, name }) => ({ id, name, help: help.get(id) ?? "", completed: !missing.includes(id) })),
+    criteria: manifest.criteria.map(({ id, name }) => ({ id, name, completed: !missing.includes(id) })),
     artifacts: loaded.map(({ location, contents }) => ({ side: location.side, path: location.path, contents })),
     findings: assembled
   }
 
   return subject.kind === "diff"
     ? { ...record, kind: "diff", diff: diffInfo(subject.spec, plan.pairs) }
-    : { ...record, kind: "paths", targets: [...new Set(subject.targets)].toSorted() }
+    : { ...record, kind: "paths", targets: subject.targets }
 }

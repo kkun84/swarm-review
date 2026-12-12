@@ -1,14 +1,13 @@
 # レビュー結果の保存形式
 
-レビューの実行1回分を、履歴ルートの直下の1つのSARIF 2.1.0のファイル(結果ファイル)に保存する。指摘の付いたファイルの中身(スナップショット)も、結果ファイルの`artifacts[].contents.text`に入れる。
+Swarm Reviewのスキルは、レビューの実行1回分を、履歴ルートの直下の1つのSARIF 2.1.0のファイル(結果ファイル)に保存する。指摘の付いたファイルの中身(スナップショット)も、結果ファイルの`artifacts[].contents.text`に入れる。拡張機能の履歴ビューは、結果ファイルを読み取り専用で開く。
 
-この形式で書いた実行は、Swarm Reviewの履歴ビューで読み取り専用で見られる。書き手は、Swarm Reviewのスキル、他の拡張機能、自作の道具のどれでもよい。実装は`src/core/review-run.ts`(書き出し)と`src/core/parse-run.ts`(読み込みと検証)にある。
+書き出しは`src/core/review-run.ts`、読み込みは`src/core/parse-run.ts`にある。読み手は、書き手が書く形だけを読む。
 
-情報はSARIFの標準の項目に置く。標準に置き場の無いものだけを、独自の項目`properties.reviewRun`に置く。独自の項目は次の3つだけである。
+情報はSARIFの標準の項目に置く。標準に置き場の無いものだけを、独自の項目`properties.reviewRun`に置く。独自の項目は次の2つである。
 
-- `runs[0].properties.reviewRun.formatVersion`: この形式のバージョン。今は1
-- `runs[0].properties.reviewRun.baseRevision`: 差分のレビューで比べた変更前のリビジョン。差分のレビューでは必ず書く。SARIFの`versionControlProvenance`はレビューしたファイルのリビジョンを書く項目で、比べた先のリビジョンを書く項目が無い。形は`versionControlProvenance`の要素(versionControlDetails)から`mappedTo`を除いたもの
-- `artifacts[].properties.reviewRun.previous`: 名前を変えたファイルとコピーしたファイルの、変更前のパス。SARIFの`roles`は`renamed`を表せるが、元の名前を書く項目が無い
+- `runs[0].properties.reviewRun.baseRevision`: 差分のレビューで比べた変更前のリビジョン。SARIFの`versionControlProvenance`はレビューしたファイルのリビジョンを書く項目で、比べた先のリビジョンを書く項目が無い。形は`versionControlProvenance`の要素(versionControlDetails)から`mappedTo`を除いたもの
+- `artifacts[].properties.reviewRun.previous`: 差分のレビューで、変更後のファイルと組になる変更前のファイル。SARIFの`roles`は`renamed`を表せるが、元のファイルを指す項目が無い
 
 ## 結果ファイル
 
@@ -24,60 +23,20 @@
 
 ## ファイルの場所
 
-ファイルは`artifactLocation`の`uri`と`uriBaseId`の組で指す(SARIF 2.1.0 §3.4)。
+ファイルとフォルダは`artifactLocation`の`uri`と`uriBaseId`の組で指す(SARIF 2.1.0 §3.4)。
 
 | レビュー       | `uriBaseId`                       | `uri`                                |
 | -------------- | --------------------------------- | ------------------------------------ |
 | パスのレビュー | `%SRCROOT%`(ワークスペース)       | ワークスペースからの相対パス         |
 | 差分のレビュー | `BEFORE`(変更前)か`AFTER`(変更後) | その側の状態のフォルダからの相対パス |
 
-- `uri`は相対参照で、区切りは`/`。区切りの間の各部分をパーセントエンコードする(`a b.c`は`a%20b.c`、`日本語`は`%E6%97%A5%E6%9C%AC%E8%AA%9E`)。読み手は戻してから比べる
-- 絶対パス、`..`、`.`、空の区間、`\`、`?`、`#`、`:`、デコードした結果に`/`か`\`を含む区間は、読み手が拒む。ファイル名の`:`は`%3A`と書く
+- `uri`は相対参照で、区切りは`/`。区切りの間の各部分をパーセントエンコードする(`a b.c`は`a%20b.c`、`日本語`は`%E6%97%A5%E6%9C%AC%E8%AA%9E`)
 - ワークスペースそのものは`./`と書く
 - `%SRCROOT%`は`originalUriBaseIds`に宣言しない。読み手がワークスペースのフォルダとして解決する
 
-## 必須の項目
-
-読み手は次の項目が無い、または型が違う実行を拒む。表に無い項目は省略してよい。
-
-| 項目                                                       | 型                          | 必須か             | 省略時                 |
-| ---------------------------------------------------------- | --------------------------- | ------------------ | ---------------------- |
-| `version`                                                  | `"2.1.0"`                   | 必須               |                        |
-| `runs`                                                     | 要素1つの配列               | 必須               |                        |
-| `columnKind`                                               | `"utf16CodeUnits"`          | 必須               |                        |
-| `tool.driver.name`                                         | 空でない文字列              | 必須               |                        |
-| `tool.driver.version`                                      | 文字列                      | 任意               | 空の文字列             |
-| `tool.driver.rules[].id`                                   | 空でない文字列              | 必須               |                        |
-| `tool.driver.rules[].name`                                 | 文字列                      | 任意               | `id`                   |
-| `tool.driver.rules[].help.text`                            | 文字列                      | 任意               | 空の文字列             |
-| `tool.driver.rules[].help.markdown`                        | 文字列                      | 任意               | `help.text`            |
-| `invocations[0].startTimeUtc`、`endTimeUtc`                | 空でない文字列              | 必須               |                        |
-| `invocations[0].executionSuccessful`                       | 真偽値                      | 必須               |                        |
-| `invocations[0].toolExecutionNotifications`                | 配列                        | 任意               | 全ての観点を終えている |
-| `originalUriBaseIds.BEFORE`、`AFTER`                       | 状態のフォルダ              | 差分では必須       |                        |
-| `originalUriBaseIds.BEFORE`、`AFTER`の`description.text`   | 文字列                      | 任意               |                        |
-| `versionControlProvenance`                                 | 要素が0か1つの配列          | 任意               | 空の配列               |
-| `versionControlProvenance[0].repositoryUri`                | 絶対URI                     | 要素があれば必須   |                        |
-| `versionControlProvenance[0].revisionId`                   | 空でない文字列              | 要素があれば必須   |                        |
-| `versionControlProvenance[0].branch`                       | 空でない文字列              | 任意               |                        |
-| `versionControlProvenance[0].mappedTo.uriBaseId`           | `AFTER`                     | 要素があれば必須   |                        |
-| `artifacts[].location.uri`、`uriBaseId`                    | 文字列                      | 必須               |                        |
-| `artifacts[].roles`                                        | 文字列の配列                | 任意               | 空の配列               |
-| `artifacts[].contents.text`                                | 文字列                      | 指摘が指すなら必須 |                        |
-| `results[].guid`、`ruleId`                                 | 空でない文字列              | 必須               |                        |
-| `results[].level`                                          | `error`、`warning`、`note`  | 任意               | `warning`              |
-| `results[].message.text`                                   | 文字列                      | 必須               |                        |
-| `results[].message.arguments`                              | 文字列の配列                | 任意               | 空の配列               |
-| `results[].locations[0].physicalLocation.artifactLocation` | `uri`、`uriBaseId`、`index` | 必須               |                        |
-| `results[].locations[0].physicalLocation.region.startLine` | 1以上の整数                 | 必須               |                        |
-| `properties.reviewRun.formatVersion`                       | `1`                         | 必須               |                        |
-| `properties.reviewRun.baseRevision.repositoryUri`          | 絶対URI                     | 差分では必須       |                        |
-| `properties.reviewRun.baseRevision.revisionId`             | 空でない文字列              | 差分では必須       |                        |
-| `properties.reviewRun.baseRevision.branch`                 | 空でない文字列              | 任意               |                        |
-
 ## 結果ファイルの例
 
-`src/app`をレビューし、`security/input`の観点を終えずに保存した実行の例。
+`src/app`フォルダと`README.md`をレビューし、`security/input`の観点を終えずに保存した実行の例。
 
 ````json
 {
@@ -134,13 +93,16 @@
           }
         },
         {
-          "location": { "uri": "src/app", "uriBaseId": "%SRCROOT%" },
+          "location": { "uri": "README.md", "uriBaseId": "%SRCROOT%" },
           "roles": ["analysisTarget"]
+        },
+        {
+          "location": { "uri": "src/app", "uriBaseId": "%SRCROOT%" },
+          "roles": ["analysisTarget", "directory"]
         }
       ],
       "results": [
         {
-          "guid": "0b0f6c1e-6f0a-4f6e-9a54-0d5a3c1f7e21",
           "ruleId": "naming",
           "ruleIndex": 0,
           "level": "warning",
@@ -158,8 +120,7 @@
             }
           ]
         }
-      ],
-      "properties": { "reviewRun": { "formatVersion": 1 } }
+      ]
     }
   ]
 }
@@ -167,23 +128,24 @@
 
 ## 各項目
 
-| 項目                                        | 決まり                                                                                                                                                                                                                                                                                                                                                                       |
-| ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `runs`                                      | 要素は1つだけ                                                                                                                                                                                                                                                                                                                                                                |
-| `tool.driver.rules[]`                       | レビュー観点1件につき1要素。`id`は観点フォルダからの相対パスから`.md`を除いたもの。`name`は観点ファイルの最初の見出し。`help.text`は観点の名前。`help.markdown`は観点ファイルの中身を、言語名`markdown`のコードブロックに入れたもの。読み手は、`help.markdown`がこの形なら中身を、そうでなければ`help.markdown`(無ければ`help.text`)を観点ファイルとして読む                 |
-| `invocations[0]`                            | 開始と終了のUTC時刻。全ての観点を終えていなければ`executionSuccessful: false`                                                                                                                                                                                                                                                                                                |
-| `invocations[0].toolExecutionNotifications` | 終えていない観点1件につき1要素。全て終えていれば空の配列。`level`は`error`、`associatedRule.id`はその観点の`id`。読み手は、`level`が`error`で`associatedRule`のある通知の観点だけを、終えていないと読む                                                                                                                                                                      |
-| `columnKind`                                | `utf16CodeUnits`。VS Codeの`Position.character`と同じ単位                                                                                                                                                                                                                                                                                                                    |
-| `artifacts[]`                               | 指摘の付いたファイルのスナップショットと、パスのレビューの対象。同じ`uriBaseId`と(デコードした)`uri`の組は1要素だけ                                                                                                                                                                                                                                                          |
-| `artifacts[].roles`                         | `analysisTarget`はレビューを頼まれたもの。パスのレビューでは頼まれた対象とその中のファイル、差分のレビューでは変更したファイル(変更後)。`resultFile`は、それ以外で指摘の付いたファイル。読み手は、`analysisTarget`のうち他の`analysisTarget`の中に無いものを、パスのレビューの対象として読む。差分のレビューの変更後のファイルには、変更の種類も書く(「差分のレビュー」の節) |
-| `artifacts[].contents.text`                 | 元のファイルの中身。書き手はUTF-8として読んで入れる。中身の無い要素は、レビューの対象を示すだけで、スナップショットではない                                                                                                                                                                                                                                                  |
-| `results[].guid`                            | UUID。必須。将来の返信がこの値で指摘を指す。実行の中で重複してはならない(大文字と小文字は区別しない)                                                                                                                                                                                                                                                                         |
-| `results[].ruleId`                          | `tool.driver.rules[]`のどれかの`id`。`ruleIndex`は読み手が使わない                                                                                                                                                                                                                                                                                                           |
-| `results[].level`                           | `error`、`warning`、`note`のどれか。省略時は`warning`                                                                                                                                                                                                                                                                                                                        |
-| `results[].message`                         | `text`だけを書く。読み手は`text`だけを読み、`{0}`のような置き場所を`arguments`の要素に置き換える。`markdown`は読まない                                                                                                                                                                                                                                                       |
-| `results[].locations`                       | 要素は1つだけ。`artifactLocation.index`は`artifacts`の添字で、`uri`と`uriBaseId`はその要素と同じ。指す要素には`contents.text`が要る                                                                                                                                                                                                                                          |
-| `region`                                    | 行と列は1始まり。`endColumn`は範囲の最後の文字の次の列。`startColumn`が無ければ行頭から、`endColumn`が無ければ終了行の末尾まで。`endLine`が無ければ`startLine`と同じ                                                                                                                                                                                                         |
-| `properties.reviewRun.formatVersion`        | この形式のバージョン。1                                                                                                                                                                                                                                                                                                                                                      |
+| 項目                                        | 決まり                                                                                                                                                                                                                                                         |
+| ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `runs`                                      | 要素は1つだけ                                                                                                                                                                                                                                                  |
+| `tool.driver`                               | `name`と`version`はスキルの名前とバージョン。`informationUri`はリポジトリのURL                                                                                                                                                                                 |
+| `tool.driver.rules[]`                       | レビュー観点1件につき1要素。`id`は観点フォルダからの相対パスから`.md`を除いたもの。`name`は観点ファイルの最初の見出し。`help.text`は観点の名前。`help.markdown`は観点ファイルの中身を、言語名`markdown`のコードブロックに入れたもの                            |
+| `invocations[0]`                            | 開始と終了のUTC時刻。全ての観点を終えていなければ`executionSuccessful: false`                                                                                                                                                                                  |
+| `invocations[0].toolExecutionNotifications` | 終えていない観点1件につき1要素。全て終えていれば空の配列。`level`は`error`、`associatedRule`はその観点の`id`と`index`                                                                                                                                          |
+| `columnKind`                                | `utf16CodeUnits`。VS Codeの`Position.character`と同じ単位                                                                                                                                                                                                      |
+| `artifacts[]`                               | 指摘の付いたファイルのスナップショットと、パスのレビューの対象                                                                                                                                                                                                 |
+| `artifacts[].roles`                         | `analysisTarget`はレビューを頼まれたもの。パスのレビューでは頼まれた対象とその中のファイル、差分のレビューでは変更したファイル(変更後)。`resultFile`は、それ以外で指摘の付いたファイル。パスのレビューで対象に頼まれたフォルダには`directory`も付ける(§3.24.6) |
+| `artifacts[].contents.text`                 | 元のファイルの中身。書き手はUTF-8として読んで入れる。中身の無い要素はパスのレビューの対象で、スナップショットではない                                                                                                                                          |
+| `results[].ruleId`                          | 指摘の観点の`id`。`ruleIndex`はその`rules`の添字                                                                                                                                                                                                               |
+| `results[].level`                           | `error`、`warning`、`note`のどれか                                                                                                                                                                                                                             |
+| `results[].message`                         | `text`だけを書く                                                                                                                                                                                                                                               |
+| `results[].locations`                       | 要素は1つだけ。`artifactLocation.index`は`artifacts`の添字で、指す要素には`contents.text`がある                                                                                                                                                                |
+| `region`                                    | 行と列は1始まり。`endColumn`は範囲の最後の文字の次の列。`startColumn`が無ければ行頭から、`endColumn`が無ければ終了行の末尾まで。`endLine`が無ければ`startLine`と同じ                                                                                           |
+
+パスのレビューの対象は、`analysisTarget`の要素のうち、他の`analysisTarget`の要素の中に無いものである。対象のファイルに指摘があれば、そのスナップショットの要素が対象も兼ねる。
 
 SARIFの`region`とVS Codeの`Range`の変換は、行と列からそれぞれ1を引くだけである(`src/core/position.ts`)。
 
@@ -191,11 +153,11 @@ SARIFの`region`とVS Codeの`Range`の変換は、行と列からそれぞれ1�
 
 - `message.text`と`help.text`は書式の無い文で、Markdownの記号やHTMLのタグを含まない(§3.11.3)。指摘の文は、レビューの担当者が書式の無い文で書く
 - `help.markdown`はGitHub Flavored Markdownで、HTMLを含めない(§3.11.4)。観点ファイルにHTMLがあってもそのまま表示されるよう、観点ファイルの中身はコードブロックに入れる。コードブロックの区切りのバッククォートは、中身にある一番長いバッククォートの並びより1つ長くし、3つ以上にする
-- 文の中の`{`と`}`は`{{`と`}}`と書く(§3.11.5)。読み手は戻して読む
+- 文の中の`{`と`}`は`{{`と`}}`と書く(§3.11.5)。読み手は`{0}`のような置き場所を`arguments`の要素に置き換え、`{{`と`}}`を戻して読む
 
 ## 差分のレビュー
 
-`originalUriBaseIds`に`BEFORE`があれば差分のレビュー、無ければパスのレビューである。次は、`main`ブランチの`src/old.c`を`src/new name.c`に名前を変え、`src/util.c`を変更したコミットを、`main`と比べた差分の例(`tool`、`invocations`、`results`は「結果ファイルの例」と同じ形なので一部を省く)。
+`originalUriBaseIds`に`BEFORE`があれば差分のレビュー、無ければパスのレビューである。次は、`main`ブランチの`src/old.c`を`src/new name.c`に名前を変え、`src/util.c`を変更したコミットを、`main`と比べた差分の例(`tool`と`invocations`は「結果ファイルの例」と同じ形なので一部を省く)。
 
 ```json
 {
@@ -205,6 +167,7 @@ SARIFの`region`とVS Codeの`Range`の変換は、行と列からそれぞれ1�
       "tool": {
         "driver": {
           "name": "swarm-review",
+          "version": "0.1.0",
           "rules": [{ "id": "naming", "name": "命名規則" }]
         }
       },
@@ -212,7 +175,8 @@ SARIFの`region`とVS Codeの`Range`の変換は、行と列からそれぞれ1�
         {
           "executionSuccessful": true,
           "startTimeUtc": "2026-12-11T08:13:00.000Z",
-          "endTimeUtc": "2026-12-11T08:21:40.000Z"
+          "endTimeUtc": "2026-12-11T08:21:40.000Z",
+          "toolExecutionNotifications": []
         }
       ],
       "originalUriBaseIds": {
@@ -239,18 +203,19 @@ SARIFの`region`とVS Codeの`Range`の変換は、行と列からそれぞれ1�
           "contents": { "text": "int count;\n" },
           "properties": {
             "reviewRun": {
-              "previous": {
-                "uri": "src/old.c",
-                "uriBaseId": "BEFORE",
-                "index": 2
-              }
+              "previous": { "uri": "src/old.c", "uriBaseId": "BEFORE", "index": 2 }
             }
           }
         },
         {
           "location": { "uri": "src/util.c", "uriBaseId": "AFTER" },
           "roles": ["analysisTarget", "modified"],
-          "contents": { "text": "int b;\n" }
+          "contents": { "text": "int b;\n" },
+          "properties": {
+            "reviewRun": {
+              "previous": { "uri": "src/util.c", "uriBaseId": "BEFORE", "index": 3 }
+            }
+          }
         },
         {
           "location": { "uri": "src/old.c", "uriBaseId": "BEFORE" },
@@ -263,8 +228,9 @@ SARIFの`region`とVS Codeの`Range`の変換は、行と列からそれぞれ1�
       ],
       "results": [
         {
-          "guid": "7a2d3c0f-2e3b-4d4c-9f50-6b7c8d9e0f1a",
           "ruleId": "naming",
+          "ruleIndex": 0,
+          "level": "warning",
           "message": { "text": "bは役割が読み取れない。" },
           "locations": [
             {
@@ -282,7 +248,6 @@ SARIFの`region`とVS Codeの`Range`の変換は、行と列からそれぞれ1�
       ],
       "properties": {
         "reviewRun": {
-          "formatVersion": 1,
           "baseRevision": {
             "repositoryUri": "https://github.com/example/app.git",
             "revisionId": "a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0",
@@ -296,31 +261,18 @@ SARIFの`region`とVS Codeの`Range`の変換は、行と列からそれぞれ1�
 ```
 
 - `originalUriBaseIds`の`BEFORE`と`AFTER`は、比べた2つの状態。`description.text`は人が読むための名前で(`main (a1b2c3d)`、`r1234`など)、省略できる
-- コミットかリビジョンの状態は、レビューの間だけ一時フォルダに取り出すので、`uri`と`uriBaseId`を書かない(SARIF 2.1.0の3.4.3節は、`originalUriBaseIds`の要素の`uri`を省くことを認める)。作業ツリーの状態だけ、`uri`にそのフォルダのワークスペースからの相対パスに`/`を付けたものを、`uriBaseId`に`%SRCROOT%`を書く。ワークスペースそのものは`./`
-- 変更前(`BEFORE`)はGitのコミットかSVNのリビジョンで、そのリビジョンを`properties.reviewRun.baseRevision`に`repositoryUri`、`revisionId`、`branch`で書く。各項目の意味は`versionControlProvenance`と同じ。変更後のファイルの`roles`の`added`などは、このリビジョンの時点からの変化を表す(SARIF 2.1.0の3.24.6節の基準の時点、baseline time)
+- コミットかリビジョンの状態は、レビューの間だけ一時フォルダに取り出すので、`uri`と`uriBaseId`を書かない(§3.4.3は、`originalUriBaseIds`の要素の`uri`を省くことを認める)。作業ツリーの状態だけ、`uri`にそのフォルダのワークスペースからの相対パスに`/`を付けたものを、`uriBaseId`に`%SRCROOT%`を書く。ワークスペースそのものは`./`
+- 変更前(`BEFORE`)はGitのコミットかSVNのリビジョンで、そのリビジョンを`properties.reviewRun.baseRevision`に`repositoryUri`、`revisionId`、`branch`で書く。各項目の意味は`versionControlProvenance`と同じ。変更後のファイルの`roles`の`added`などは、このリビジョンの時点からの変化を表す(§3.24.6の基準の時点、baseline time)
 - 変更後(`AFTER`)はコミットかリビジョンか作業ツリー。コミットかリビジョンなら、`versionControlProvenance`にそのリビジョンを1要素だけ書き、`AFTER`に`uri`を書かない。作業ツリーなら、`versionControlProvenance`を書かず、`AFTER`の`uri`にそのフォルダを書く
-- `versionControlProvenance`は、SARIFではレビューしたファイルのリビジョンを表す(SARIF 2.1.0の3.14.13)。変更前は変更の種類を決める基準でレビューの対象ではないので、ここには書かない。`mappedTo.uriBaseId`は`AFTER`で、変更後の状態のフォルダがリポジトリの根に当たる。`repositoryUri`はリポジトリの絶対URI、`revisionId`はコミットのIDやSVNのリビジョン番号、`branch`はブランチ名
+- `versionControlProvenance`は、SARIFではレビューしたファイルのリビジョンを表す(§3.14.13)。変更前は変更の種類を決める基準でレビューの対象ではないので、ここには書かない。`mappedTo.uriBaseId`は`AFTER`で、変更後の状態のフォルダがリポジトリの根に当たる。`repositoryUri`はリポジトリの絶対URI、`revisionId`はコミットのIDやSVNのリビジョン番号、`branch`はブランチ名
 - 全ての`artifacts`の`uriBaseId`は`BEFORE`か`AFTER`である
-- 変更後のファイル(`AFTER`)の`roles`に、変更の種類を1つだけ書く。`added`は追加、`modified`は変更、`renamed`は名前の変更、`unmodified`は変更していないファイル。`deleted`は書かない。コピーしたファイルは、SARIFに`copied`が無いので`added`と`previous`で表す
-- `properties.reviewRun.previous`は、名前を変えたファイルとコピーしたファイルの変更前のファイルを、`uri`、`uriBaseId`、`index`で指す。`index`は`BEFORE`の`artifacts`の添字である。`modified`と、元の名前が同じ`renamed`では省き、読み手は変更前の同じパスのファイルと組にする
-- 書き手は、変更後のファイルに指摘が付いた変更だけをスナップショットに入れるので、削除したファイルの変更前は入れない。読み手は、変更前のファイル(`BEFORE`)の`roles`を読まない
-- 変更前の同じファイルは、コピーの元として複数のファイルの`previous`に現れてよい
-- 指摘は、変更後のファイル(`AFTER`)だけを指す。変更前のファイルは、差分として並べて見せるためだけに置く
-- 指摘は、変更していないファイル(`unmodified`)を指してもよい。読み手は、変更の種類のあるファイルは差分として、無いファイルは1つの文書として開く
+- 変更後のファイル(`AFTER`)の`roles`に、変更の種類を1つだけ書く。`added`は追加、`modified`は変更、`renamed`は名前の変更、`unmodified`は変更していないファイル。コピーしたファイルは、SARIFに`copied`が無いので`added`と`previous`で表す。変更前のファイル(`BEFORE`)には`roles`を書かない
+- `properties.reviewRun.previous`は、変更前のファイルのある変更(`modified`、`renamed`、コピー)の全てで、変更前のファイルを`uri`、`uriBaseId`、`index`で指す。`index`は`artifacts`の添字である。変更前の同じファイルは、コピーの元として複数の`previous`に現れてよい
+- 書き手は、変更後のファイルに指摘が付いた変更だけをスナップショットに入れる。削除したファイルは入れない
+- 指摘は、変更後のファイル(`AFTER`)だけを指す。変更していないファイル(`unmodified`)を指すこともある。変更前のファイルは、差分として並べて見せるためだけに置く。読み手は、変更の種類のあるファイルは差分として、無いファイルは1つの文書として開く
 
-## 読み手の検証規則
+## 開けない実行
 
-次のどれかに反する実行は開かず、履歴ビューに理由を表示する。
-
-1. `version`が`2.1.0`で、`runs`の要素が1つ
-2. `reviewRun.formatVersion`が1。2以上は「新しい形式」と表示する
-3. 「必須の項目」の表の項目が揃い、型が合う
-4. 全ての`results[]`に1つの`locations`があり、`guid`がUUIDで、`ruleId`が`rules`にある
-5. `rules[].id`、`artifacts[]`の場所(`uriBaseId`とデコードした`uri`の組)、`results[].guid`がそれぞれ重複しない
-6. `artifactLocation.index`が`artifacts`の範囲内で、`uri`と`uriBaseId`が一致し、その要素に`contents.text`がある
-7. 全ての`uri`が、「ファイルの場所」の節の決まりに合う
-8. `toolExecutionNotifications[].associatedRule.id`が`rules`にある
-9. `region`の行と列が1以上で、開始が終了より後ろにない
-10. 差分のレビューでは、「差分のレビュー」の節の決まりに合う
+読み手は、書き手が書く項目が欠けているか型が違う実行と、`index`が`artifacts`の範囲の外か中身の無い要素を指す実行を開かず、履歴ビューに理由を表示する。理由は`runs[0].results[0].ruleId: tool.driver.rulesにありません(other)`のように、誤りの場所をJSONのパスで示す。
 
 スナップショットの行数を超える位置は、その指摘だけを「位置がファイルの外」と添えて先頭行に表示する。LLMが書いた位置は外れることがあるので、実行全体は拒まない。

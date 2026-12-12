@@ -16,17 +16,3 @@ export const runIdTime = (id: string): Date | undefined => {
 
   return Number.isNaN(time.getTime()) || runId(time, 0).slice(0, 16) !== id.slice(0, 16) ? undefined : time
 }
-
-const versioned = (byte: number, at: number): number => {
-  if (at === 6) return (byte & 0x0f) | 0x40
-
-  if (at === 8) return (byte & 0x3f) | 0x80
-
-  return byte
-}
-
-export const uuidFromBytes = (bytes: ReadonlyArray<number>): string => {
-  const hex = bytes.map((byte, at) => versioned(byte, at).toString(16).padStart(2, "0"))
-
-  return [hex.slice(0, 4), hex.slice(4, 6), hex.slice(6, 8), hex.slice(8, 10), hex.slice(10, 16)].map((part) => part.join("")).join("-")
-}

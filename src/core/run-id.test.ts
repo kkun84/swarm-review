@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { runId, runIdTime, uuidFromBytes } from "./run-id.ts"
+import { runId, runIdTime } from "./run-id.ts"
 
 describe("runId", () => {
   it("UTCの時刻と4桁の乱数を並べる", () => {
@@ -18,10 +18,5 @@ describe("runId", () => {
     const earlier = runId(new Date(Date.UTC(2026, 8, 30, 23, 59, 59)), 65535)
     const later = runId(new Date(Date.UTC(2026, 9, 1, 0, 0, 0)), 0)
     expect(earlier.localeCompare(later)).toBeLessThan(0)
-  })
-
-  it("UUID v4のバージョンと変種のビットを立てる", () => {
-    expect(uuidFromBytes(Array.from({ length: 16 }, () => 0xff))).toBe("ffffffff-ffff-4fff-bfff-ffffffffffff")
-    expect(uuidFromBytes(Array.from({ length: 16 }, () => 0))).toBe("00000000-0000-4000-8000-000000000000")
   })
 })

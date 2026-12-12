@@ -123,16 +123,18 @@ describe("finishRun", () => {
 
       expect(finished).toStrictEqual(Exit.succeed({ resultFile: RESULT, successful: true, findings: 2, missing: [] }))
       expect([...files.keys()].filter((path) => !workspaceFiles.has(path))).toStrictEqual([RESULT])
-      const parsed = parseSarif(text(files, RESULT) ?? "")
+      const written = text(files, RESULT) ?? ""
+      expect(written).toContain('"markdown": "```markdown\\n# 命名規則\\n\\n```"')
+      const parsed = parseSarif(written)
       expect(parsed.ok && parsed.run).toMatchObject({
         kind: "paths",
-        targets: ["src"],
+        targets: [{ path: "src", directory: true }],
         successful: true,
         startTime: "2026-12-11T08:13:00.000Z",
         endTime: "2026-12-11T08:21:00.000Z",
         criteria: [
-          { id: "naming", name: "命名規則", help: "# 命名規則\n", completed: true },
-          { id: "security/input", name: "入力検証", help: "# 入力検証\n", completed: true }
+          { id: "naming", name: "命名規則", completed: true },
+          { id: "security/input", name: "入力検証", completed: true }
         ],
         artifacts: [
           { side: undefined, path: "lib/util.c", contents: "int util;\n" },
@@ -140,7 +142,6 @@ describe("finishRun", () => {
         ],
         findings: [
           {
-            guid: "02030405-0607-4809-8a0b-0c0d0e0f1011",
             criterionId: "naming",
             artifactIndex: 1,
             region: { startLine: 1, startColumn: 5, endColumn: 9 }

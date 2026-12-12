@@ -9,7 +9,7 @@ export interface OpenTarget {
   readonly file: string
   readonly artifact?: number | undefined
   readonly pair?: number | undefined
-  readonly finding?: string | undefined
+  readonly finding?: number | undefined
 }
 
 const uriOf = (target: OpenTarget, artifact: number | null, displayPath: string): vscode.Uri =>
@@ -21,8 +21,7 @@ const select = (editor: vscode.TextEditor, finding: Finding): void => {
   editor.revealRange(range, vscode.TextEditorRevealType.InCenterIfOutsideViewport)
 }
 
-const findingOf = (run: ReviewRun, guid: string | undefined): Finding | undefined =>
-  guid === undefined ? undefined : run.findings.find((candidate) => candidate.guid === guid)
+const findingOf = (run: ReviewRun, at: number | undefined): Finding | undefined => (at === undefined ? undefined : run.findings[at])
 
 const openArtifact = async (run: ReviewRun, target: OpenTarget, at: number): Promise<boolean> => {
   const artifact = run.artifacts[at]

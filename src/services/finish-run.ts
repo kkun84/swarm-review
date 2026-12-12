@@ -2,10 +2,9 @@ import { DateTime, Effect } from "effect"
 import { assemble, planArtifacts, type LoadedArtifact, type ArtifactNeed } from "../core/assemble.ts"
 import { joinPath } from "../core/paths.ts"
 import { renderSarif, resultFile } from "../core/review-run.ts"
-import { uuidFromBytes } from "../core/run-id.ts"
 import { decodeText, isBinary } from "../core/text.ts"
 import { InvalidFindings, MissingFindings, type FinishError } from "./errors.ts"
-import { Entropy, FileStore } from "./ports.ts"
+import { FileStore } from "./ports.ts"
 import { readAllFindings, readManifest, readSubject, stateName } from "./run-state.ts"
 
 export interface FinishOptions {
@@ -70,12 +69,6 @@ export const finishRun = Effect.fn("finishRun")(function* (options: FinishOption
     return yield* new InvalidFindings({ errors: problems, missing: [] })
   }
 
-  const entropy = yield* Entropy
-
-  const withGuids = yield* Effect.forEach(findings, (finding) =>
-    entropy.bytes(16).pipe(Effect.map((bytes) => Object.assign({ guid: uuidFromBytes(bytes) }, finding)))
-  )
-
   const help = new Map(
     yield* Effect.forEach(manifest.criteria, (criterion) =>
       store.read(joinPath(workDirectory, criterion.snapshot)).pipe(Effect.map((bytes) => [criterion.id, decodeText(bytes)] as const))
@@ -84,13 +77,13 @@ export const finishRun = Effect.fn("finishRun")(function* (options: FinishOption
 
   const endTime = DateTime.formatIso(yield* DateTime.now)
   const artifacts = loaded.flatMap((item) => item.loaded)
-  const run = assemble({ manifest, subject, plan, loaded: artifacts, findings: withGuids, help, endTime, missing })
+  const run = assemble({ manifest, subject, plan, loaded: artifacts, findings, endTime, missing })
 
   const file = resultFile(manifest.historyFolder, manifest.runId)
   const temporary = `${file}.tmp`
-  yield* store.write(temporary, new TextEncoder().encode(renderSarif(run)))
+  yield* store.write(temporary, new TextEncoder().encode(renderSarif(run, help)))
   yield* store.rename(temporary, file)
   yield* store.remove(workDirectory)
 
   return { resultFile: file, successful: run.successful, findings: findings.length, missing } satisfies FinishResult
-}) satisfies (options: FinishOptions) => Effect.Effect<FinishResult, FinishError, FileStore | Entropy>
+}) satisfies (options: FinishOptions) => Effect.Effect<FinishResult, FinishError, FileStore>
