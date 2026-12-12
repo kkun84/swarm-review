@@ -11,8 +11,8 @@ oracleProperty(
   {
     id: "sarif/round-trip",
     law: {
-      statement: "実行をresults.sarifに書いて読むと、元の実行と同じになる",
-      authority: "docs/review-run-format.md「results.sarifの例」と「SARIFの各項目の使い方」",
+      statement: "実行を結果ファイルに書いて読むと、元の実行と同じになる",
+      authority: "docs/review-run-format.md「結果ファイルの例」と「SARIFの各項目の使い方」",
       limits: "他のツールが書いたSARIF(独自項目の無いもの、resultsの並びが違うもの)を読めることは確かめない"
     },
     owns: ["src/core/review-run.ts#renderSarif", "src/core/parse-run.ts#parseSarif"],
@@ -233,7 +233,7 @@ describe("toSarif の差分", () => {
 
     const [sarifRun] = toSarif(diff).runs
     expect(sarifRun?.originalUriBaseIds).toStrictEqual({
-      BEFORE: { uri: ".review-history/20261211T081300Z-3fa9/.work/before/", uriBaseId: "%SRCROOT%", description: { text: "v1.0" } },
+      BEFORE: { description: { text: "v1.0" } },
       AFTER: { uri: "./", uriBaseId: "%SRCROOT%", description: { text: "作業ツリー" } }
     })
     expect(sarifRun?.artifacts.map((artifact) => [artifact.location.uriBaseId, artifact.location.uri, artifact.roles])).toStrictEqual([
@@ -259,7 +259,7 @@ describe("parseSarif", () => {
   it("JSONでなければ理由を返す", () => {
     const parsed = parseSarif("{")
     assert(!parsed.ok)
-    expect([parsed.newerFormat, parsed.reason.slice(0, "results.sarif: ".length)]).toStrictEqual([false, "results.sarif: "])
+    expect([parsed.newerFormat, parsed.reason.slice(0, "結果ファイル: ".length)]).toStrictEqual([false, "結果ファイル: "])
   })
 
   it("新しい形式は、新しいと分かる理由を返す", () => {
@@ -607,11 +607,10 @@ describe("parseSarif の差分の組", () => {
     assert(parsed.run.kind === "diff")
     expect(parsed.run.diff).toStrictEqual({
       before: {
-        path: ".review-history/20261211T081300Z-3fa9/.work/before",
         label: "v1.0",
         revision: { repositoryUri: "https://github.com/example/app.git", revisionId: "1111111111111111111111111111111111111111" }
       },
-      after: { path: "", label: "作業ツリー" },
+      after: { workingTree: "", label: "作業ツリー" },
       pairs: [
         { status: "renamed", before: 0, after: 1 },
         { status: "copied", before: 2, after: 3 }
@@ -651,28 +650,49 @@ describe("parseSarif の差分の組", () => {
     ])
   })
 
-  it("差分の状態のフォルダの./を、ワークスペースそのものとして読む", () => {
-    expect(edited(renamedDiff, ["runs", 0, "originalUriBaseIds", "AFTER", "uri"], "./")).toMatchObject({
-      ok: true,
-      run: { diff: { after: { path: "" } } }
-    })
-  })
-
-  it("差分の状態のフォルダが/で終わらないか、%SRCROOT%の外にあれば拒む", () => {
-    expect([
-      edited(renamedDiff, ["runs", 0, "originalUriBaseIds", "BEFORE", "uri"], "v1"),
-      edited(renamedDiff, ["runs", 0, "originalUriBaseIds", "BEFORE", "uriBaseId"], "AFTER")
-    ]).toMatchObject([
-      { ok: false, reason: "runs[0].originalUriBaseIds.BEFORE.uri: /で終わるワークスペースの中のフォルダの相対パスではありません(v1)" },
-      { ok: false, reason: "runs[0].originalUriBaseIds.BEFORE.uriBaseId: %SRCROOT%ではありません" }
-    ])
-  })
-
   it("差分で、deletedの付いた変更後のファイルを拒み、変更前のファイルのrolesは組に使わない", () => {
     expect(edited(modifiedDiff, ["runs", 0, "artifacts", 0, "roles"], ["modified"])).toStrictEqual(parseSarif(renderSarif(modifiedDiff)))
     expect(edited(modifiedDiff, ["runs", 0, "artifacts", 1, "roles"], ["deleted"])).toMatchObject({
       ok: false,
       reason: "runs[0].artifacts[1].roles: deletedを持つか、added、modified、renamedのうち2つ以上を持っています"
+    })
+  })
+})
+
+describe("parseSarif の差分の状態", () => {
+  it("差分の状態のフォルダの./を、ワークスペースそのものとして読む", () => {
+    expect(edited(renamedDiff, ["runs", 0, "originalUriBaseIds", "AFTER", "uri"], "./")).toMatchObject({
+      ok: true,
+      run: { diff: { after: { workingTree: "" } } }
+    })
+  })
+
+  it("作業ツリーのフォルダが/で終わらないか、%SRCROOT%の外にあれば拒む", () => {
+    expect([
+      edited(renamedDiff, ["runs", 0, "originalUriBaseIds", "AFTER", "uri"], "v2"),
+      edited(renamedDiff, ["runs", 0, "originalUriBaseIds", "AFTER", "uriBaseId"], "BEFORE")
+    ]).toMatchObject([
+      { ok: false, reason: "runs[0].originalUriBaseIds.AFTER.uri: /で終わるワークスペースの中のフォルダの相対パスではありません(v2)" },
+      { ok: false, reason: "runs[0].originalUriBaseIds.AFTER.uriBaseId: %SRCROOT%ではありません" }
+    ])
+  })
+
+  it("コミットかリビジョンの状態には、取り出したフォルダのuriを書かない", () => {
+    const BEFORE: ReadonlyArray<Key> = ["runs", 0, "originalUriBaseIds", "BEFORE"]
+    expect([
+      edited(renamedDiff, BEFORE, { uri: "v1/", uriBaseId: "%SRCROOT%" }),
+      edited(renamedDiff, [...BEFORE, "uriBaseId"], "%SRCROOT%")
+    ]).toMatchObject([
+      { ok: false, reason: "runs[0].originalUriBaseIds.BEFORE.uri: 変更前はコミットかリビジョンなので、フォルダのuriは書けません" },
+      { ok: false, reason: "runs[0].originalUriBaseIds.BEFORE.uriBaseId: uriの無い時は書けません" }
+    ])
+    expect(edited(versionedDiff, ["runs", 0, "originalUriBaseIds", "AFTER", "uriBaseId"], "%SRCROOT%")).toMatchObject({
+      ok: false,
+      reason: "runs[0].originalUriBaseIds.AFTER.uriBaseId: uriの無い時は書けません"
+    })
+    expect(toSarif(versionedDiff).runs[0]?.originalUriBaseIds).toStrictEqual({
+      BEFORE: { description: { text: "v1.0" } },
+      AFTER: { description: { text: "main" } }
     })
   })
 })
@@ -781,12 +801,14 @@ describe("toSarif のanalysisTargetとversionControlProvenance", () => {
     expect(edited(versionedDiff, ["runs", 0, "properties", "reviewRun", "baseRevision"], replacement)).toMatchObject({ ok: false, reason })
   })
 
-  it("無ければ変更後を作業ツリーとして読む", () => {
-    const parsed = edited(versionedDiff, PROVENANCE, [])
-
-    assert(parsed.ok)
-    assert(parsed.run.kind === "diff")
-    expect(parsed.run.diff.after).not.toHaveProperty("revision")
+  it("変更後のリビジョンと作業ツリーのフォルダは、どちらか一方だけを読む", () => {
+    expect([
+      edited(versionedDiff, PROVENANCE, []),
+      edited(versionedDiff, ["runs", 0, "originalUriBaseIds", "AFTER"], { uri: "./", uriBaseId: "%SRCROOT%" })
+    ]).toMatchObject([
+      { ok: false, reason: "runs[0].originalUriBaseIds.AFTER.uri: 変更後のリビジョンが無い時は、作業ツリーのフォルダをuriに書きます" },
+      { ok: false, reason: "runs[0].versionControlProvenance: 変更後が作業ツリーの時は書けません" }
+    ])
   })
 
   it.each([
@@ -873,10 +895,12 @@ describe("parseSarif の誤りの場所", () => {
   const brokenDiff: ReadonlyArray<readonly [ReadonlyArray<Key>, unknown]> = [
     [[...BASES, "BEFORE"], "v1/"],
     [[...BASES, "AFTER"], DELETE],
-    [[...BASES, "BEFORE", "uri"], 1],
-    [[...BASES, "BEFORE", "uri"], "v1"],
-    [[...BASES, "BEFORE", "uri"], "../v1/"],
-    [[...BASES, "BEFORE", "uriBaseId"], DELETE],
+    [[...BASES, "AFTER", "uri"], 1],
+    [[...BASES, "AFTER", "uri"], "v2"],
+    [[...BASES, "AFTER", "uri"], "../v2/"],
+    [[...BASES, "AFTER", "uriBaseId"], DELETE],
+    [[...BASES, "BEFORE", "uri"], "v1/"],
+    [[...BASES, "BEFORE", "uriBaseId"], "%SRCROOT%"],
     [[...BASES, "BEFORE", "description", "text"], 1],
     [["runs", 0, "properties", "reviewRun", "baseRevision", "revisionId"], DELETE],
     [[...BASES, "AFTER", "description"], "作業ツリー"],

@@ -109,10 +109,7 @@ const layout = (raw: RawRun): Layout => {
 
 const REPOSITORY = "https://github.com/example/app.git"
 
-const WORK = ".review-history/20261211T081300Z-3fa9/.work"
-
 const BEFORE = {
-  path: `${WORK}/before`,
   label: "v1.0",
   revision: { repositoryUri: REPOSITORY, revisionId: "1111111111111111111111111111111111111111" }
 }
@@ -122,12 +119,11 @@ const states = (afterRevision: boolean): Omit<DiffInfo, "pairs"> =>
     ? {
         before: BEFORE,
         after: {
-          path: `${WORK}/after`,
           label: "main",
           revision: { repositoryUri: REPOSITORY, revisionId: "2222222222222222222222222222222222222222", branch: "main" }
         }
       }
-    : { before: BEFORE, after: { path: "", label: "作業ツリー" } }
+    : { before: BEFORE, after: { workingTree: "", label: "作業ツリー" } }
 
 export const toRun = (raw: RawRun): ReviewRun => {
   const { artifacts, pairs } = layout(raw)

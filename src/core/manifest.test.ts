@@ -14,8 +14,9 @@ const diff: Manifest = {
   runId: "20261211T081300Z-0001",
   kind: "diff",
   startTime: "2026-12-11T08:13:00.000Z",
+  historyFolder: ".review-history",
   tool: { name: "swarm-review", version: "0.1.0" },
-  criteria: [{ id: "naming", name: "", snapshot: ".work/criteria/naming.md", findings: ".work/findings/naming.json" }]
+  criteria: [{ id: "naming", name: "", snapshot: "criteria/naming.md", findings: "findings/naming.jsonl" }]
 }
 
 const paths: Manifest = { ...diff, kind: "paths", targets: ["src", "/abs/lib", "../shared"] }
@@ -40,8 +41,10 @@ describe("manifest", () => {
   })
 
   it.each([
-    ['".work/criteria/naming.md"', '"snapshot/naming.md"', "criteria[0].snapshot"],
-    ['".work/findings/naming.json"', '"../../../x.json"', "criteria[0].findings"]
+    ['"criteria/naming.md"', '"snapshot/naming.md"', "criteria[0].snapshot"],
+    ['"findings/naming.jsonl"', '"../../../x.jsonl"', "criteria[0].findings"],
+    ['".review-history"', '"../history"', "historyFolder"],
+    ['".review-history"', '"/history"', "historyFolder"]
   ])("消したり読んだりするパスが決まった場所の外なら拒む(%s → %s)", (from, to, path) => {
     const result = parseManifest(renderManifest(diff).replace(from, to))
     assert(!result.ok)
@@ -51,9 +54,16 @@ describe("manifest", () => {
 
 describe("manifest の誤りの場所", () => {
   it("決まった場所の外を指すパスは、場所と値を挙げて拒む", () => {
-    expect(parseManifest(renderManifest(diff).replace('".work/criteria/naming.md"', '"snapshot/naming.md"'))).toStrictEqual({
+    expect(parseManifest(renderManifest(diff).replace('"criteria/naming.md"', '"snapshot/naming.md"'))).toStrictEqual({
       ok: false,
-      reason: "criteria[0].snapshot: .work/criteria/の中を指す相対パスではありません(snapshot/naming.md)"
+      reason: "criteria[0].snapshot: criteria/の中を指す相対パスではありません(snapshot/naming.md)"
+    })
+  })
+
+  it("ワークスペースの外を指す履歴フォルダは、場所と値を挙げて拒む", () => {
+    expect(parseManifest(renderManifest(diff).replace('".review-history"', '"../history"'))).toStrictEqual({
+      ok: false,
+      reason: "historyFolder: ワークスペースの中のフォルダを指す相対パスではありません(../history)"
     })
   })
 
@@ -61,7 +71,7 @@ describe("manifest の誤りの場所", () => {
 
   const withCriterion = (field: string, value: unknown) => ({
     ...written,
-    criteria: [{ id: "naming", name: "", snapshot: ".work/criteria/naming.md", findings: ".work/findings/naming.json", [field]: value }]
+    criteria: [{ id: "naming", name: "", snapshot: "criteria/naming.md", findings: "findings/naming.jsonl", [field]: value }]
   })
 
   it.each([
@@ -69,6 +79,7 @@ describe("manifest の誤りの場所", () => {
     ["criteria[0].name", withCriterion("name", 1)],
     ["runId", { ...written, runId: "" }],
     ["startTime", { ...written, startTime: "" }],
+    ["historyFolder", { ...written, historyFolder: "" }],
     ["targets", { ...written, targets: "src" }],
     ["targets[0]", { ...written, targets: [1] }],
     ["tool.name", { ...written, tool: { name: "", version: "0.1.0" } }],

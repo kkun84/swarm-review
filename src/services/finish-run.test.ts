@@ -9,7 +9,8 @@ import { FileStore } from "./ports.ts"
 import { InvalidFindings, InvalidManifest, MissingFindings } from "./errors.ts"
 
 const START = Date.UTC(2026, 11, 11, 8, 13, 0)
-const RUN = ".review-history/20261211T081300Z-0001"
+const RESULT = ".review-history/20261211T081300Z-0001.sarif"
+const WORK = "/tmp/swarm-review-1"
 
 const workspace: TestOptions["files"] = {
   "review-criteria/naming.md": "# 命名規則\n",
@@ -24,10 +25,7 @@ const workspace: TestOptions["files"] = {
   "v2/same.c": "same\n"
 }
 
-interface FindingsFile {
-  readonly criterion: string
-  readonly findings: ReadonlyArray<Readonly<Record<string, string | number>>>
-}
+type FindingsFile = ReadonlyArray<Readonly<Record<string, string | number>> | ReadonlyArray<never>>
 
 interface DiffFile {
   readonly before: Readonly<Record<string, string>>
@@ -35,9 +33,9 @@ interface DiffFile {
   readonly changes: ReadonlyArray<Readonly<Record<string, string>>>
 }
 
-type WorkFile = FindingsFile | DiffFile | string
+const workspaceFiles: ReadonlySet<string> = new Set(Object.keys(workspace))
 
-const BEFORE_STATE = `${RUN}/.work/before`
+type WorkFile = FindingsFile | DiffFile
 
 const beforeFiles = {
   "mod.c": "old\n",
@@ -73,10 +71,13 @@ const writeFile = (path: string, content: string) =>
     yield* (yield* FileStore).write(path, new TextEncoder().encode(content))
   })
 
+const render = (content: WorkFile): string =>
+  Array.isArray(content) ? content.map((line) => `${JSON.stringify(line)}\n`).join("") : JSON.stringify(content)
+
 const review = (
   subject: BeginSubject,
   work: Readonly<Record<string, WorkFile>>,
-  finish: Partial<Omit<FinishOptions, "runDirectory">> = {}
+  finish: Partial<Omit<FinishOptions, "workDirectory">> = {}
 ) =>
   Effect.gen(function* () {
     yield* TestClock.setTime(START)
@@ -92,40 +93,37 @@ const review = (
 
     if (subject.kind === "diff") {
       for (const [path, content] of Object.entries(beforeFiles)) {
-        yield* writeFile(`${started.runDirectory}/.work/before/${path}`, content)
+        yield* writeFile(`${started.workDirectory}/before/${path}`, content)
       }
     }
 
     for (const [path, content] of Object.entries(work)) {
-      yield* writeFile(`${started.runDirectory}/${path}`, JSON.stringify(content))
+      yield* writeFile(`${started.workDirectory}/${path}`, render(content))
     }
 
-    const finished = yield* Effect.exit(finishRun({ runDirectory: started.runDirectory, partial: false, ...finish }))
+    const finished = yield* Effect.exit(finishRun({ workDirectory: started.workDirectory, partial: false, ...finish }))
 
     return { started, finished, files: yield* (yield* TestFiles).read }
   })
 
 const PATHS: BeginSubject = { kind: "paths", targets: ["src"] }
 const DIFF: BeginSubject = { kind: "diff" }
-const NO_INPUT = { criterion: "security/input", findings: [] }
+const NO_INPUT: FindingsFile = []
 
 describe("finishRun", () => {
   it.effect("指摘をSARIFにまとめ、指摘の付いたファイルの中身を入れ、作業状態を消す", () =>
     Effect.gen(function* () {
       const { finished, files } = yield* review(PATHS, {
-        ".work/findings/naming.json": {
-          criterion: "naming",
-          findings: [
-            { file: "src/app/main.c", startLine: 1, startColumn: 5, endColumn: 9, message: "tmp2" },
-            { file: "lib/util.c", startLine: 1, message: "対象の外" }
-          ]
-        },
-        ".work/findings/security__input.json": NO_INPUT
+        "findings/naming.jsonl": [
+          { file: "src/app/main.c", startLine: 1, startColumn: 5, endColumn: 9, message: "tmp2" },
+          { file: "lib/util.c", startLine: 1, message: "対象の外" }
+        ],
+        "findings/security__input.jsonl": NO_INPUT
       })
 
-      expect(finished).toStrictEqual(Exit.succeed({ runDirectory: RUN, successful: true, findings: 2, missing: [] }))
-      expect([...files.keys()].filter((path) => path.startsWith(RUN)).toSorted()).toStrictEqual([`${RUN}/results.sarif`])
-      const parsed = parseSarif(text(files, `${RUN}/results.sarif`) ?? "")
+      expect(finished).toStrictEqual(Exit.succeed({ resultFile: RESULT, successful: true, findings: 2, missing: [] }))
+      expect([...files.keys()].filter((path) => !workspaceFiles.has(path))).toStrictEqual([RESULT])
+      const parsed = parseSarif(text(files, RESULT) ?? "")
       expect(parsed.ok && parsed.run).toMatchObject({
         kind: "paths",
         targets: ["src"],
@@ -158,42 +156,39 @@ describe("finishRun の指摘ファイルの検証", () => {
   it.effect("指摘ファイルの誤りを全部挙げ、何も書かない", () =>
     Effect.gen(function* () {
       const { finished, files } = yield* review(PATHS, {
-        ".work/findings/naming.json": { criterion: "naming", findings: [{ file: "/x.c", startLine: 1, message: "m" }] },
-        ".work/findings/security__input.json": "broken"
+        "findings/naming.jsonl": [{ file: "/x.c", startLine: 1, message: "m" }],
+        "findings/security__input.jsonl": [[]]
       })
 
       expect(failureOf(finished)).toStrictEqual(
         new InvalidFindings({
           errors: [
-            ".work/findings/naming.json: findings[0].file: ファイルを相対パスで書いてください(/x.c)",
-            ".work/findings/security__input.json: .work/findings/security__input.json: オブジェクトではありません"
+            "findings/naming.jsonl: 1行目.file: ファイルを相対パスで書いてください(/x.c)",
+            "findings/security__input.jsonl: 1行目: オブジェクトではありません"
           ],
           missing: []
         })
       )
-      expect(files.has(`${RUN}/results.sarif`)).toBe(false)
-      expect(files.has(`${RUN}/.work/manifest.json`)).toBe(true)
+      expect(files.has(RESULT)).toBe(false)
+      expect(files.has(`${WORK}/manifest.json`)).toBe(true)
     }).pipe(Effect.provide(testLayer({ files: workspace })))
   )
 
   it.effect("無いファイルとバイナリのファイルへの指摘を、指摘の場所とともに挙げる", () =>
     Effect.gen(function* () {
       const { finished } = yield* review(PATHS, {
-        ".work/findings/naming.json": {
-          criterion: "naming",
-          findings: [
-            { file: "nope.c", startLine: 1, message: "m" },
-            { file: "src/app/logo.png", startLine: 1, message: "m" }
-          ]
-        },
-        ".work/findings/security__input.json": NO_INPUT
+        "findings/naming.jsonl": [
+          { file: "nope.c", startLine: 1, message: "m" },
+          { file: "src/app/logo.png", startLine: 1, message: "m" }
+        ],
+        "findings/security__input.jsonl": NO_INPUT
       })
 
       expect(failureOf(finished)).toStrictEqual(
         new InvalidFindings({
           errors: [
-            ".work/findings/naming.json: findings[0]: ワークスペースのnope.cがありません(nope.c)",
-            ".work/findings/naming.json: findings[1]: ワークスペースのsrc/app/logo.pngはバイナリなので、スナップショットを取れません"
+            "findings/naming.jsonl: 1行目: ワークスペースのnope.cがありません(nope.c)",
+            "findings/naming.jsonl: 2行目: ワークスペースのsrc/app/logo.pngはバイナリなので、スナップショットを取れません"
           ],
           missing: []
         })
@@ -203,10 +198,10 @@ describe("finishRun の指摘ファイルの検証", () => {
 
   it.effect("指摘ファイルの誤りと、指摘ファイルの無い観点を一度に挙げる", () =>
     Effect.gen(function* () {
-      const { finished } = yield* review(PATHS, { ".work/findings/naming.json": "broken" })
+      const { finished } = yield* review(PATHS, { "findings/naming.jsonl": [[]] })
       expect(failureOf(finished)).toStrictEqual(
         new InvalidFindings({
-          errors: [".work/findings/naming.json: .work/findings/naming.json: オブジェクトではありません"],
+          errors: ["findings/naming.jsonl: 1行目: オブジェクトではありません"],
           missing: ["security/input"]
         })
       )
@@ -215,21 +210,21 @@ describe("finishRun の指摘ファイルの検証", () => {
 
   it.effect("partialなら、指摘ファイルの誤りだけを挙げ、無い観点は挙げない", () =>
     Effect.gen(function* () {
-      const { finished } = yield* review(PATHS, { ".work/findings/naming.json": "broken" }, { partial: true })
+      const { finished } = yield* review(PATHS, { "findings/naming.jsonl": [[]] }, { partial: true })
       expect(failureOf(finished)).toStrictEqual(
-        new InvalidFindings({ errors: [".work/findings/naming.json: .work/findings/naming.json: オブジェクトではありません"], missing: [] })
+        new InvalidFindings({ errors: ["findings/naming.jsonl: 1行目: オブジェクトではありません"], missing: [] })
       )
     }).pipe(Effect.provide(testLayer({ files: workspace })))
   )
 
   it.effect("指摘ファイルの無い観点があれば止め、partialなら未完了として保存する", () =>
     Effect.gen(function* () {
-      const stopped = yield* review(PATHS, { ".work/findings/naming.json": { criterion: "naming", findings: [] } })
+      const stopped = yield* review(PATHS, { "findings/naming.jsonl": [] })
       expect(failureOf(stopped.finished)).toStrictEqual(new MissingFindings({ criteria: ["security/input"] }))
-      const saved = yield* finishRun({ runDirectory: RUN, partial: true })
-      expect(saved).toStrictEqual({ runDirectory: RUN, successful: false, findings: 0, missing: ["security/input"] })
+      const saved = yield* finishRun({ workDirectory: WORK, partial: true })
+      expect(saved).toStrictEqual({ resultFile: RESULT, successful: false, findings: 0, missing: ["security/input"] })
       const files = yield* (yield* TestFiles).read
-      const parsed = parseSarif(text(files, `${RUN}/results.sarif`) ?? "")
+      const parsed = parseSarif(text(files, RESULT) ?? "")
       expect(parsed.ok && parsed.run.successful).toBe(false)
       expect(parsed.ok && parsed.run.criteria.map((criterion) => [criterion.id, criterion.completed])).toStrictEqual([
         ["naming", true],
@@ -243,24 +238,21 @@ describe("finishRun の差分", () => {
   it.effect("指摘の付いた変更は両側の中身を入れ、変更していないファイルは変更後だけ入れる", () =>
     Effect.gen(function* () {
       const { finished, files } = yield* review(DIFF, {
-        ".work/diff.json": DIFF_SPEC,
-        ".work/findings/naming.json": {
-          criterion: "naming",
-          findings: [
-            { file: "new-name.c", startLine: 1, message: "名前を変えた後" },
-            { file: "same.c", startLine: 1, message: "変更していない" }
-          ]
-        },
-        ".work/findings/security__input.json": NO_INPUT
+        "diff.json": DIFF_SPEC,
+        "findings/naming.jsonl": [
+          { file: "new-name.c", startLine: 1, message: "名前を変えた後" },
+          { file: "same.c", startLine: 1, message: "変更していない" }
+        ],
+        "findings/security__input.jsonl": NO_INPUT
       })
 
       expect(Exit.isSuccess(finished)).toBe(true)
-      const parsed = parseSarif(text(files, `${RUN}/results.sarif`) ?? "")
+      const parsed = parseSarif(text(files, RESULT) ?? "")
       expect(parsed.ok && parsed.run).toMatchObject({
         kind: "diff",
         diff: {
-          before: { path: BEFORE_STATE, label: "main (a1b2c3d)", revision: BEFORE_REVISION },
-          after: { path: "v2" },
+          before: { label: "main (a1b2c3d)", revision: BEFORE_REVISION },
+          after: { workingTree: "v2" },
           pairs: [{ status: "renamed", before: 2, after: 0 }]
         },
         artifacts: [
@@ -278,37 +270,34 @@ describe("finishRun の差分の誤り", () => {
   it.effect("削除したファイルへの指摘は、変更後の状態に無いので拒む", () =>
     Effect.gen(function* () {
       const { finished } = yield* review(DIFF, {
-        ".work/diff.json": DIFF_SPEC,
-        ".work/findings/naming.json": { criterion: "naming", findings: [{ file: "del.c", startLine: 1, message: "m" }] },
-        ".work/findings/security__input.json": NO_INPUT
+        "diff.json": DIFF_SPEC,
+        "findings/naming.jsonl": [{ file: "del.c", startLine: 1, message: "m" }],
+        "findings/security__input.jsonl": NO_INPUT
       })
 
       expect(failureOf(finished)).toStrictEqual(
-        new InvalidFindings({ errors: [".work/findings/naming.json: findings[0]: 変更後の状態のdel.cがありません(v2/del.c)"], missing: [] })
+        new InvalidFindings({ errors: ["findings/naming.jsonl: 1行目: 変更後の状態のdel.cがありません(v2/del.c)"], missing: [] })
       )
     }).pipe(Effect.provide(testLayer({ files: workspace })))
   )
 
   it.effect("diff.jsonが無いか壊れていれば、指摘ファイルの誤りと一緒に挙げる", () =>
     Effect.gen(function* () {
-      const missing = yield* review(DIFF, { ".work/findings/naming.json": "broken" })
+      const missing = yield* review(DIFF, { "findings/naming.jsonl": [[]] })
       expect(failureOf(missing.finished)).toStrictEqual(
         new InvalidFindings({
           errors: [
-            ".work/diff.json: ありません。比べる2つの状態と、変更の一覧を書いてください",
-            ".work/findings/naming.json: .work/findings/naming.json: オブジェクトではありません"
+            "diff.json: ありません。比べる2つの状態と、変更の一覧を書いてください",
+            "findings/naming.jsonl: 1行目: オブジェクトではありません"
           ],
           missing: ["security/input"]
         })
       )
-      yield* writeFile(`${RUN}/.work/diff.json`, JSON.stringify({ ...DIFF_SPEC, changes: [{ status: "added", before: "x.c" }] }))
-      const broken = yield* Effect.exit(finishRun({ runDirectory: RUN, partial: true }))
+      yield* writeFile(`${WORK}/diff.json`, JSON.stringify({ ...DIFF_SPEC, changes: [{ status: "added", before: "x.c" }] }))
+      const broken = yield* Effect.exit(finishRun({ workDirectory: WORK, partial: true }))
       expect(failureOf(broken)).toStrictEqual(
         new InvalidFindings({
-          errors: [
-            ".work/diff.json: changes[0]: addedにはafterだけを書きます",
-            ".work/findings/naming.json: .work/findings/naming.json: オブジェクトではありません"
-          ],
+          errors: ["diff.json: changes[0]: addedにはafterだけを書きます", "findings/naming.jsonl: 1行目: オブジェクトではありません"],
           missing: []
         })
       )
@@ -318,22 +307,22 @@ describe("finishRun の差分の誤り", () => {
   it.effect("変更の一覧のファイルが状態のフォルダに無ければ挙げる", () =>
     Effect.gen(function* () {
       const { finished } = yield* review(DIFF, {
-        ".work/diff.json": {
+        "diff.json": {
           ...DIFF_SPEC,
           changes: [
             { status: "modified", before: "mod.c", after: "gone.c" },
             { status: "deleted", before: "lost.c" }
           ]
         },
-        ".work/findings/naming.json": { criterion: "naming", findings: [] },
-        ".work/findings/security__input.json": NO_INPUT
+        "findings/naming.jsonl": [],
+        "findings/security__input.jsonl": NO_INPUT
       })
 
       expect(failureOf(finished)).toStrictEqual(
         new InvalidFindings({
           errors: [
-            ".work/diff.json: changes[0].after: 変更後の状態にありません(gone.c)",
-            ".work/diff.json: changes[1].before: 変更前の状態にありません(lost.c)"
+            "diff.json: changes[0].after: 変更後の状態にありません(gone.c)",
+            "diff.json: changes[1].before: 変更前の状態にありません(lost.c)"
           ],
           missing: []
         })
@@ -343,18 +332,18 @@ describe("finishRun の差分の誤り", () => {
 })
 
 describe("finishRun の作業状態", () => {
-  it.effect("作業状態が無い実行ディレクトリは拒む", () =>
+  it.effect("作業状態が無いか壊れたフォルダと、一時フォルダの外は拒む", () =>
     Effect.gen(function* () {
-      const exit = yield* Effect.exit(finishRun({ runDirectory: ".review-history/none", partial: false }))
+      const exit = yield* Effect.exit(finishRun({ workDirectory: "/tmp/none", partial: false }))
       expect(failureOf(exit)).toBeInstanceOf(InvalidManifest)
-      expect(failureOf(exit)).toMatchObject({ runDirectory: ".review-history/none" })
-      yield* writeFile(".review-history/bad/.work/manifest.json", "{}")
-      const bad = yield* Effect.exit(finishRun({ runDirectory: ".review-history/bad", partial: false }))
+      expect(failureOf(exit)).toMatchObject({ workDirectory: "/tmp/none" })
+      yield* writeFile("/tmp/bad/manifest.json", "{}")
+      const bad = yield* Effect.exit(finishRun({ workDirectory: "/tmp/bad", partial: false }))
       expect(failureOf(bad)).toBeInstanceOf(InvalidManifest)
       expect(failureOf(bad)).toMatchObject({ detail: "tool: オブジェクトではありません" })
-      const outside = yield* Effect.exit(finishRun({ runDirectory: "../elsewhere", partial: false }))
+      const outside = yield* Effect.exit(finishRun({ workDirectory: "/elsewhere", partial: false }))
       expect(failureOf(outside)).toBeInstanceOf(InvalidManifest)
-      expect(failureOf(outside)).toMatchObject({ runDirectory: "../elsewhere" })
+      expect(failureOf(outside)).toMatchObject({ workDirectory: "/elsewhere" })
     }).pipe(Effect.provide(testLayer({ files: workspace })))
   )
 })

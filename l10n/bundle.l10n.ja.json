@@ -10,7 +10,6 @@
   "Diff": "差分",
   "Error": "エラー",
   "Files": "ファイル",
-  "Incomplete": "未完成",
   "Invalid arguments for this command.": "このコマンドの引数が正しくありません。",
   "Newer format": "新しい形式",
   "Note": "情報",
@@ -22,7 +21,6 @@
   "Update Swarm Review to open this review.": "このレビューを開くには、Swarm Reviewを更新してください。",
   "Warning": "警告",
   "line {0}": "{0}行目",
-  "results.sarif is missing. The review may still be running, or it was abandoned.": "results.sarifがありません。レビューが実行中か、途中で止まったのかもしれません。",
   "{0} (review {1})": "{0} (レビュー {1})",
   "{0} findings / {1} files": "{0}件 / {1}ファイル",
   "{0} is not a review in the history folder.": "{0}は履歴フォルダのレビューではありません。"

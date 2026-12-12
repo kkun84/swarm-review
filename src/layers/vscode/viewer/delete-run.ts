@@ -11,17 +11,17 @@ const confirm = (message: string, action: string): Effect.Effect<boolean> =>
 
 export const confirmAndDeleteRun = (
   folder: string,
-  run: { readonly directory: string; readonly id: string }
+  run: { readonly file: string; readonly id: string }
 ): Effect.Effect<boolean, FileAccessFailed | NoWorkspaceFolder | NotARun> =>
   inFolder(folder)(
     Effect.gen(function* () {
-      yield* checkRun(run.directory)
+      yield* checkRun(run.file)
 
       if (!(yield* confirm(vscode.l10n.t("Delete the review {0}? It is moved to the trash.", run.id), vscode.l10n.t("Delete")))) {
         return false
       }
 
-      const trashed = yield* deleteRun(run.directory, { trash: true }).pipe(
+      const trashed = yield* deleteRun(run.file, { trash: true }).pipe(
         Effect.as(true),
         Effect.catchTag("FileAccessFailed", (error) =>
           Effect.logWarning("Could not move the review to the trash", error.detail).pipe(Effect.as(false))
@@ -38,7 +38,7 @@ export const confirmAndDeleteRun = (
         return false
       }
 
-      yield* deleteRun(run.directory, { trash: false })
+      yield* deleteRun(run.file, { trash: false })
 
       return true
     })

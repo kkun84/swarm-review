@@ -1,5 +1,5 @@
 import { Array as Arr, Result } from "effect"
-import { array, fail, nonEmptyString, object, oneOf, optional, parseJson, positiveInteger, type Read } from "./json-reader.ts"
+import { fail, nonEmptyString, object, oneOf, optional, parseJson, positiveInteger, type Read } from "./json-reader.ts"
 import type { Manifest, ManifestCriterion } from "./manifest.ts"
 import { readRegion } from "./parse-run.ts"
 import { isSafeRelativePath, normalizePath } from "./paths.ts"
@@ -51,28 +51,13 @@ const readFinding = (manifest: Manifest, criterion: ManifestCriterion, value: un
     }
   })
 
-const readFindings = (manifest: Manifest, criterion: ManifestCriterion, text: string): Read<ReadonlyArray<Read<FindingDraft>>> =>
-  Result.gen(function* () {
-    const json = yield* object(yield* parseJson(text, criterion.findings), criterion.findings)
-    const declared = yield* nonEmptyString(json["criterion"], "criterion")
-
-    if (declared !== criterion.id) {
-      return yield* Result.fail(`criterion: ${criterion.id}であるべきところが${declared}です`)
-    }
-
-    const findings = yield* array(json["findings"], "findings")
-
-    return findings.map((finding, at) => readFinding(manifest, criterion, finding, `findings[${at}]`))
-  })
+const readLine = (manifest: Manifest, criterion: ManifestCriterion, line: string, path: string): Read<FindingDraft> =>
+  Result.flatMap(parseJson(line, path), (value) => readFinding(manifest, criterion, value, path))
 
 export const parseFindings = (manifest: Manifest, criterion: ManifestCriterion, text: string): FindingsResult => {
-  const read = readFindings(manifest, criterion, text)
+  const lines = text.split("\n").flatMap((line, at) => (line.trim() === "" ? [] : [readLine(manifest, criterion, line, `${at + 1}行目`)]))
 
-  if (Result.isFailure(read)) {
-    return { ok: false, errors: [read.failure] }
-  }
-
-  const [findings, errors] = Arr.separate(read.success)
+  const [findings, errors] = Arr.separate(lines)
 
   return errors.length > 0 ? { ok: false, errors } : { ok: true, findings }
 }

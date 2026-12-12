@@ -1,6 +1,6 @@
 # レビュー結果の保存形式
 
-レビューの実行1回分を、履歴ルートの直下の1つのディレクトリに保存する。中身は、SARIF 2.1.0の`results.sarif`である。指摘の付いたファイルの中身(スナップショット)も、`results.sarif`の`artifacts[].contents.text`に入れる。
+レビューの実行1回分を、履歴ルートの直下の1つのSARIF 2.1.0のファイル(結果ファイル)に保存する。指摘の付いたファイルの中身(スナップショット)も、結果ファイルの`artifacts[].contents.text`に入れる。
 
 この形式で書いた実行は、Swarm Reviewの履歴ビューで読み取り専用で見られる。書き手は、Swarm Reviewのスキル、他の拡張機能、自作の道具のどれでもよい。実装は`src/core/review-run.ts`(書き出し)と`src/core/parse-run.ts`(読み込みと検証)にある。
 
@@ -10,21 +10,17 @@
 - `runs[0].properties.reviewRun.baseRevision`: 差分のレビューで比べた変更前のリビジョン。差分のレビューでは必ず書く。SARIFの`versionControlProvenance`はレビューしたファイルのリビジョンを書く項目で、比べた先のリビジョンを書く項目が無い。形は`versionControlProvenance`の要素(versionControlDetails)から`mappedTo`を除いたもの
 - `artifacts[].properties.reviewRun.previous`: 名前を変えたファイルとコピーしたファイルの、変更前のパス。SARIFの`roles`は`renamed`を表せるが、元の名前を書く項目が無い
 
-## ディレクトリ
+## 結果ファイル
 
 ```text
 <履歴ルート>/                       既定は .review-history(設定 swarmReview.historyFolder)
-  20261211T081300Z-3fa9/            実行ID。UTCの開始時刻 + 16進4桁の乱数
-    results.sarif                   最後に書く。これがある実行だけを完成とみなす
-    replies/                        予約。今の読み手と書き手は触れない
+  20261211T081300Z-3fa9.sarif       実行ID + .sarif。実行IDはUTCの開始時刻 + 16進4桁の乱数
 ```
 
 - 実行IDは名前の順が時刻の順になる。同じ秒に2つ始めても、乱数で区別する
-- `results.sarif`の無いディレクトリは、未完成の実行として扱う。書き手は`results.sarif.tmp`に書いてから`results.sarif`に名前を変える
-- 読み手は、実行ディレクトリの中の知らないファイルとディレクトリを無視する。Swarm Reviewのスキルは、レビュー中の作業状態(観点ファイルのコピーを含む)を`.work/`に置き、完成時に消す
+- 書き手は`<実行ID>.sarif.tmp`に書いてから`<実行ID>.sarif`に名前を変える。読み手は、履歴ルートの直下の`.sarif`で終わるファイルだけを実行として扱う
 - スナップショットは、指摘の付いたテキストファイルだけを`artifacts`に入れる。差分のレビューで、変更したファイルに指摘があれば、その変更の変更前と変更後の両方を入れる
-- 読み手は、履歴ルートの直下のディレクトリを全て実行として扱う。履歴ルートに他のディレクトリを置かない
-- 履歴ルートはバージョン管理に入れない(SVNは`svn:ignore`、gitは`.gitignore`)。人に渡す時は、実行ディレクトリを丸ごと渡す
+- 履歴ルートはバージョン管理に入れない(SVNは`svn:ignore`、gitは`.gitignore`)。人に渡す時は、結果ファイルを渡す
 
 ## ファイルの場所
 
@@ -79,7 +75,7 @@
 | `properties.reviewRun.baseRevision.revisionId`             | 空でない文字列              | 差分では必須       |                        |
 | `properties.reviewRun.baseRevision.branch`                 | 空でない文字列              | 任意               |                        |
 
-## results.sarifの例
+## 結果ファイルの例
 
 `src/app`をレビューし、`security/input`の観点を終えずに保存した実行の例。
 
@@ -199,7 +195,7 @@ SARIFの`region`とVS Codeの`Range`の変換は、行と列からそれぞれ1�
 
 ## 差分のレビュー
 
-`originalUriBaseIds`に`BEFORE`があれば差分のレビュー、無ければパスのレビューである。次は、`main`ブランチの`src/old.c`を`src/new name.c`に名前を変え、`src/util.c`を変更したコミットを、`main`と比べた差分の例(`tool`、`invocations`、`results`は「results.sarifの例」と同じ形なので一部を省く)。
+`originalUriBaseIds`に`BEFORE`があれば差分のレビュー、無ければパスのレビューである。次は、`main`ブランチの`src/old.c`を`src/new name.c`に名前を変え、`src/util.c`を変更したコミットを、`main`と比べた差分の例(`tool`、`invocations`、`results`は「結果ファイルの例」と同じ形なので一部を省く)。
 
 ```json
 {
@@ -221,13 +217,9 @@ SARIFの`region`とVS Codeの`Range`の変換は、行と列からそれぞれ1�
       ],
       "originalUriBaseIds": {
         "BEFORE": {
-          "uri": ".review-history/20261211T081300Z-3fa9/.work/before/",
-          "uriBaseId": "%SRCROOT%",
           "description": { "text": "main (a1b2c3d)" }
         },
         "AFTER": {
-          "uri": ".review-history/20261211T081300Z-3fa9/.work/after/",
-          "uriBaseId": "%SRCROOT%",
           "description": { "text": "feature/rename (e5f6a7b)" }
         }
       },
@@ -303,9 +295,10 @@ SARIFの`region`とVS Codeの`Range`の変換は、行と列からそれぞれ1�
 }
 ```
 
-- `originalUriBaseIds`の`BEFORE`と`AFTER`は、比べた2つの状態。`uri`はレビューした時のフォルダのワークスペースからの相対パスに`/`を付けたもので、`uriBaseId`は`%SRCROOT%`。ワークスペースそのものは`./`。`description.text`は人が読むための名前で(`main (a1b2c3d)`、`r1234`など)、省略できる
+- `originalUriBaseIds`の`BEFORE`と`AFTER`は、比べた2つの状態。`description.text`は人が読むための名前で(`main (a1b2c3d)`、`r1234`など)、省略できる
+- コミットかリビジョンの状態は、レビューの間だけ一時フォルダに取り出すので、`uri`と`uriBaseId`を書かない(SARIF 2.1.0の3.4.3節は、`originalUriBaseIds`の要素の`uri`を省くことを認める)。作業ツリーの状態だけ、`uri`にそのフォルダのワークスペースからの相対パスに`/`を付けたものを、`uriBaseId`に`%SRCROOT%`を書く。ワークスペースそのものは`./`
 - 変更前(`BEFORE`)はGitのコミットかSVNのリビジョンで、そのリビジョンを`properties.reviewRun.baseRevision`に`repositoryUri`、`revisionId`、`branch`で書く。各項目の意味は`versionControlProvenance`と同じ。変更後のファイルの`roles`の`added`などは、このリビジョンの時点からの変化を表す(SARIF 2.1.0の3.24.6節の基準の時点、baseline time)
-- 変更後(`AFTER`)はコミットかリビジョンか作業ツリー。コミットかリビジョンなら、`versionControlProvenance`にそのリビジョンを1要素だけ書く。`versionControlProvenance`の無い変更後は作業ツリーである
+- 変更後(`AFTER`)はコミットかリビジョンか作業ツリー。コミットかリビジョンなら、`versionControlProvenance`にそのリビジョンを1要素だけ書き、`AFTER`に`uri`を書かない。作業ツリーなら、`versionControlProvenance`を書かず、`AFTER`の`uri`にそのフォルダを書く
 - `versionControlProvenance`は、SARIFではレビューしたファイルのリビジョンを表す(SARIF 2.1.0の3.14.13)。変更前は変更の種類を決める基準でレビューの対象ではないので、ここには書かない。`mappedTo.uriBaseId`は`AFTER`で、変更後の状態のフォルダがリポジトリの根に当たる。`repositoryUri`はリポジトリの絶対URI、`revisionId`はコミットのIDやSVNのリビジョン番号、`branch`はブランチ名
 - 全ての`artifacts`の`uriBaseId`は`BEFORE`か`AFTER`である
 - 変更後のファイル(`AFTER`)の`roles`に、変更の種類を1つだけ書く。`added`は追加、`modified`は変更、`renamed`は名前の変更、`unmodified`は変更していないファイル。`deleted`は書かない。コピーしたファイルは、SARIFに`copied`が無いので`added`と`previous`で表す
@@ -331,7 +324,3 @@ SARIFの`region`とVS Codeの`Range`の変換は、行と列からそれぞれ1�
 10. 差分のレビューでは、「差分のレビュー」の節の決まりに合う
 
 スナップショットの行数を超える位置は、その指摘だけを「位置がファイルの外」と添えて先頭行に表示する。LLMが書いた位置は外れることがあるので、実行全体は拒まない。
-
-## 返信用に確保する場所
-
-`replies/<results[].guid>/<UTC時刻>-<乱数>.json`を返信1件の置き場として予約する。今の読み手と書き手は`replies/`に触れない。

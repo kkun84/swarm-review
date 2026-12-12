@@ -44,7 +44,7 @@ describe("criteria", () => {
   })
 
   it("IDの/を指摘ファイルの名前に使わない", () => {
-    expect(findingsFileName("security/input")).toBe("security__input.json")
+    expect(findingsFileName("security/input")).toBe("security__input.jsonl")
   })
 
   it("指摘ファイルの名前が重なる観点を挙げる", () => {

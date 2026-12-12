@@ -24,6 +24,13 @@ export class FileStore extends Context.Service<
   }
 >()("swarm-review/services/ports/FileStore") {}
 
+export class TempFolder extends Context.Service<
+  TempFolder,
+  {
+    readonly make: Effect.Effect<string, FileAccessFailed>
+  }
+>()("swarm-review/services/ports/TempFolder") {}
+
 export class Entropy extends Context.Service<
   Entropy,
   {

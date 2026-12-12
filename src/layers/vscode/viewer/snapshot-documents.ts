@@ -96,7 +96,7 @@ export const snapshotComments = (cache: RunCache): vscode.Disposable => {
 
   const located = (document: vscode.TextDocument): { readonly ref: SnapshotRef; readonly run: ReviewRun } | undefined => {
     const ref = parseSnapshotUri(document.uri)
-    const run = ref === undefined ? undefined : cache.run(ref.folder, ref.directory)
+    const run = ref === undefined ? undefined : cache.run(ref.folder, ref.file)
 
     return ref === undefined || run === undefined ? undefined : { ref, run }
   }

@@ -2,12 +2,13 @@ import { assert, describe, expect, it } from "vitest"
 import { parseFindings } from "./findings.ts"
 import type { Manifest } from "./manifest.ts"
 
-const criterion = { id: "naming", name: "命名", snapshot: "criteria/naming.md", findings: ".work/findings/naming.json" }
+const criterion = { id: "naming", name: "命名", snapshot: "criteria/naming.md", findings: "findings/naming.jsonl" }
 
 const paths: Manifest = {
   runId: "20261211T081300Z-0001",
   kind: "paths",
   startTime: "2026-12-11T08:13:00.000Z",
+  historyFolder: ".review-history",
   targets: ["src"],
   tool: { name: "swarm-review", version: "0.1.0" },
   criteria: [criterion]
@@ -17,12 +18,14 @@ const diff: Manifest = {
   runId: paths.runId,
   kind: "diff",
   startTime: paths.startTime,
+  historyFolder: paths.historyFolder,
   tool: paths.tool,
   criteria: paths.criteria
 }
 
-const parse = (manifest: Manifest, findings: ReadonlyArray<unknown>, declared = "naming") =>
-  parseFindings(manifest, criterion, JSON.stringify({ criterion: declared, findings }))
+const lines = (findings: ReadonlyArray<unknown>): string => findings.map((finding) => `${JSON.stringify(finding)}\n`).join("")
+
+const parse = (manifest: Manifest, findings: ReadonlyArray<unknown>) => parseFindings(manifest, criterion, lines(findings))
 
 describe("parseFindings", () => {
   it("ファイルの場所と出どころを記録し、省略した項目に既定値を入れる", () => {
@@ -35,7 +38,7 @@ describe("parseFindings", () => {
           message: "m",
           location: { side: undefined, path: "src/b.c" },
           region: { startLine: 3 },
-          source: ".work/findings/naming.json: findings[0]"
+          source: "findings/naming.jsonl: 1行目"
         }
       ]
     })
@@ -78,23 +81,22 @@ describe("parseFindings の誤り", () => {
     ).toStrictEqual({
       ok: false,
       errors: [
-        "findings[0].file: ファイルを相対パスで書いてください(C:/outside.c)",
-        "findings[1].file: ファイルを相対パスで書いてください(src/..)",
-        "findings[2].startLine: 1以上の整数ではありません",
-        "findings[3].message: 空の文字列です",
-        "findings[4].level: error、warning、noteのどれでもありません",
-        "findings[5]: オブジェクトではありません",
-        "findings[6].file: 文字列ではありません"
+        "1行目.file: ファイルを相対パスで書いてください(C:/outside.c)",
+        "2行目.file: ファイルを相対パスで書いてください(src/..)",
+        "3行目.startLine: 1以上の整数ではありません",
+        "4行目.message: 空の文字列です",
+        "5行目.level: error、warning、noteのどれでもありません",
+        "6行目: オブジェクトではありません",
+        "7行目.file: 文字列ではありません"
       ]
     })
   })
 
-  it("別の観点の指摘ファイルを拒む", () => {
-    expect(parse(paths, [], "other")).toStrictEqual({ ok: false, errors: ["criterion: namingであるべきところがotherです"] })
-  })
-
-  it("JSONでなければ拒む", () => {
-    expect(parseFindings(paths, criterion, "{")).toMatchObject({ ok: false })
+  it("JSONとして読めない行は、行番号を挙げて拒み、ほかの行も検査する", () => {
+    expect(parseFindings(paths, criterion, `{\n${JSON.stringify({ file: "src/a.c", startLine: 0, message: "m" })}\n`)).toMatchObject({
+      ok: false,
+      errors: [expect.stringMatching(/^1行目: JSONとして読めません/u), "2行目.startLine: 1以上の整数ではありません"]
+    })
   })
 
   it("差分のレビューでは、指摘を変更後の状態のファイルに付ける", () => {
@@ -104,15 +106,11 @@ describe("parseFindings の誤り", () => {
   })
 })
 
-describe("parseFindings の観点と指摘の形", () => {
-  it("観点のIDが文字列でなく、指摘が配列でなければ、その場所を挙げて拒む", () => {
-    expect(parseFindings(paths, criterion, JSON.stringify({ findings: [] }))).toMatchObject({
-      ok: false,
-      errors: [expect.stringMatching(/^criterion: /u)]
-    })
-    expect(parseFindings(paths, criterion, JSON.stringify({ criterion: "naming", findings: "x" }))).toMatchObject({
-      ok: false,
-      errors: [expect.stringMatching(/^findings: /u)]
-    })
+describe("parseFindings の行", () => {
+  it("空のファイルは指摘の無い観点として読み、空の行とCRLFの改行を読み飛ばす", () => {
+    expect(parseFindings(paths, criterion, "")).toStrictEqual({ ok: true, findings: [] })
+    const result = parseFindings(paths, criterion, `\r\n${JSON.stringify({ file: "src/a.c", startLine: 1, message: "m" })}\r\n  \n`)
+    assert(result.ok)
+    expect(result.findings.map((finding) => finding.source)).toStrictEqual(["findings/naming.jsonl: 2行目"])
   })
 })

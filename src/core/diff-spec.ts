@@ -18,6 +18,7 @@ export type DiffChange = DiffPairOf<string>
 export interface DiffSpec {
   readonly before: DiffBaseline
   readonly after: DiffState
+  readonly folders: { readonly [side in DiffSide]: string }
   readonly changes: ReadonlyArray<DiffChange>
 }
 
@@ -50,26 +51,26 @@ const readWorkingTree = (value: unknown, path: string): Read<string> =>
     return isWorkspacePath(folder) ? Result.succeed(folder) : fail(path, `ワークスペースの中のフォルダを相対パスで書いてください(${text})`)
   })
 
-const readBefore = (json: JsonObject, folder: string): Read<DiffBaseline> =>
+const readBefore = (json: JsonObject): Read<DiffBaseline> =>
   Result.gen(function* () {
     const revision = yield* readRevision(json, "before")
 
-    return { path: folder, ...(yield* readLabel(json, "before")), revision }
+    return { ...(yield* readLabel(json, "before")), revision }
   })
 
-const readAfter = (json: JsonObject, folder: string): Read<DiffState> =>
+const readAfter = (json: JsonObject): Read<DiffState> =>
   Result.gen(function* () {
     const label = yield* readLabel(json, "after")
 
     if (json["workingTree"] === undefined) {
-      return { path: folder, ...label, revision: yield* readRevision(json, "after") }
+      return { ...label, revision: yield* readRevision(json, "after") }
     }
 
     if (json["revisionId"] !== undefined) {
       return yield* fail("after", "workingTreeとrevisionIdは、どちらか一方だけを書きます")
     }
 
-    return { path: yield* readWorkingTree(json["workingTree"], "after.workingTree"), ...label }
+    return { ...label, workingTree: yield* readWorkingTree(json["workingTree"], "after.workingTree") }
   })
 
 const filePath = (value: unknown, path: string): Read<string | null> =>
@@ -116,18 +117,26 @@ const duplicatedAfters = (changes: ReadonlyArray<DiffChange>): ReadonlyArray<str
   )
 }
 
-const readSpec = (json: JsonObject, runDirectory: string): Read<Omit<DiffSpec, "changes"> & { readonly changes: ReadonlyArray<unknown> }> =>
+const readSpec = (
+  json: JsonObject,
+  workDirectory: string
+): Read<Omit<DiffSpec, "changes"> & { readonly changes: ReadonlyArray<unknown> }> =>
   Result.gen(function* () {
-    const before = yield* readBefore(yield* object(json["before"], "before"), joinPath(runDirectory, BEFORE_DIR))
-    const after = yield* readAfter(yield* object(json["after"], "after"), joinPath(runDirectory, AFTER_DIR))
+    const before = yield* readBefore(yield* object(json["before"], "before"))
+    const after = yield* readAfter(yield* object(json["after"], "after"))
 
-    return { before, after, changes: yield* array(json["changes"], "changes") }
+    return {
+      before,
+      after,
+      folders: { before: joinPath(workDirectory, BEFORE_DIR), after: after.workingTree ?? joinPath(workDirectory, AFTER_DIR) },
+      changes: yield* array(json["changes"], "changes")
+    }
   })
 
-export const parseDiffSpec = (text: string, runDirectory: string): DiffSpecResult => {
+export const parseDiffSpec = (text: string, workDirectory: string): DiffSpecResult => {
   const read = Result.flatMap(
     Result.flatMap(parseJson(text, DIFF_FILE), (json) => object(json, DIFF_FILE)),
-    (json) => readSpec(json, runDirectory)
+    (json) => readSpec(json, workDirectory)
   )
 
   if (Result.isFailure(read)) {

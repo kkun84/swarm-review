@@ -3,13 +3,12 @@ import { arrayOf, fail, nonEmptyString, object, oneOf, parseJson, string, type J
 import { isSafeRelativePath } from "./paths.ts"
 import type { ReviewKind } from "./review-run.ts"
 
-export const WORK_DIR = ".work"
-export const MANIFEST_FILE = `${WORK_DIR}/manifest.json`
-export const FINDINGS_DIR = `${WORK_DIR}/findings`
-export const DIFF_FILE = `${WORK_DIR}/diff.json`
-export const BEFORE_DIR = `${WORK_DIR}/before`
-export const AFTER_DIR = `${WORK_DIR}/after`
-export const CRITERIA_DIR = `${WORK_DIR}/criteria`
+export const MANIFEST_FILE = "manifest.json"
+export const FINDINGS_DIR = "findings"
+export const DIFF_FILE = "diff.json"
+export const BEFORE_DIR = "before"
+export const AFTER_DIR = "after"
+export const CRITERIA_DIR = "criteria"
 
 export interface ManifestCriterion {
   readonly id: string
@@ -21,6 +20,7 @@ export interface ManifestCriterion {
 interface ManifestRecord {
   readonly runId: string
   readonly startTime: string
+  readonly historyFolder: string
   readonly tool: { readonly name: string; readonly version: string }
   readonly criteria: ReadonlyArray<ManifestCriterion>
 }
@@ -36,6 +36,11 @@ const pathUnder = (value: unknown, prefix: string, path: string): Read<string> =
     isSafeRelativePath(text) && text.startsWith(`${prefix}/`)
       ? Result.succeed(text)
       : fail(path, `${prefix}/の中を指す相対パスではありません(${text})`)
+  )
+
+const workspaceFolder = (value: unknown, path: string): Read<string> =>
+  Result.flatMap(nonEmptyString(value, path), (text) =>
+    isSafeRelativePath(text) ? Result.succeed(text) : fail(path, `ワークスペースの中のフォルダを指す相対パスではありません(${text})`)
   )
 
 const readCriterion = (value: unknown, path: string): Read<ManifestCriterion> =>
@@ -60,6 +65,7 @@ const readManifest = (json: JsonObject): Read<Manifest> =>
     const record: ManifestRecord = {
       runId: yield* nonEmptyString(json["runId"], "runId"),
       startTime: yield* nonEmptyString(json["startTime"], "startTime"),
+      historyFolder: yield* workspaceFolder(json["historyFolder"], "historyFolder"),
       tool: { name: yield* nonEmptyString(tool["name"], "tool.name"), version: yield* string(tool["version"], "tool.version") },
       criteria: yield* arrayOf(json["criteria"], "criteria", readCriterion)
     }

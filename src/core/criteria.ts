@@ -31,7 +31,7 @@ export const criterionName = (markdown: string, id: string): string => {
   return id
 }
 
-export const findingsFileName = (id: string): string => `${id.replaceAll("/", "__")}.json`
+export const findingsFileName = (id: string): string => `${id.replaceAll("/", "__")}.jsonl`
 
 export const isCriteriaFile = (path: string): boolean => /\.md$/iu.test(path)
 

@@ -73,7 +73,7 @@ export const refresh = (cache: RunCache): Effect.Effect<void, CommandError> =>
 
 const OpenArgs = Schema.Struct({
   folder: Schema.String,
-  directory: Schema.String,
+  file: Schema.String,
   artifact: Schema.optional(Schema.Finite),
   pair: Schema.optional(Schema.Finite),
   finding: Schema.optional(Schema.String)
@@ -82,7 +82,7 @@ const OpenArgs = Schema.Struct({
 const RunNodeArgs = Schema.Struct({
   kind: Schema.Literal("run"),
   folder: Schema.Struct({ key: Schema.String }),
-  entry: Schema.Struct({ directory: Schema.String, id: Schema.String })
+  entry: Schema.Struct({ file: Schema.String, id: Schema.String })
 })
 
 export const commands = (cache: RunCache, extensionId: string): ReadonlyArray<Command> => [
@@ -91,12 +91,12 @@ export const commands = (cache: RunCache, extensionId: string): ReadonlyArray<Co
     Effect.promise(() => Promise.resolve(vscode.commands.executeCommand("workbench.action.openSettings", `@ext:${extensionId}`)))
   ),
   defineCommand("swarmReview.open", OpenArgs, (target) =>
-    Effect.fromNullishOr(cache.run(target.folder, target.directory)).pipe(
-      Effect.mapError(() => new NotARun({ directory: target.directory })),
+    Effect.fromNullishOr(cache.run(target.folder, target.file)).pipe(
+      Effect.mapError(() => new NotARun({ file: target.file })),
       Effect.flatMap((run) =>
         Effect.tryPromise({
           try: () => openTarget(run, target),
-          catch: (error) => new FileAccessFailed({ path: target.directory, detail: String(error) })
+          catch: (error) => new FileAccessFailed({ path: target.file, detail: String(error) })
         })
       ),
       Effect.filterOrFail(
@@ -110,9 +110,9 @@ export const commands = (cache: RunCache, extensionId: string): ReadonlyArray<Co
   ),
   defineCommand("swarmReview.revealRun", RunNodeArgs, ({ folder, entry }) =>
     Effect.gen(function* () {
-      const directory = yield* inFolder(folder.key)(checkRun(entry.directory))
+      const file = yield* inFolder(folder.key)(checkRun(entry.file))
       const root = yield* findFolder(folder.key)
-      yield* Effect.promise(() => Promise.resolve(vscode.commands.executeCommand("revealInExplorer", resolveIn(root.uri, directory))))
+      yield* Effect.promise(() => Promise.resolve(vscode.commands.executeCommand("revealInExplorer", resolveIn(root.uri, file))))
     })
   )
 ]

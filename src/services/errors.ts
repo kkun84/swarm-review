@@ -23,7 +23,7 @@ export class InvalidCriteria extends Schema.TaggedError<InvalidCriteria, { reado
 }) {}
 
 export class InvalidManifest extends Schema.TaggedError<InvalidManifest, { readonly brand: unique symbol }>()("InvalidManifest", {
-  runDirectory: Schema.String,
+  workDirectory: Schema.String,
   detail: Schema.String
 }) {}
 
@@ -45,7 +45,7 @@ export class InvalidCommandArguments extends Schema.TaggedError<InvalidCommandAr
 ) {}
 
 export class NotARun extends Schema.TaggedError<NotARun, { readonly brand: unique symbol }>()("NotARun", {
-  directory: Schema.String
+  file: Schema.String
 }) {}
 
 export class UnexpectedFailure extends Schema.TaggedError<UnexpectedFailure, { readonly brand: unique symbol }>()("UnexpectedFailure", {
