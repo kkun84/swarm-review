@@ -121,3 +121,16 @@ describe("parseFindings", () => {
     })
   })
 })
+
+describe("parseFindings の観点と指摘の形", () => {
+  it("観点のIDが文字列でなく、指摘が配列でなければ、その場所を挙げて拒む", () => {
+    expect(parseFindings(folder, criterion, JSON.stringify({ findings: [] }))).toMatchObject({
+      ok: false,
+      errors: [expect.stringMatching(/^criterion: /u)]
+    })
+    expect(parseFindings(folder, criterion, JSON.stringify({ criterion: "naming", findings: "x" }))).toMatchObject({
+      ok: false,
+      errors: [expect.stringMatching(/^findings: /u)]
+    })
+  })
+})

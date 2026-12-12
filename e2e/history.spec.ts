@@ -1,5 +1,4 @@
 import { expect, test } from "./fixtures.ts"
-import type { ExtensionKind } from "./vscode.ts"
 import { reviewedWorkspace } from "./review-runs.ts"
 
 const criteria = {
@@ -7,8 +6,8 @@ const criteria = {
   "review-criteria/security/input.md": "# 入力検証\n"
 }
 
-const skipCommentsOnWeb = (kind: ExtensionKind): void => {
-  test.fixme(kind === "web", "web版の拡張ホストでコメントのスレッドが表示されない")
+const fixmeCommentsOnWeb = (): void => {
+  test.fixme(({ extensionKind }) => extensionKind === "web", "web版の拡張ホストでコメントのスレッドが表示されない")
 }
 
 const folderRun = await reviewedWorkspace({
@@ -32,20 +31,23 @@ const diffRun = await reviewedWorkspace({
 test.describe("フォルダのレビュー", () => {
   test.use({ files: folderRun })
 
-  test("履歴から指摘を開くと、レビュー時点のコードが読み取り専用で開き、指摘がコメントで出る", async ({ workbench, extensionKind }) => {
-    skipCommentsOnWeb(extensionKind)
-    const view = await workbench.openHistory()
-    const run = workbench.treeItem(view, /Folder · 1 findings \/ 1 files/u)
-    await run.click()
-    await workbench.treeItem(view, /命名規則: tmp2は役割が読み取れない。/u).click()
+  test.describe("指摘のコメント", () => {
+    fixmeCommentsOnWeb()
 
-    await expect(workbench.editorTab(/main\.c/u)).toBeVisible()
-    await expect(workbench.activeEditorText).toContainText("int tmp2 = 0;")
-    await expect(workbench.commentThread("tmp2は役割が読み取れない。")).toBeVisible()
+    test("履歴から指摘を開くと、レビュー時点のコードが読み取り専用で開き、指摘がコメントで出る", async ({ workbench }) => {
+      const view = await workbench.openHistory()
+      const run = workbench.treeItem(view, /Folder · 1 findings \/ 1 files/u)
+      await run.click()
+      await workbench.treeItem(view, /命名規則: tmp2は役割が読み取れない。/u).click()
 
-    await workbench.activeEditorText.click()
-    await workbench.type("EDITED")
-    await expect(workbench.activeEditorText).not.toContainText("EDITED")
+      await expect(workbench.editorTab(/main\.c/u)).toBeVisible()
+      await expect(workbench.activeEditorText).toContainText("int tmp2 = 0;")
+      await expect(workbench.commentThread("tmp2は役割が読み取れない。")).toBeVisible()
+
+      await workbench.activeEditorText.click()
+      await workbench.type("EDITED")
+      await expect(workbench.activeEditorText).not.toContainText("EDITED")
+    })
   })
 
   test("指摘の無いファイルは、ツリーに出ない", async ({ workbench }) => {
@@ -58,9 +60,9 @@ test.describe("フォルダのレビュー", () => {
 
 test.describe("差分のレビュー", () => {
   test.use({ files: diffRun })
+  fixmeCommentsOnWeb()
 
-  test("ファイルを開くと差分ビューになり、変更前と変更後の両方に指摘が出る", async ({ workbench, extensionKind }) => {
-    skipCommentsOnWeb(extensionKind)
+  test("ファイルを開くと差分ビューになり、変更前と変更後の両方に指摘が出る", async ({ workbench }) => {
     const view = await workbench.openHistory()
     await workbench.treeItem(view, /Diff · 2 findings/u).click()
     await workbench.treeItem(view, /^mod\.c/u).click()

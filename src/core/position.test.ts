@@ -149,6 +149,17 @@ oracleProperty(
   ]
 )
 
+describe("rangeToRegion", () => {
+  it("1行の中の範囲は終わりの行を省き、行の先頭から始まる範囲でも終わりの列があれば始まりの列を書く", () => {
+    expect(rangeToRegion({ startLine: 2, startCharacter: 0, endLine: 2, endCharacter: 4 })).toStrictEqual({
+      startLine: 3,
+      startColumn: 1,
+      endColumn: 5
+    })
+    expect(rangeToRegion({ startLine: 2, startCharacter: 0, endLine: 2, endCharacter: undefined })).toStrictEqual({ startLine: 3 })
+  })
+})
+
 describe("regionToRange", () => {
   it("列が無ければ行全体にする", () => {
     expect(regionToRange({ startLine: 3 })).toStrictEqual({ startLine: 2, startCharacter: 0, endLine: 2, endCharacter: undefined })

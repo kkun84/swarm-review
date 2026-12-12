@@ -25,7 +25,7 @@ describe("accessFile", () => {
         )
       )
       expect(exits.map((exit) => failureOf(exit))).toMatchObject([
-        { _tag: "FileAccessFailed", path: "../x" },
+        { _tag: "FileAccessFailed", path: "../x", detail: "ワークスペースの中を指す相対パスではありません" },
         { path: "/abs" },
         { path: "a/./b" }
       ])

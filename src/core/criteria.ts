@@ -32,5 +32,5 @@ export const isCriteriaFile = (path: string): boolean => /\.md$/iu.test(path)
 
 export const conflictingCriteria = (ids: ReadonlyArray<string>): ReadonlyArray<string> => {
   const keys = ids.map((id) => findingsFileName(id).toLowerCase())
-  return ids.filter((_, at) => keys.indexOf(keys[at] ?? "") !== at || keys.lastIndexOf(keys[at] ?? "") !== at)
+  return ids.filter((_, at) => keys.filter((key) => key === keys[at]).length > 1)
 }

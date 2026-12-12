@@ -1,1 +1,106 @@
-{}
+{
+  "13lg4zp3p8f": {
+    "reason": "Effect.forEachの結果を使っていないので、discardの有無で振る舞いは変わらない",
+    "where": "src/services/finish-run.ts:73:115 true -> false"
+  },
+  "14root1a8qq": {
+    "reason": "formatProblemがruns[0]の形式の版を先に確かめるので、ここで失敗することは無く、場所の名前は使われない",
+    "where": "src/core/parse-run.ts:210:44 \"runs\" -> \"\""
+  },
+  "14zh2d69x4l": {
+    "reason": "ASCIIの文字とクラスだけの正規表現なので、uフラグの有無で一致する範囲は変わらない",
+    "where": "src/core/paths.ts:21:17 /\\/{2,}/gu -> /\\/{2,}/g"
+  },
+  "1cbgxby3pr5": {
+    "reason": "runIdTimeは読んだ時刻からIDを作り直して先頭16文字を比べるので、正規表現の検査を弱めても受け付ける値は変わらない",
+    "where": "src/core/run-id.ts:8:16 /^(\\d{4})(\\d{2})(\\d{2})T(\\d{2})(\\d{2})(\\d{2})Z-[0-9a-f]{4}$… -> /(\\d{4})(\\d{2})(\\d{2})T(\\d{2})(\\d{2})(\\d{2})Z-[0-9a-f]{4}$/u"
+  },
+  "1dek97moo2i": {
+    "reason": "Effect.forEachの結果を使っていないので、discardの有無で振る舞いは変わらない",
+    "where": "src/services/begin-run.ts:147:131 { discard: true } -> {}"
+  },
+  "1int4fxmwe8": {
+    "reason": "ASCIIの文字とクラスだけの正規表現なので、uフラグの有無で一致する範囲は変わらない",
+    "where": "src/core/criteria.ts:31:58 /\\.md$/iu -> /\\.md$/i"
+  },
+  "1mb3kukq4gz": {
+    "reason": "Effect.forEachの結果を使っていないので、discardの有無で振る舞いは変わらない",
+    "where": "src/services/begin-run.ts:144:125 { discard: true } -> {}"
+  },
+  "1os1mhk75rf": {
+    "reason": "ASCIIの文字とクラスだけの正規表現なので、uフラグの有無で一致する範囲は変わらない",
+    "where": "src/core/criteria.ts:13:33 /^---\\r?\\n[\\s\\S]*?\\r?\\n---\\r?\\n/u -> /^---\\r?\\n[\\s\\S]*?\\r?\\n---\\r?\\n/"
+  },
+  "1s6hn7tfo10": {
+    "reason": "runIdTimeは読んだ時刻からIDを作り直して先頭16文字を比べるので、正規表現の検査を弱めても受け付ける値は変わらない",
+    "where": "src/core/run-id.ts:8:16 /^(\\d{4})(\\d{2})(\\d{2})T(\\d{2})(\\d{2})(\\d{2})Z-[0-9a-f]{4}$… -> /^(\\d{4})(\\d{2})(\\d{2})T(\\d{2})(\\d{2})(\\d{2})Z-[0-9a-f]{4}/u"
+  },
+  "20e9boprn9j": {
+    "reason": "ASCIIの文字とクラスだけの正規表現なので、uフラグの有無で一致する範囲は変わらない",
+    "where": "src/core/criteria.ts:4:23 /^ {0,3}(`{3,}|~{3,})[ \\t]*$/u -> /^ {0,3}(`{3,}|~{3,})[ \\t]*$/"
+  },
+  "21gudwsq8ry": {
+    "reason": "ASCIIの文字とクラスだけの正規表現なので、uフラグの有無で一致する範囲は変わらない",
+    "where": "src/core/criteria.ts:15:33 /\\r?\\n/u -> /\\r?\\n/"
+  },
+  "259ingkstc2": {
+    "reason": "ASCIIの文字とクラスだけの正規表現なので、uフラグの有無で一致する範囲は変わらない",
+    "where": "src/core/parse-run.ts:241:58 /^snapshot\\/(?:before|after)\\//u -> /^snapshot\\/(?:before|after)\\//"
+  },
+  "294de2c3tet": {
+    "reason": "Effect.forEachの結果を使っていないので、discardの有無で振る舞いは変わらない",
+    "where": "src/services/finish-run.ts:73:104 { discard: true } -> {}"
+  },
+  "2ak67sup1bi": {
+    "reason": "ASCIIの文字とクラスだけの正規表現なので、uフラグの有無で一致する範囲は変わらない",
+    "where": "src/core/criteria.ts:3:15 /^ {0,3}(`{3,}|~{3,})/u -> /^ {0,3}(`{3,}|~{3,})/"
+  },
+  "2cyyxcjvf1l": {
+    "reason": "Effect.forEachの結果を使っていないので、discardの有無で振る舞いは変わらない",
+    "where": "src/services/begin-run.ts:148:14 true -> false"
+  },
+  "5uzt1rwsov": {
+    "reason": "ASCIIの文字とクラスだけの正規表現なので、uフラグの有無で一致する範囲は変わらない",
+    "where": "src/core/parse-run.ts:42:14 /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{… -> /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{…"
+  },
+  "bvmafz870t": {
+    "reason": "Effect.forEachの結果を使っていないので、discardの有無で振る舞いは変わらない",
+    "where": "src/services/begin-run.ts:145:14 true -> false"
+  },
+  "d73t9syka3": {
+    "reason": "results.sarifと比べるのは要素が1つの時だけなので、joinの区切りは結果を変えない",
+    "where": "src/core/run-view.ts:36:43 \"/\" -> \"\""
+  },
+  "dw6un6pq8d": {
+    "reason": "大文字と小文字の違いを無視して比べるためなので、toLowerCaseとtoUpperCaseのどちらでも結果は同じ",
+    "where": "src/core/criteria.ts:34:53 toLowerCase -> toUpperCase"
+  },
+  "gaae430wxc": {
+    "reason": "ASCIIの文字とクラスだけの正規表現なので、uフラグの有無で一致する範囲は変わらない",
+    "where": "src/core/run-id.ts:8:16 /^(\\d{4})(\\d{2})(\\d{2})T(\\d{2})(\\d{2})(\\d{2})Z-[0-9a-f]{4}$… -> /^(\\d{4})(\\d{2})(\\d{2})T(\\d{2})(\\d{2})(\\d{2})Z-[0-9a-f]{4}$/"
+  },
+  "jdmvey3h24": {
+    "reason": "ASCIIの文字とクラスだけの正規表現なので、uフラグの有無で一致する範囲は変わらない",
+    "where": "src/core/criteria.ts:1:83 /\\.md$/iu -> /\\.md$/i"
+  },
+  "ml6egmo56e": {
+    "reason": "formatProblemがruns[0]の形式の版を先に確かめるので、ここで失敗することは無く、場所の名前は使われない",
+    "where": "src/core/parse-run.ts:290:53 \"results.sarif\" -> \"\""
+  },
+  "n02qghn77f": {
+    "reason": "ASCIIの文字とクラスだけの正規表現なので、uフラグの有無で一致する範囲は変わらない",
+    "where": "src/core/criteria.ts:5:17 /^#{1,6}[ \\t]+(\\S.*?)(?:[ \\t]+#+)?[ \\t]*$/u -> /^#{1,6}[ \\t]+(\\S.*?)(?:[ \\t]+#+)?[ \\t]*$/"
+  },
+  "ph51v2juw0": {
+    "reason": "runIdTimeは読んだ時刻からIDを作り直して先頭16文字を比べるので、正規表現の検査を弱めても受け付ける値は変わらない",
+    "where": "src/core/run-id.ts:11:7 !RUN_ID.test(id) -> false"
+  },
+  "xxzd4fsw3j": {
+    "reason": "ASCIIの文字とクラスだけの正規表現なので、uフラグの有無で一致する範囲は変わらない",
+    "where": "src/core/paths.ts:3:4 /^[A-Za-z][A-Za-z0-9+.-]*:/u -> /^[A-Za-z][A-Za-z0-9+.-]*:/"
+  },
+  "ydetzhrz7x": {
+    "reason": "runIdTimeは読んだ時刻からIDを作り直して先頭16文字を比べるので、正規表現の検査を弱めても受け付ける値は変わらない",
+    "where": "src/core/run-id.ts:11:25 { return undefined } -> {}"
+  }
+}

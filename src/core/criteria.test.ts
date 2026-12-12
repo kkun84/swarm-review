@@ -10,6 +10,7 @@ describe("criteria", () => {
 
   it("frontmatterの後の最初の見出しを表示名にする", () => {
     expect(criterionName("---\ntitle: x\n# not heading\n---\n本文\n## 入力検証 ##\n# 次", "id")).toBe("入力検証")
+    expect(criterionName("---\ntitle: x\n---\n# 命名規則\n", "id")).toBe("命名規則")
   })
 
   it("コードブロックの中の#は見出しにしない", () => {

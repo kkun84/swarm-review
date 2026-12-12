@@ -152,7 +152,9 @@ describe("toSarif", () => {
 
 describe("parseSarif", () => {
   it("JSONでなければ理由を返す", () => {
-    expect(parseSarif("{")).toMatchObject({ ok: false, newerFormat: false })
+    const parsed = parseSarif("{")
+    assert(!parsed.ok)
+    expect([parsed.newerFormat, parsed.reason.slice(0, "results.sarif: ".length)]).toStrictEqual([false, "results.sarif: "])
   })
 
   it("新しい形式は、新しいと分かる理由を返す", () => {
@@ -441,7 +443,9 @@ describe("parseSarif の誤りの場所", () => {
     [[...LOCATION, "artifactLocation", "uri"], DELETE],
     [[...LOCATION, "region", "startColumn"], "5"],
     [[...LOCATION, "region", "endLine"], "42"],
-    [[...LOCATION, "region", "endColumn"], "9"]
+    [[...LOCATION, "region", "endColumn"], "9"],
+    [[...RESULT, "locations"], []],
+    [[...REVIEW_RUN, "formatVersion"], 0]
   ]
 
   it.each(broken.map(([path, replacement]) => [jsonPath(path), path, replacement] as const))(
@@ -472,4 +476,31 @@ describe("parseSarif の誤りの場所", () => {
       expect(parsed.reason.slice(0, name.length + 2)).toBe(`${name}: `)
     }
   )
+})
+
+describe("parseSarif のguidの大文字とツールの版", () => {
+  it("guidの英字は大文字でも読み、大文字と小文字の違いだけのguidは重複として拒む", () => {
+    const upper = "ABCDEF00-0000-4000-8000-000000000000"
+    const [first] = sampleRun.findings
+    assert(first !== undefined)
+    expect(parseEdited(["runs", 0, "results", 0, "guid"], upper)).toMatchObject({ ok: true })
+    const mixed = {
+      ...sampleRun,
+      findings: [
+        { ...first, guid: upper },
+        { ...first, guid: upper.toLowerCase() }
+      ]
+    }
+    expect(parseSarif(renderSarif(mixed))).toMatchObject({
+      ok: false,
+      reason: `runs[0].results[1].guid: guidが重複しています(${upper.toLowerCase()})`
+    })
+  })
+
+  it("ツールの版が無ければ空の文字列にし、書き出す時はSARIFのスキーマを示す", () => {
+    const parsed = parseEdited(["runs", 0, "tool", "driver", "version"], DELETE)
+    assert(parsed.ok)
+    expect(parsed.run.tool.version).toBe("")
+    expect(sarifOf(sampleRun)).toMatchObject({ $schema: "https://json.schemastore.org/sarif-2.1.0.json" })
+  })
 })

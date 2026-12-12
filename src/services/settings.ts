@@ -8,9 +8,5 @@ export interface ViewerSettings {
 }
 
 export const HistoryFolder = Schema.String.pipe(
-  Schema.check(
-    Schema.makeFilter((value: string) =>
-      isSafeRelativePath(normalizePath(value)) ? undefined : "must be a relative folder inside the workspace"
-    )
-  )
+  Schema.check(Schema.makeFilter((value: string) => isSafeRelativePath(normalizePath(value))))
 )
