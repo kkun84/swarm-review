@@ -131,7 +131,7 @@ export const toRun = (raw: RawRun): ReviewRun => {
   }
 
   return raw.kind === "diff"
-    ? { ...record, kind: raw.kind, diff: { before: { path: "v1" }, after: { path: "v2", label: "作業ツリー" }, pairs } }
+    ? { ...record, kind: raw.kind, diff: { before: { path: "v1", label: "main" }, after: { path: "v2", label: "作業ツリー" }, pairs } }
     : { ...record, kind: raw.kind, targets: [...new Set(["src", ...raw.files.slice(0, 1)])].toSorted() }
 }
 

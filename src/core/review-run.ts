@@ -69,8 +69,13 @@ export interface DiffState {
   readonly label?: string
 }
 
+export interface DiffBaseline {
+  readonly path: string
+  readonly label: string
+}
+
 export interface DiffInfo {
-  readonly before: DiffState
+  readonly before: DiffBaseline
   readonly after: DiffState
   readonly pairs: ReadonlyArray<DiffPair>
 }

@@ -36,7 +36,7 @@ const toCase = (raw: RawDiff): Case => {
   const changes = raw.changes.map((status, at) => pathsOf(status, at))
 
   return {
-    subject: { kind: "diff", spec: { before: { path: "v1" }, after: { path: "v2" }, changes } },
+    subject: { kind: "diff", spec: { before: { path: "v1", label: "main" }, after: { path: "v2" }, changes } },
     drafts: raw.findings.map((finding, at) => ({
       criterionId: "naming",
       level: "warning",
@@ -165,7 +165,7 @@ describe("planSnapshots", () => {
     const subject: Subject = {
       kind: "diff",
       spec: {
-        before: { path: "base" },
+        before: { path: "base", label: "main" },
         after: { path: "" },
         changes: [
           { status: "renamed", before: "old.c", after: "new.c" },
@@ -186,7 +186,7 @@ describe("planSnapshots", () => {
     const subject: Subject = {
       kind: "diff",
       spec: {
-        before: { path: "v1" },
+        before: { path: "v1", label: "main" },
         after: { path: "v2" },
         changes: [
           { status: "modified", before: "a.c", after: "a.c" },
@@ -206,7 +206,7 @@ describe("planSnapshots", () => {
     const subject: Subject = {
       kind: "diff",
       spec: {
-        before: { path: "v1" },
+        before: { path: "v1", label: "main" },
         after: { path: "v2" },
         changes: [
           { status: "modified", before: "a.c", after: "a.c" },

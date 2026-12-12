@@ -2,12 +2,20 @@ import { Array as Arr, Result } from "effect"
 import { array, fail, object, oneOf, optional, parseJson, string, type JsonObject, type Read } from "./json-reader.ts"
 import { DIFF_FILE } from "./manifest.ts"
 import { isSafeRelativePath, isWorkspacePath, normalizePath } from "./paths.ts"
-import { DIFF_STATUSES, diffPair, type DiffPairOf, type DiffSide, type DiffState, type DiffStatus } from "./review-run.ts"
+import {
+  DIFF_STATUSES,
+  diffPair,
+  type DiffPairOf,
+  type DiffBaseline,
+  type DiffSide,
+  type DiffState,
+  type DiffStatus
+} from "./review-run.ts"
 
 export type DiffChange = DiffPairOf<string>
 
 export interface DiffSpec {
-  readonly before: DiffState
+  readonly before: DiffBaseline
   readonly after: DiffState
   readonly changes: ReadonlyArray<DiffChange>
 }
@@ -73,11 +81,30 @@ const duplicatedAfters = (changes: ReadonlyArray<DiffChange>): ReadonlyArray<str
   )
 }
 
-const readSpec = (
-  json: JsonObject
-): Read<{ readonly before: DiffState; readonly after: DiffState; readonly changes: ReadonlyArray<unknown> }> =>
+const readBaseline = (value: unknown, workDirectory: string): Read<DiffBaseline> =>
   Result.gen(function* () {
-    const before = yield* readState(json["before"], "before")
+    const state = yield* readState(value, "before")
+
+    if (!state.path.startsWith(`${workDirectory}/`)) {
+      return yield* fail(
+        "before.path",
+        `変更前は、コミットかリビジョンを${workDirectory}の中に取り出したフォルダを書いてください(${state.path === "" ? "." : state.path})`
+      )
+    }
+
+    if (state.label === undefined) {
+      return yield* fail("before.label", "変更前のコミットかリビジョンを書いてください")
+    }
+
+    return { path: state.path, label: state.label }
+  })
+
+const readSpec = (
+  json: JsonObject,
+  workDirectory: string
+): Read<{ readonly before: DiffBaseline; readonly after: DiffState; readonly changes: ReadonlyArray<unknown> }> =>
+  Result.gen(function* () {
+    const before = yield* readBaseline(json["before"], workDirectory)
     const after = yield* readState(json["after"], "after")
 
     if (before.path === after.path) {
@@ -87,10 +114,10 @@ const readSpec = (
     return { before, after, changes: yield* array(json["changes"], "changes") }
   })
 
-export const parseDiffSpec = (text: string): DiffSpecResult => {
+export const parseDiffSpec = (text: string, workDirectory: string): DiffSpecResult => {
   const read = Result.flatMap(
     Result.flatMap(parseJson(text, DIFF_FILE), (json) => object(json, DIFF_FILE)),
-    readSpec
+    (json) => readSpec(json, workDirectory)
   )
 
   if (Result.isFailure(read)) {

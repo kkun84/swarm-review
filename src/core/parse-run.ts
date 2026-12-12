@@ -27,6 +27,7 @@ import {
   type DiffInfo,
   type DiffPair,
   type DiffSide,
+  type DiffBaseline,
   type DiffState,
   type Finding,
   type Region,
@@ -341,6 +342,13 @@ const readState = (bases: JsonObject, name: string): Read<DiffState> =>
     return label === undefined ? { path: folder } : { path: folder, label }
   })
 
+const readBaseline = (bases: JsonObject): Read<DiffBaseline> =>
+  Result.flatMap(readState(bases, STATE_BASES.before), (state) =>
+    state.label === undefined || state.label === ""
+      ? fail(`${BASES}.${STATE_BASES.before}.description.text`, "変更前のコミットかリビジョンがありません")
+      : Result.succeed({ path: state.path, label: state.label })
+  )
+
 const beforeOf = (artifacts: Artifacts, entry: Entry, path: string): Read<number | null> =>
   entry.previous === undefined
     ? Result.succeed(null)
@@ -392,7 +400,7 @@ const readDiff = (run: JsonObject, artifacts: Artifacts): Read<DiffInfo> =>
     const pairs = yield* Result.all(artifacts.entries.map((entry, at) => readPair(artifacts, entry, at)))
 
     return {
-      before: yield* readState(bases, STATE_BASES.before),
+      before: yield* readBaseline(bases),
       after: yield* readState(bases, STATE_BASES.after),
       pairs: pairs.flat()
     }

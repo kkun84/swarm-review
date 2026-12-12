@@ -20,9 +20,16 @@ const folderRun = await reviewedWorkspace({
 })
 
 const diffRun = await reviewedWorkspace({
-  files: { ...criteria, "v1/mod.c": "int old;\n", "v2/mod.c": "int renamed;\n" },
+  files: { ...criteria, "v2/mod.c": "int renamed;\n" },
   begin: ["--criteria", "review-criteria", "--diff"],
-  diff: { before: { path: "v1" }, after: { path: "v2" }, changes: [{ status: "modified", before: "mod.c", after: "mod.c" }] },
+  diff: {
+    before: { "mod.c": "int old;\n" },
+    spec: (before) => ({
+      before: { path: before, label: "main" },
+      after: { path: "v2" },
+      changes: [{ status: "modified", before: "mod.c", after: "mod.c" }]
+    })
+  },
   findings: {
     naming: [{ file: "mod.c", startLine: 1, message: "renamedの意味が広い。" }],
     "security/input": []

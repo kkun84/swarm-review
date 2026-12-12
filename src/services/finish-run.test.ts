@@ -18,10 +18,6 @@ const workspace: TestOptions["files"] = {
   "src/app/clean.c": "int ok;\n",
   "src/app/logo.png": new Uint8Array([0x89, 0x50, 0, 1]),
   "lib/util.c": "int util;\n",
-  "base/mod.c": "old\n",
-  "base/del.c": "gone\n",
-  "base/old-name.c": "renamed\n",
-  "base/same.c": "same\n",
   "v2/mod.c": "new\n",
   "v2/add.c": "added\n",
   "v2/new-name.c": "renamed!\n",
@@ -41,8 +37,17 @@ interface DiffFile {
 
 type WorkFile = FindingsFile | DiffFile | string
 
+const BEFORE_STATE = `${RUN}/.work/before`
+
+const beforeFiles = {
+  "mod.c": "old\n",
+  "del.c": "gone\n",
+  "old-name.c": "renamed\n",
+  "same.c": "same\n"
+}
+
 const DIFF_SPEC: DiffFile = {
-  before: { path: "base", label: "main (a1b2c3d)" },
+  before: { path: BEFORE_STATE, label: "main (a1b2c3d)" },
   after: { path: "v2" },
   changes: [
     { status: "added", after: "add.c" },
@@ -82,6 +87,12 @@ const review = (
     })
 
     yield* TestClock.adjust("8 minutes")
+
+    if (subject.kind === "diff") {
+      for (const [path, content] of Object.entries(beforeFiles)) {
+        yield* writeFile(`${started.runDirectory}/.work/before/${path}`, content)
+      }
+    }
 
     for (const [path, content] of Object.entries(work)) {
       yield* writeFile(`${started.runDirectory}/${path}`, JSON.stringify(content))
@@ -246,7 +257,7 @@ describe("finishRun の差分", () => {
       expect(parsed.ok && parsed.run).toMatchObject({
         kind: "diff",
         diff: {
-          before: { path: "base", label: "main (a1b2c3d)" },
+          before: { path: BEFORE_STATE, label: "main (a1b2c3d)" },
           after: { path: "v2" },
           pairs: [{ status: "renamed", before: 2, after: 0 }]
         },
