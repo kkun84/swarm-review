@@ -29,7 +29,7 @@ if (expectedPnpm === "" || foundPnpm !== expectedPnpm) {
 }
 
 if (problems.length > 0) {
-  process.stderr.write("開発環境の版が.node-versionやpackage.jsonと一致しません。\n")
+  process.stderr.write("開発環境のバージョンが.node-versionやpackage.jsonと一致しません。\n")
   process.stderr.write(`${problems.join("\n")}\n`)
   process.exitCode = 1
 } else {

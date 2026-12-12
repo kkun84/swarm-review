@@ -11,7 +11,7 @@ const valid = [
 ].join("\n")
 
 describe("checkWorkspace", () => {
-  it("overridesの版が完全に固定されていなければ指摘する", () => {
+  it("overridesのバージョンが完全に固定されていなければ指摘する", () => {
     expect(checkWorkspace(`${valid}\noverrides:\n  "a>b": 1.0.0\n  c: ">=2.0.0"`)).toStrictEqual([
       'pnpm-workspace.yaml: overrides c must be an exact version, not ">=2.0.0"'
     ])
@@ -46,7 +46,7 @@ describe("checkPackageJson", () => {
     expect(checkPackageJson('{"name": "x"}')).toStrictEqual([])
   })
 
-  it("依存の版が完全に固定されていなければ指摘する", () => {
+  it("依存のバージョンが完全に固定されていなければ指摘する", () => {
     const source = JSON.stringify({
       dependencies: { a: "1.2.3", b: "^1.2.3" },
       devDependencies: { c: "1.0.0-beta.1", d: "~2.0.0", e: "latest" },

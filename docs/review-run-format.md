@@ -6,7 +6,7 @@
 
 情報はSARIFの標準の項目に置く。標準に置き場の無いものだけを、独自の項目`properties.reviewRun`に置く。独自の項目は次の3つだけである。
 
-- `runs[0].properties.reviewRun.formatVersion`: この形式の版。今は1
+- `runs[0].properties.reviewRun.formatVersion`: この形式のバージョン。今は1
 - `runs[0].properties.reviewRun.baseRevision`: 差分のレビューで比べた変更前のリビジョン。SARIFの`versionControlProvenance`はレビューしたファイルのリビジョンを書く項目で、比べた先のリビジョンを書く項目が無い。形は`versionControlProvenance`の要素(versionControlDetails)から`mappedTo`を除いたもの
 - `artifacts[].properties.reviewRun.previous`: 名前を変えたファイルとコピーしたファイルの、変更前のパス。SARIFの`roles`は`renamed`を表せるが、元の名前を書く項目が無い
 
@@ -185,7 +185,7 @@
 | `results[].message`                         | `text`だけを書く。読み手は`text`だけを読み、`{0}`のような置き場所を`arguments`の要素に置き換える。`markdown`は読まない                                                                                                                                                                                                                                                       |
 | `results[].locations`                       | 要素は1つだけ。`artifactLocation.index`は`artifacts`の添字で、`uri`と`uriBaseId`はその要素と同じ。指す要素には`contents.text`が要る                                                                                                                                                                                                                                          |
 | `region`                                    | 行と列は1始まり。`endColumn`は範囲の最後の文字の次の列。`startColumn`が無ければ行頭から、`endColumn`が無ければ終了行の末尾まで。`endLine`が無ければ`startLine`と同じ                                                                                                                                                                                                         |
-| `properties.reviewRun.formatVersion`        | この形式の版。1                                                                                                                                                                                                                                                                                                                                                              |
+| `properties.reviewRun.formatVersion`        | この形式のバージョン。1                                                                                                                                                                                                                                                                                                                                                      |
 
 SARIFの`region`とVS Codeの`Range`の変換は、行と列からそれぞれ1を引くだけである(`src/core/position.ts`)。
 

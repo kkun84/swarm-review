@@ -4,7 +4,7 @@
     "where": "src/core/run-view.ts:28:64 \"\" -> \"Stryker was here!\""
   },
   "14root1a8qq": {
-    "reason": "formatProblemがruns[0]の形式の版を先に確かめるので、ここで失敗することは無く、場所の名前は使われない",
+    "reason": "formatProblemがruns[0]の形式のバージョンを先に確かめるので、ここで失敗することは無く、場所の名前は使われない",
     "where": "src/core/parse-run.ts:210:44 \"runs\" -> \"\""
   },
   "14zh2d69x4l": {
@@ -136,7 +136,7 @@
     "where": "src/core/criteria.ts:1:83 /\\.md$/iu -> /\\.md$/i"
   },
   "ml6egmo56e": {
-    "reason": "formatProblemがruns[0]の形式の版を先に確かめるので、ここで失敗することは無く、場所の名前は使われない",
+    "reason": "formatProblemがruns[0]の形式のバージョンを先に確かめるので、ここで失敗することは無く、場所の名前は使われない",
     "where": "src/core/parse-run.ts:290:53 \"results.sarif\" -> \"\""
   },
   "n02qghn77f": {

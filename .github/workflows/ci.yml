@@ -1,8 +1,8 @@
 # 検査、テスト、ビルド、E2E。
 #
 # Linuxでは、手元と同じNixの開発環境で動かす。WindowsではNixが動かないので、
-# .node-versionの版のNode.jsと、packageManagerの版のpnpmを直接入れる。
-# Linuxのcheck-envが、Nixの版とこの2つが一致することを確かめている。
+# .node-versionのバージョンのNode.jsと、packageManagerのバージョンのpnpmを直接入れる。
+# Linuxのcheck-envが、Nixのバージョンとこの2つが一致することを確かめている。
 # Gitのフック(lefthook)は手元でだけ入れる。CIでは設定が正しいかだけを確かめる。
 #
 # Actionsはタグではなくコミットのハッシュで固定する。更新はDependabotが行う。

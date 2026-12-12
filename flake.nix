@@ -31,7 +31,7 @@
         # E2Eは本物のエディタを動かす。LinuxではnixpkgsのVSCodiumを使う。
         # VSCodiumはVS Codeと同じソースから作られ、拡張機能のAPIも同じ。
         # VS Code本体と違ってunfreeでなく、Nixのバイナリキャッシュから入る。
-        # この版が最低の対応版でもある(package.jsonのengines.vscode)。
+        # このバージョンが最低の対応バージョンでもある(package.jsonのengines.vscode)。
         # Linux以外では環境変数を渡さず、E2Eが最新のVS Codeをダウンロードする。
         e2e = pkgs.mkShellNoCC {
           packages =
