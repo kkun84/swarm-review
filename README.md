@@ -92,3 +92,4 @@ pnpm package         # .vsixを作る
 - [docs/design.md](docs/design.md): 設計と、採用しなかったもの
 - [docs/lint-history.md](docs/lint-history.md): lintの設定を既定から変えた理由
 - [AGENTS.md](AGENTS.md): AIエージェント向けの指示
+- [examples/README.md](examples/README.md): 動作確認用のサンプル。観点、問題を入れたコード、出るはずの指摘
