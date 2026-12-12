@@ -1,0 +1,97 @@
+import { describe, expect, it } from "vitest"
+import { parseDiffSpec } from "./diff-spec.ts"
+
+const V1 = { path: "v1" }
+const V2 = { path: "v2" }
+
+const spec = (changes: ReadonlyArray<unknown>, before: unknown = V1, after: unknown = V2): string =>
+  JSON.stringify({ before, after, changes })
+
+describe("parseDiffSpec", () => {
+  it("状態と変更を読み、パスの書き方の揺れを揃える", () => {
+    expect(
+      parseDiffSpec(
+        spec(
+          [
+            { status: "modified", before: "src\\a.c", after: "./src/a.c" },
+            { status: "renamed", before: "old.c", after: "lib/new.c" },
+            { status: "added", after: "n.c" },
+            { status: "deleted", before: "d.c", after: null }
+          ],
+          { path: "/tmp/base/", label: "main" },
+          { path: ".", label: "" }
+        )
+      )
+    ).toStrictEqual({
+      ok: true,
+      spec: {
+        before: { path: "/tmp/base", label: "main" },
+        after: { path: "" },
+        changes: [
+          { status: "modified", before: "src/a.c", after: "src/a.c" },
+          { status: "renamed", before: "old.c", after: "lib/new.c" },
+          { status: "added", before: null, after: "n.c" },
+          { status: "deleted", before: "d.c", after: null }
+        ]
+      }
+    })
+  })
+
+  it("変更ごとの誤りを全部集めて返す", () => {
+    expect(
+      parseDiffSpec(
+        spec([
+          { status: "added", before: "a.c", after: "a.c" },
+          { status: "deleted", after: "b.c" },
+          { status: "copied", before: "c.c" },
+          { status: "modified", before: "../x.c", after: "x.c" },
+          { status: "moved", before: "y.c", after: "y.c" }
+        ])
+      )
+    ).toStrictEqual({
+      ok: false,
+      errors: [
+        "changes[0]: addedにはafterだけを書きます",
+        "changes[1]: deletedにはbeforeだけを書きます",
+        "changes[2]: copiedにはbeforeとafterの両方を書きます",
+        "changes[3].before: 状態のフォルダの中のファイルを相対パスで書いてください(../x.c)",
+        expect.stringMatching(/^changes\[4\]\.status: /u)
+      ]
+    })
+  })
+
+  it("変更後の同じファイルを2つの変更が持てば拒み、変更前の同じファイルは許す", () => {
+    expect(
+      parseDiffSpec(
+        spec([
+          { status: "modified", before: "a.c", after: "a.c" },
+          { status: "copied", before: "a.c", after: "b.c" },
+          { status: "added", after: "a.c" },
+          { status: "deleted", before: "z.c" },
+          { status: "deleted", before: "y.c" }
+        ])
+      )
+    ).toStrictEqual({ ok: false, errors: ["changes[2].after: 変更後の同じファイルが、2つ以上の変更にあります(a.c)"] })
+  })
+})
+
+describe("parseDiffSpec の状態の誤り", () => {
+  it("変更前と変更後に同じフォルダを書けば拒む", () => {
+    expect(parseDiffSpec(spec([], { path: "v1" }, { path: "./v1/" }))).toStrictEqual({
+      ok: false,
+      errors: ["after.path: 変更前と変更後に同じフォルダが書かれています"]
+    })
+  })
+
+  it("状態と変更の一覧の形が違えば、その場所を挙げて拒む", () => {
+    expect([
+      parseDiffSpec("[]"),
+      parseDiffSpec(JSON.stringify({ before: { path: "v1", label: 1 }, after: { path: "v2" }, changes: [] })),
+      parseDiffSpec(JSON.stringify({ before: { path: "v1" }, after: { path: "v2" } }))
+    ]).toStrictEqual([
+      { ok: false, errors: [expect.stringMatching(/^\.work\/diff\.json: /u)] },
+      { ok: false, errors: [expect.stringMatching(/^before\.label: /u)] },
+      { ok: false, errors: [expect.stringMatching(/^changes: /u)] }
+    ])
+  })
+})

@@ -290,13 +290,22 @@ describe("finishRun の差分", () => {
   it.effect("変更の一覧のファイルが状態のフォルダに無ければ挙げる", () =>
     Effect.gen(function* () {
       const { finished } = yield* review(DIFF, {
-        ".work/diff.json": { ...DIFF_SPEC, changes: [{ status: "modified", before: "mod.c", after: "gone.c" }] },
+        ".work/diff.json": {
+          ...DIFF_SPEC,
+          changes: [
+            { status: "modified", before: "mod.c", after: "gone.c" },
+            { status: "deleted", before: "lost.c" }
+          ]
+        },
         ".work/findings/naming.json": { criterion: "naming", findings: [] },
         ".work/findings/security__input.json": NO_INPUT
       })
       expect(failureOf(finished)).toMatchObject({
         _tag: "InvalidFindings",
-        errors: [".work/diff.json: changes[0].after: 変更後の状態にありません(gone.c)"]
+        errors: [
+          ".work/diff.json: changes[0].after: 変更後の状態にありません(gone.c)",
+          ".work/diff.json: changes[1].before: 変更前の状態にありません(lost.c)"
+        ]
       })
     }).pipe(Effect.provide(testLayer({ files: workspace })))
   )

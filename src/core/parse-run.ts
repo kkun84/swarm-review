@@ -185,9 +185,9 @@ const readDiff = (props: JsonObject, artifacts: ReadonlyArray<Artifact>): Read<D
   Result.gen(function* () {
     const pairs = yield* arrayOf(props["pairs"], `${PROPS}.pairs`, (pair, path) => readPair(pair, path, artifacts))
     const afters = pairs.flatMap((pair) => (pair.after === null ? [] : [pair.after]))
-    const twice = afters.findIndex((at, position) => afters.indexOf(at) !== position)
-    if (twice !== -1) {
-      return yield* fail(`${PROPS}.pairs`, `変更後のartifacts[${afters[twice] ?? twice}]が、2つ以上の組にあります`)
+    const twice = afters.find((at, position) => afters.indexOf(at) !== position)
+    if (twice !== undefined) {
+      return yield* fail(`${PROPS}.pairs`, `変更後のartifacts[${twice}]が、2つ以上の組にあります`)
     }
     return {
       before: yield* readState(props["before"], `${PROPS}.before`),

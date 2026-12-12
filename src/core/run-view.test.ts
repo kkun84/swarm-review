@@ -67,15 +67,21 @@ describe("filesWithFindings", () => {
       findings: [finding(0, 1)]
     })
     assert(run.kind === "diff")
+    const copy = run.findings[0]
+    assert(copy !== undefined)
     const shared = {
       ...run,
       artifacts: [...run.artifacts, { uri: "snapshot/after/b.c", originalPath: "b.c", encoding: "utf-8" }],
+      findings: [...run.findings, { ...copy, guid: "copy", artifactIndex: 2 }],
       diff: {
         ...run.diff,
         pairs: [{ status: "copied" as const, before: 0, after: 2 }, ...run.diff.pairs]
       }
     }
-    expect(filesWithFindings(shared).map((file) => [file.path, file.pair])).toStrictEqual([["a.c", 1]])
+    expect(filesWithFindings(shared).map((file) => [file.path, file.pair, file.from])).toStrictEqual([
+      ["b.c", 0, "a.c"],
+      ["a.c", 1, undefined]
+    ])
   })
 })
 

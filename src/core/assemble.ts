@@ -30,7 +30,7 @@ export const planSnapshots = (subject: Subject, drafts: ReadonlyArray<FindingDra
   const need = (location: FileLocation, source: string): string => {
     const snapshot = snapshotPath(location.side, location.path)
     const found = needs.get(snapshot) ?? { location, sources: [] }
-    if (!found.sources.includes(source)) found.sources.push(source)
+    found.sources.push(source)
     needs.set(snapshot, found)
     return snapshot
   }
@@ -41,21 +41,19 @@ export const planSnapshots = (subject: Subject, drafts: ReadonlyArray<FindingDra
     if (at !== undefined) changes.add(at)
     return snapshot
   })
-  const changeSnapshots = [...changes]
-    .toSorted((left, right) => left - right)
-    .flatMap((at) => {
-      const change = changeList[at]
-      const source = `${DIFF_FILE}: changes[${at}]`
-      return change === undefined
-        ? []
-        : [
-            {
-              status: change.status,
-              before: change.before === null ? null : need({ side: "before", path: change.before }, source),
-              after: change.after === null ? null : need({ side: "after", path: change.after }, source)
-            }
-          ]
-    })
+  const changeSnapshots = [...changes].flatMap((at) => {
+    const change = changeList[at]
+    const source = `${DIFF_FILE}: changes[${at}]`
+    return change === undefined
+      ? []
+      : [
+          {
+            status: change.status,
+            before: change.before === null ? null : need({ side: "before", path: change.before }, source),
+            after: change.after === null ? null : need({ side: "after", path: change.after }, source)
+          }
+        ]
+  })
   const ordered = [...needs.keys()].toSorted()
   const indexOf = new Map(ordered.map((snapshot, at) => [snapshot, at]))
   const position = (snapshot: string | null): number | null => (snapshot === null ? null : (indexOf.get(snapshot) ?? null))

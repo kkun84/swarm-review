@@ -23,34 +23,30 @@ export interface FinishResult {
 }
 
 type Loaded =
-  | { readonly _tag: "Text"; readonly bytes: Uint8Array; readonly encoding: string }
-  | { readonly _tag: "Problem"; readonly problem: string }
+  | { readonly _tag: "Text"; readonly snapshot: string; readonly bytes: Uint8Array; readonly encoding: string }
+  | { readonly _tag: "Problem"; readonly problems: ReadonlyArray<string> }
   | { readonly _tag: "Undecodable"; readonly path: string }
 
 const loadNeed = Effect.fn("loadNeed")(function* (need: SnapshotNeed, encoding: string | undefined) {
   const store = yield* FileStore
   const where = `${stateName(need.location.side)}の${need.location.path}`
+  const problemAt = (text: string): Loaded => ({ _tag: "Problem", problems: need.sources.map((source) => `${source}: ${text}`) })
   if (!(yield* store.exists(need.file))) {
-    return { _tag: "Problem", problem: `${where}がありません(${need.file})` } satisfies Loaded
+    return problemAt(`${where}がありません(${need.file})`)
   }
   return yield* store.read(need.file).pipe(
     Effect.map((bytes) =>
       Result.match(textEncoding(bytes, encoding), {
-        onSuccess: (found): Loaded => ({ _tag: "Text", bytes, encoding: found }),
-        onFailure: (problem): Loaded =>
-          problem === "binary"
-            ? { _tag: "Problem", problem: `${where}はバイナリなので、スナップショットを取れません` }
-            : { _tag: "Undecodable", path: need.file }
+        onSuccess: (found): Loaded => ({ _tag: "Text", snapshot: need.snapshot, bytes, encoding: found }),
+        onFailure: (kind): Loaded =>
+          kind === "binary" ? problemAt(`${where}はバイナリなので、スナップショットを取れません`) : { _tag: "Undecodable", path: need.file }
       })
     ),
     Effect.catchTag("FileAccessFailed", (error) =>
-      Effect.succeed<Loaded>({ _tag: "Problem", problem: `${where}をファイルとして読めません(${need.file}): ${error.detail}` })
+      Effect.succeed(problemAt(`${where}をファイルとして読めません(${need.file}): ${error.detail}`))
     )
   )
 })
-
-const problemsOf = (needs: ReadonlyArray<SnapshotNeed>, loaded: ReadonlyArray<Loaded>): ReadonlyArray<string> =>
-  loaded.flatMap((item, at) => (item._tag === "Problem" ? (needs[at]?.sources ?? []).map((source) => `${source}: ${item.problem}`) : []))
 
 export const finishRun = Effect.fn("finishRun")(function* (options: FinishOptions) {
   const store = yield* FileStore
@@ -71,31 +67,25 @@ export const finishRun = Effect.fn("finishRun")(function* (options: FinishOption
 
   const plan = planSnapshots(subject, findings)
   const loaded = yield* Effect.forEach(plan.needs, (need) => loadNeed(need, options.encoding))
-  const problems = problemsOf(plan.needs, loaded)
+  const problems = loaded.flatMap((item) => (item._tag === "Problem" ? item.problems : []))
   if (problems.length > 0) {
     return yield* new InvalidFindings({ errors: problems, missing: [] })
   }
   const undecodable = loaded.flatMap((item) => (item._tag === "Undecodable" ? [item.path] : []))
   if (undecodable.length > 0) {
-    return yield* new UnknownEncoding({ paths: undecodable, ...(options.encoding === undefined ? {} : { encoding: options.encoding }) })
+    return yield* new UnknownEncoding({ paths: undecodable, encoding: options.encoding })
   }
+  const texts = loaded.flatMap((item) => (item._tag === "Text" ? [item] : []))
 
   const entropy = yield* Entropy
   const withGuids = yield* Effect.forEach(findings, (finding) =>
     entropy.bytes(16).pipe(Effect.map((bytes) => ({ ...finding, guid: uuidFromBytes(bytes) })))
   )
   const endTime = DateTime.formatIso(yield* DateTime.now)
-  const encodings = loaded.map((item) => (item._tag === "Text" ? item.encoding : "utf-8"))
+  const encodings = texts.map((item) => item.encoding)
   const run = assemble({ manifest, subject, plan, encodings, findings: withGuids, endTime, missing })
 
-  yield* Effect.forEach(
-    plan.needs,
-    (need, at) => {
-      const item = loaded[at]
-      return item?._tag === "Text" ? store.write(joinPath(runDirectory, need.snapshot), item.bytes) : Effect.void
-    },
-    { discard: true }
-  )
+  yield* Effect.forEach(texts, (item) => store.write(joinPath(runDirectory, item.snapshot), item.bytes), { discard: true })
   const temporary = joinPath(runDirectory, `${RESULTS_FILE}.tmp`)
   yield* store.write(temporary, new TextEncoder().encode(renderSarif(run)))
   yield* store.rename(temporary, joinPath(runDirectory, RESULTS_FILE))

@@ -114,6 +114,15 @@ describe("beginRun の実行IDと観点の場所", () => {
 })
 
 describe("beginRun の観点とパスの検証", () => {
+  it.effect("通常のファイルでないもの(リンクなど)と、名前に\\を含むファイルを、観点にしない", () =>
+    Effect.gen(function* () {
+      const result = yield* beginRun(options({}))
+      expect(result.manifest.criteria.map((criterion) => criterion.id)).toStrictEqual(["naming", "security/input"])
+    }).pipe(
+      Effect.provide(testLayer({ files: { ...workspace, "review-criteria/a\\b.md": "# 名前\n" }, others: ["review-criteria/link.md"] }))
+    )
+  )
+
   it.effect("指摘ファイルの名前が重なる観点と、UTF-8でない観点を拒む", () =>
     Effect.gen(function* () {
       const conflict = yield* Effect.exit(beginRun(options({ criteriaFolder: "dup" })))
