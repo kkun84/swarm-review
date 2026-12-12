@@ -86,8 +86,8 @@ Effectのタグ付きの型は`_tag`で判別するので、この名前は避�
 入れた時点で、既存のコードに856件の違反がありました。
 
 - `require-readable-spacing`の678件は、空行を足す自動修正で直しました
-- 102件は、型の付いた読み取りや名前の付いた型に書き換えて直しました。JSONの読み取りをEffectの`Schema`に変える、`_tag`を持つオブジェクトをエラーのクラスで作る、`filter`と`map`を`flatMap`にまとめる、などです
-- 残りの76件は、下の3つの設定で外しました
+- 106件は、型の付いた読み取りや名前の付いた型に書き換えて直しました。JSONの読み取りをEffectの`Schema`に変える、`_tag`を持つオブジェクトをエラーのクラスで作る、`filter`と`map`を`flatMap`にまとめる、などです
+- 残りの72件は、下の3つの設定で外しました
 
 #### `anti-slop/require-safety-comment-for-type-assertion`: off
 
