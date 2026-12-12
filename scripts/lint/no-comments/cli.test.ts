@@ -34,4 +34,10 @@ describe("isHandWrittenScript", () => {
     expect(isHandWrittenScript(resolve(repo, "src/core/paths.ts"))).toBe(true)
     expect(isHandWrittenScript(resolve(repo, "skills/swarm-review/SKILL.md"))).toBe(false)
   })
+
+  it("レビューを試すためのサンプルを除く", () => {
+    const repo = resolve(import.meta.dirname, "../../..")
+    expect(isHandWrittenScript(resolve(repo, "examples/ts-web/src/api.ts"))).toBe(false)
+    expect(isHandWrittenScript(resolve(repo, "examples/ts-web/src/components/Avatar.tsx"))).toBe(false)
+  })
 })
