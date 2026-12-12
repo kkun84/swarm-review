@@ -25,22 +25,24 @@
 
 次の決まりは、`pnpm check`が破った箇所と直し方を示して止めます。
 
-| 決まり                                                                  | 止めるもの                                                                            |
-| ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| TypeScriptとJavaScriptにコメントを書かない                              | `scripts/lint/no-comments`                                                            |
-| 警告を抑止コメントや角括弧の書き方で避けない                            | `scripts/lint/no-suppress`、oxlintの`dot-notation`                                    |
-| 層の向きと、Node.jsの組み込みモジュールを使える場所                     | fallowの`boundaries`と`architecture.rules.json`                                       |
-| `src/core`と`src/services`で`Date.now`と`Math.random`を使わない         | oxlintの`no-restricted-properties`                                                    |
-| `src/core`と`src/services`で型付きのエラーを握りつぶさない              | oxlintの`no-restricted-properties`                                                    |
-| 依存関係の版を完全に固定し、`pnpm-workspace.yaml`の供給網対策を緩めない | `scripts/lint/pnpm-policy`                                                            |
-| Effectの診断を含めて型検査する                                          | `pnpm typecheck`(`@effect/tsgo`)                                                      |
-| `pnpm check`の検査を、CIでも1つずつのステップで動かす                   | `scripts/ci-steps.test.ts`                                                            |
-| `docs/review-run-format.md`と`SKILL.md`のJSONの例が、実装で読める       | `scripts/docs-examples.test.ts`                                                       |
-| TanStack Oraclesの法則に`calibrations`を付ける                          | `src/layers/test/oracles.ts`の`oracleProperty`の型と、oxlintの`no-restricted-imports` |
-| `src/core`と`src/services`で`throw`と`try`を使わず、失敗を値で返す      | `scripts/lint/errors-as-values`                                                       |
-| `src`で`JSON.parse`を`core/json-reader.ts`の外で使わない                | oxlintの`no-restricted-properties`                                                    |
-| `src`で`as`による型の決め付けをしない                                   | oxlintの`typescript/consistent-type-assertions`                                       |
-| `src/core`は`effect`から値を扱うモジュールだけを読む                    | oxlintの`no-restricted-imports`                                                       |
+| 決まり                                                                     | 止めるもの                                                                            |
+| -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| TypeScriptとJavaScriptにコメントを書かない                                 | `scripts/lint/no-comments`                                                            |
+| 警告を抑止コメントや角括弧の書き方で避けない                               | `scripts/lint/no-suppress`、oxlintの`dot-notation`                                    |
+| 層の向きと、Node.jsの組み込みモジュールを使える場所                        | fallowの`boundaries`と`architecture.rules.json`                                       |
+| `src/core`と`src/services`で`Date.now`と`Math.random`を使わない            | oxlintの`no-restricted-properties`                                                    |
+| 型付きのエラーを握りつぶさない(`src/entrypoints/shared/commands.ts`を除く) | oxlintの`no-restricted-properties`                                                    |
+| 依存関係の版を完全に固定し、`pnpm-workspace.yaml`の供給網対策を緩めない    | `scripts/lint/pnpm-policy`                                                            |
+| Effectの診断を含めて型検査する                                             | `pnpm typecheck`(`@effect/tsgo`)                                                      |
+| `pnpm check`の検査を、CIでも1つずつのステップで動かす                      | `scripts/ci-steps.test.ts`                                                            |
+| `docs/review-run-format.md`と`SKILL.md`のJSONの例が、実装で読める          | `scripts/docs-examples.test.ts`                                                       |
+| TanStack Oraclesの法則に`calibrations`を付ける                             | `src/layers/test/oracles.ts`の`oracleProperty`の型と、oxlintの`no-restricted-imports` |
+| `src/core`と`src/services`で`throw`と`try`を使わず、失敗を値で返す         | `scripts/lint/errors-as-values`                                                       |
+| `catch`で受けたエラーを使わずに捨てない                                    | `scripts/lint/no-swallowed-catch`                                                     |
+| `src`で外と通信せず、`process.env`と同期のファイル操作を使わない           | oxlintの`no-restricted-globals`、`node/no-process-env`、`node/no-sync`                |
+| `src`で`JSON.parse`を`core/json-reader.ts`の外で使わない                   | oxlintの`no-restricted-properties`                                                    |
+| `src`で`as`による型の決め付けをしない                                      | oxlintの`typescript/consistent-type-assertions`                                       |
+| `src/core`は`effect`から値を扱うモジュールだけを読む                       | oxlintの`no-restricted-imports`                                                       |
 
 決まりを破りたくなったら、規則を避けずに、設定を変える理由を[docs/lint-history.md](docs/lint-history.md)に書いてから設定を直します。新しい決まりは、文章で足す前に、型、lint、テストで止められないかを考えます。
 
@@ -49,6 +51,5 @@
 - `results.sarif`の形を変えたら、`docs/review-run-format.md`も同じ変更で直します。他の道具がこの文書に従って書くためです。読めなくなる変更(項目の削除、意味の変更)は`formatVersion`を上げます。項目を足すだけなら上げません
 - スキルの指摘ファイル(`.work/findings`)の形を変えたら、`skills/swarm-review/SKILL.md`も直します
 - `src/entrypoints`には、`activate`とコマンドの登録だけを書きます
-- 型付きのエラーを利用者への通知に変えるのは、`src/entrypoints/shared/commands.ts`だけです
 - インストールが通らないときは、`pnpm-workspace.yaml`の設定もコマンドの引数も緩めずに報告します
 - 型と設計の原則の当てはめ方は[docs/design.md](docs/design.md)の「型と設計の原則」の節に、テストの置き場所と書き方、TanStack Oraclesの法則の書き方は「テスト」の節に従います

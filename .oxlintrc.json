@@ -43,7 +43,24 @@
       {
         "additionalTestBlockFunctions": ["it.effect", "it.effect.each"]
       }
-    ]
+    ],
+    "typescript/no-explicit-any": "error",
+    "no-empty": "error",
+    "no-new-func": "error",
+    "typescript/no-empty-function": "error",
+    "complexity": [
+      "error",
+      {
+        "max": 15
+      }
+    ],
+    "unicorn/filename-case": [
+      "error",
+      {
+        "case": "kebabCase"
+      }
+    ],
+    "import/no-default-export": "error"
   },
   "ignorePatterns": ["dist", "out", ".ref", "examples", "coverage", ".mutator", ".oracle-gaps", "test-results", ".vscode-test"],
   "overrides": [
@@ -54,6 +71,27 @@
           "error",
           {
             "assertionStyle": "never"
+          }
+        ],
+        "node/no-process-env": "error",
+        "node/no-sync": "error",
+        "no-restricted-globals": [
+          "error",
+          {
+            "name": "fetch",
+            "message": "この拡張機能は外と通信しない。通信を足す時は、設計を見直し、docs/lint-history.mdに理由を書いてから許す"
+          },
+          {
+            "name": "XMLHttpRequest",
+            "message": "この拡張機能は外と通信しない。通信を足す時は、設計を見直し、docs/lint-history.mdに理由を書いてから許す"
+          },
+          {
+            "name": "WebSocket",
+            "message": "この拡張機能は外と通信しない。通信を足す時は、設計を見直し、docs/lint-history.mdに理由を書いてから許す"
+          },
+          {
+            "name": "EventSource",
+            "message": "この拡張機能は外と通信しない。通信を足す時は、設計を見直し、docs/lint-history.mdに理由を書いてから許す"
           }
         ]
       }
@@ -180,6 +218,69 @@
             "object": "JSON",
             "property": "parse",
             "message": "外から入るJSONは、使う前に解析して型の付いた値にする。coreとservicesでは、json-reader.tsのparseJsonと読み取り関数で読む。layersとentrypointsでは、EffectのSchema.fromJsonStringでdecodeする"
+          },
+          {
+            "object": "Effect",
+            "property": "catch",
+            "message": "型付きのエラーを握りつぶさない。エラーはそのまま返し、別のエラーや値に移す時はcatchTagで種類を名指しする。利用者への通知に変えるのはsrc/entrypoints/shared/commands.tsだけ"
+          },
+          {
+            "object": "Effect",
+            "property": "catchCause",
+            "message": "型付きのエラーを握りつぶさない。エラーはそのまま返し、別のエラーや値に移す時はcatchTagで種類を名指しする。利用者への通知に変えるのはsrc/entrypoints/shared/commands.tsだけ"
+          },
+          {
+            "object": "Effect",
+            "property": "catchDefect",
+            "message": "型付きのエラーを握りつぶさない。エラーはそのまま返し、別のエラーや値に移す時はcatchTagで種類を名指しする。利用者への通知に変えるのはsrc/entrypoints/shared/commands.tsだけ"
+          },
+          {
+            "object": "Effect",
+            "property": "ignore",
+            "message": "型付きのエラーを握りつぶさない。エラーはそのまま返し、別のエラーや値に移す時はcatchTagで種類を名指しする。利用者への通知に変えるのはsrc/entrypoints/shared/commands.tsだけ"
+          },
+          {
+            "object": "Effect",
+            "property": "ignoreCause",
+            "message": "型付きのエラーを握りつぶさない。エラーはそのまま返し、別のエラーや値に移す時はcatchTagで種類を名指しする。利用者への通知に変えるのはsrc/entrypoints/shared/commands.tsだけ"
+          },
+          {
+            "object": "Effect",
+            "property": "orElseSucceed",
+            "message": "型付きのエラーを握りつぶさない。エラーはそのまま返し、別のエラーや値に移す時はcatchTagで種類を名指しする。利用者への通知に変えるのはsrc/entrypoints/shared/commands.tsだけ"
+          },
+          {
+            "object": "Effect",
+            "property": "orDie",
+            "message": "型付きのエラーを握りつぶさない。エラーはそのまま返し、別のエラーや値に移す時はcatchTagで種類を名指しする。利用者への通知に変えるのはsrc/entrypoints/shared/commands.tsだけ"
+          },
+          {
+            "object": "Effect",
+            "property": "option",
+            "message": "型付きのエラーを握りつぶさない。エラーはそのまま返し、別のエラーや値に移す時はcatchTagで種類を名指しする。利用者への通知に変えるのはsrc/entrypoints/shared/commands.tsだけ"
+          },
+          {
+            "object": "Effect",
+            "property": "result",
+            "message": "型付きのエラーを握りつぶさない。エラーはそのまま返し、別のエラーや値に移す時はcatchTagで種類を名指しする。利用者への通知に変えるのはsrc/entrypoints/shared/commands.tsだけ"
+          },
+          {
+            "object": "Effect",
+            "property": "exit",
+            "message": "型付きのエラーを握りつぶさない。エラーはそのまま返し、別のエラーや値に移す時はcatchTagで種類を名指しする。利用者への通知に変えるのはsrc/entrypoints/shared/commands.tsだけ"
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/entrypoints/shared/commands.ts"],
+      "rules": {
+        "no-restricted-properties": [
+          "error",
+          {
+            "object": "JSON",
+            "property": "parse",
+            "message": "外から入るJSONは、使う前に解析して型の付いた値にする。coreとservicesでは、json-reader.tsのparseJsonと読み取り関数で読む。layersとentrypointsでは、EffectのSchema.fromJsonStringでdecodeする"
           }
         ]
       }
@@ -276,6 +377,12 @@
       "rules": {
         "no-await-in-loop": "off",
         "no-console": "off"
+      }
+    },
+    {
+      "files": ["*.config.ts", "e2e/global-setup.ts"],
+      "rules": {
+        "import/no-default-export": "off"
       }
     }
   ]
