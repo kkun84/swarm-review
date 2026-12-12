@@ -8,14 +8,12 @@ import {
   prepareSnapshots,
   targetLabels,
   type Collected,
-  type PrepareError,
   type ReviewTargets,
   type Skipped,
   type Snapshot
 } from "../core/plan-run.ts"
 import { runId } from "../core/run-id.ts"
-import { isKnownEncoding } from "../core/text.ts"
-import { FileAccessFailed, InvalidTarget, UnknownEncoding, UnsupportedEncoding, type BeginError } from "./errors.ts"
+import { FileAccessFailed, InvalidTarget, type BeginError } from "./errors.ts"
 import { Entropy, FileStore } from "./ports.ts"
 import { readCriteria } from "./read-criteria.ts"
 import { walk } from "./walk.ts"
@@ -27,7 +25,6 @@ export interface BeginOptions {
   readonly targets: ReadonlyArray<string>
   readonly criteriaFolder: string
   readonly historyFolder: string
-  readonly encoding?: string
   readonly tool: { readonly name: string; readonly version: string }
 }
 
@@ -104,10 +101,7 @@ const collect = Effect.fn("collect")(function* (targets: ReviewTargets, exclude:
   } satisfies Collected
 })
 
-const prepareError = (error: PrepareError): InvalidTarget | UnknownEncoding =>
-  error.kind === "NoText"
-    ? new InvalidTarget({ detail: "レビューできるテキストファイルがありません" })
-    : new UnknownEncoding({ paths: error.paths, ...(error.encoding === undefined ? {} : { encoding: error.encoding }) })
+const noText = (): InvalidTarget => new InvalidTarget({ detail: "レビューできるテキストファイルがありません" })
 
 const newRunDirectory = Effect.fn("newRunDirectory")(function* (historyFolder: string, now: Date) {
   const store = yield* FileStore
@@ -136,11 +130,6 @@ const checkedFolder = (path: string, option: string): Effect.Effect<string, Inva
 
 export const beginRun = Effect.fn("beginRun")(function* (options: BeginOptions) {
   const store = yield* FileStore
-
-  if (options.encoding !== undefined && !isKnownEncoding(options.encoding)) {
-    return yield* new UnsupportedEncoding({ encoding: options.encoding })
-  }
-
   const historyFolder = yield* checkedFolder(options.historyFolder, "--history")
   const criteriaFolder = yield* checkedFolder(options.criteriaFolder, "--criteria")
   const criteria = yield* readCriteria(criteriaFolder, [historyFolder])
@@ -150,7 +139,7 @@ export const beginRun = Effect.fn("beginRun")(function* (options: BeginOptions) 
   )
 
   const collected = yield* collect(targets, [historyFolder, criteriaFolder])
-  const prepared = yield* Effect.fromResult(Result.mapError(prepareSnapshots(collected, options.encoding), prepareError))
+  const prepared = yield* Effect.fromResult(Result.mapError(prepareSnapshots(collected), noText))
 
   const now = yield* DateTime.now
   const { id, directory: runDirectory } = yield* newRunDirectory(historyFolder, DateTime.toDateUtc(now))

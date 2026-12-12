@@ -26,8 +26,8 @@ const manifest = parseManifest(
     tool: { name: "swarm-review", version: "0.1.0" },
     criteria: [CRITERION],
     files: [
-      { path: "src/app/main.c", snapshot: "snapshot/before/src/app/main.c", encoding: "utf-8", side: "before" },
-      { path: "src/app/main.c", snapshot: "snapshot/after/src/app/main.c", encoding: "utf-8", side: "after" }
+      { path: "src/app/main.c", snapshot: "snapshot/before/src/app/main.c", side: "before" },
+      { path: "src/app/main.c", snapshot: "snapshot/after/src/app/main.c", side: "after" }
     ],
     diff: { before: "release/v1", after: "release/v2", pairs: [{ path: "src/app/main.c", status: "modified" }] }
   })

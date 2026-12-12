@@ -12,8 +12,8 @@ const folder: Manifest = {
   tool: { name: "swarm-review", version: "0.1.0" },
   criteria: [criterion],
   files: [
-    { path: "src/a.c", snapshot: "snapshot/src/a.c", encoding: "utf-8" },
-    { path: "src/b.c", snapshot: "snapshot/src/b.c", encoding: "utf-8" }
+    { path: "src/a.c", snapshot: "snapshot/src/a.c" },
+    { path: "src/b.c", snapshot: "snapshot/src/b.c" }
   ]
 }
 
@@ -21,9 +21,9 @@ const diff: Manifest = {
   ...folder,
   kind: "diff",
   files: [
-    { path: "m.c", snapshot: "snapshot/before/m.c", encoding: "utf-8", side: "before" },
-    { path: "m.c", snapshot: "snapshot/after/m.c", encoding: "utf-8", side: "after" },
-    { path: "new.c", snapshot: "snapshot/after/new.c", encoding: "utf-8", side: "after" }
+    { path: "m.c", snapshot: "snapshot/before/m.c", side: "before" },
+    { path: "m.c", snapshot: "snapshot/after/m.c", side: "after" },
+    { path: "new.c", snapshot: "snapshot/after/new.c", side: "after" }
   ],
   diff: {
     before: "v1",

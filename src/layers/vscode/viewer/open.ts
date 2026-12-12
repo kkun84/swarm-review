@@ -14,9 +14,7 @@ export interface OpenTarget {
 
 const uriOf = (target: OpenTarget, artifact: Artifact | undefined, displayPath: string): vscode.Uri =>
   snapshotUri(
-    artifact?.snapshotStored === true
-      ? { folder: target.folder, directory: target.directory, uri: artifact.uri, encoding: artifact.encoding }
-      : { folder: target.folder, directory: target.directory, uri: "", encoding: "utf-8" },
+    { folder: target.folder, directory: target.directory, uri: artifact?.snapshotStored === true ? artifact.uri : "" },
     displayPath
   )
 

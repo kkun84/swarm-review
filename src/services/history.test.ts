@@ -13,7 +13,7 @@ const RUN = ".review-history/20261210T090000Z-0001"
 
 const files = {
   [`${RUN}/results.sarif`]: renderSarif(sampleRun),
-  [`${RUN}/snapshot/src/app/main.c`]: new Uint8Array([0x82, 0xa0]),
+  [`${RUN}/snapshot/src/app/main.c`]: new Uint8Array([0xe3, 0x81, 0x82]),
   ".review-history/20261211T090000Z-0002/criteria/a.md": "# a\n",
   ".review-history/20261209T090000Z-0003/results.sarif": "{",
   ".review-history/20261208T090000Z-0004/results.sarif": "unreadable",
@@ -77,15 +77,15 @@ describe("listRuns", () => {
 })
 
 describe("readSnapshot", () => {
-  it.effect("指定の文字コードで読む", () =>
+  it.effect("UTF-8として読む", () =>
     Effect.gen(function* () {
-      expect(yield* readSnapshot(RUN, "snapshot/src/app/main.c", "shift_jis")).toBe("あ")
+      expect(yield* readSnapshot(RUN, "snapshot/src/app/main.c")).toBe("あ")
     }).pipe(Effect.provide(testLayer({ files })))
   )
 
   it.effect("実行ディレクトリの外を指すuriは、読みに行かずに拒む", () =>
     Effect.gen(function* () {
-      const exit = yield* Effect.exit(readSnapshot(RUN, "../20261211T090000Z-0002/criteria/a.md", "utf-8"))
+      const exit = yield* Effect.exit(readSnapshot(RUN, "../20261211T090000Z-0002/criteria/a.md"))
       expect(failureOf(exit)).toBeInstanceOf(FileAccessFailed)
       expect(failureOf(exit)).toMatchObject({ detail: "実行ディレクトリの外を指しています" })
     }).pipe(Effect.provide(testLayer({ files })))
@@ -95,17 +95,9 @@ describe("readSnapshot", () => {
     "履歴フォルダの直下の実行でないディレクトリ(%s)は読まない",
     (directory) =>
       Effect.gen(function* () {
-        const exit = yield* Effect.exit(readSnapshot(directory, "results.sarif", "utf-8"))
+        const exit = yield* Effect.exit(readSnapshot(directory, "results.sarif"))
         expect(failureOf(exit)).toStrictEqual(new NotARun({ directory }))
       }).pipe(Effect.provide(testLayer({ files })))
-  )
-
-  it.effect("知らない文字コードは、例外にせず型付きのエラーにする", () =>
-    Effect.gen(function* () {
-      const exit = yield* Effect.exit(readSnapshot(RUN, "snapshot/src/app/main.c", "utf-7"))
-      expect(failureOf(exit)).toBeInstanceOf(FileAccessFailed)
-      expect(failureOf(exit)).toMatchObject({ detail: "知らない文字コードです(utf-7)" })
-    }).pipe(Effect.provide(testLayer({ files })))
   )
 })
 

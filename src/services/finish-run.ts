@@ -28,7 +28,7 @@ const readManifest = Effect.fn("readManifest")(function* (runDirectory: string) 
     .read(joinPath(runDirectory, MANIFEST_FILE))
     .pipe(Effect.catchTag("FileAccessFailed", (error) => Effect.fail(new InvalidManifest({ runDirectory, detail: error.detail }))))
 
-  const parsed = parseManifest(decodeText(bytes, "utf-8"))
+  const parsed = parseManifest(decodeText(bytes))
 
   return parsed.ok ? parsed.manifest : yield* new InvalidManifest({ runDirectory, detail: parsed.reason })
 })
@@ -47,7 +47,7 @@ const readAllFindings = Effect.fn("readAllFindings")(function* (runDirectory: st
       continue
     }
 
-    const result = parseFindings(manifest, criterion, decodeText(yield* store.read(path), "utf-8"))
+    const result = parseFindings(manifest, criterion, decodeText(yield* store.read(path)))
 
     if (result.ok) {
       findings.push(...result.findings)

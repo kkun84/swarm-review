@@ -56,7 +56,6 @@ const toPlan = (raw: RawDiff): Plan => {
     files: entries.map((entry) => ({
       path: entry.path,
       snapshot: `snapshot/${entry.side}/${entry.path}`,
-      encoding: "utf-8",
       side: entry.side
     })),
     diff: {
@@ -183,8 +182,8 @@ describe("assemble", () => {
       tool: { name: "swarm-review", version: "0.1.0" },
       criteria: [{ id: "naming", name: "命名", snapshot: "criteria/naming.md", findings: ".work/findings/naming.json" }],
       files: [
-        { path: "src/a.c", snapshot: "snapshot/src/a.c", encoding: "utf-8" },
-        { path: "src/b.c", snapshot: "snapshot/src/b.c", encoding: "shift_jis" }
+        { path: "src/a.c", snapshot: "snapshot/src/a.c" },
+        { path: "src/b.c", snapshot: "snapshot/src/b.c" }
       ]
     }
 
@@ -196,9 +195,9 @@ describe("assemble", () => {
     })
 
     expect(unusedSnapshots).toStrictEqual(["snapshot/src/a.c"])
-    expect(run.artifacts.map((artifact) => [artifact.uri, artifact.encoding, artifact.snapshotStored])).toStrictEqual([
-      ["snapshot/src/a.c", "utf-8", false],
-      ["snapshot/src/b.c", "shift_jis", true]
+    expect(run.artifacts.map((artifact) => [artifact.uri, artifact.snapshotStored])).toStrictEqual([
+      ["snapshot/src/a.c", false],
+      ["snapshot/src/b.c", true]
     ])
     expect(run.findings).toStrictEqual([
       { guid: "g0", criterionId: "naming", level: "error", message: "m", artifactIndex: 1, region: { startLine: 2 } }

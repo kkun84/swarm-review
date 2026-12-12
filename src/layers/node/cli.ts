@@ -9,7 +9,7 @@ import { DEFAULT_HISTORY_FOLDER } from "../../services/settings.ts"
 import { nodeFileStoreLayer } from "./file-store.ts"
 
 const USAGE = `使い方:
-  swarm-review.mjs begin --kind file|folder|diff --criteria <観点フォルダ> [--history <履歴フォルダ>] [--encoding <文字コード>] <対象...>
+  swarm-review.mjs begin --kind file|folder|diff --criteria <観点フォルダ> [--history <履歴フォルダ>] <対象...>
   swarm-review.mjs finish [--partial] <実行ディレクトリ>`
 
 const EXIT_FAILED = 1
@@ -20,17 +20,8 @@ const explain = Match.type<BeginError | FinishError>().pipe(
     NoWorkspaceFolder: () => "作業ディレクトリがありません",
     FileAccessFailed: (error) => `${error.path}を読み書きできません: ${error.detail}`,
     NoCriteria: (error) => `${error.folder}に観点ファイル(*.md)がありません。--criteriaで観点のフォルダを指定してください`,
-    InvalidCriteria: (error) =>
-      error.reason === "conflict"
-        ? `指摘ファイルの名前が重なる観点があります。観点ファイルの名前を変えてください: ${error.paths.join(", ")}`
-        : `UTF-8でない観点ファイルがあります。UTF-8で保存し直してください: ${error.paths.join(", ")}`,
+    InvalidCriteria: (error) => `指摘ファイルの名前が重なる観点があります。観点ファイルの名前を変えてください: ${error.paths.join(", ")}`,
     InvalidTarget: (error) => error.detail,
-    UnknownEncoding: (error) =>
-      error.encoding === undefined
-        ? `UTF-8として読めないファイルがあります。--encodingで文字コード(例: shift_jis)を指定してください: ${error.paths.join(", ")}`
-        : `${error.encoding}としても読めないファイルがあります。利用者に文字コードを確かめてください: ${error.paths.join(", ")}`,
-    UnsupportedEncoding: (error) =>
-      `--encodingの${error.encoding}は、知らない文字コードです。shift_jisやeuc-jpのような名前を指定してください`,
     InvalidManifest: (error) =>
       `${error.runDirectory}の作業状態を読めません。beginが出力したrunDirectoryを指定してください: ${error.detail}`,
     InvalidFindings: (error) =>
@@ -82,7 +73,6 @@ const parse = (args: ReadonlyArray<string>) =>
       kind: { type: "string" },
       criteria: { type: "string" },
       history: { type: "string", default: DEFAULT_HISTORY_FOLDER },
-      encoding: { type: "string" },
       partial: { type: "boolean", default: false }
     }
   })
@@ -103,7 +93,6 @@ const begin = ({ values, positionals }: Parsed, layer: ReturnType<typeof nodeFil
     targets: positionals,
     criteriaFolder: values.criteria,
     historyFolder: values.history,
-    ...(values.encoding === undefined ? {} : { encoding: values.encoding }),
     tool: { name: "swarm-review", version }
   }).pipe(Effect.provide(layer))
 

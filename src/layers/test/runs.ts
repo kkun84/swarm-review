@@ -61,7 +61,7 @@ interface Layout {
 
 const layout = (raw: RawRun): Layout => {
   if (raw.kind !== "diff") {
-    return { artifacts: raw.files.map((path) => ({ uri: `snapshot/${path}`, originalPath: path, encoding: "utf-8" })), pairs: [] }
+    return { artifacts: raw.files.map((path) => ({ uri: `snapshot/${path}`, originalPath: path })), pairs: [] }
   }
 
   const artifacts: Array<Omit<Artifact, "snapshotStored">> = []
@@ -70,7 +70,7 @@ const layout = (raw: RawRun): Layout => {
     const status = raw.statuses?.[at] ?? "added"
 
     const push = (name: "before" | "after"): number => {
-      artifacts.push({ uri: `snapshot/${name}/${path}`, originalPath: path, encoding: "utf-8" })
+      artifacts.push({ uri: `snapshot/${name}/${path}`, originalPath: path })
 
       return artifacts.length - 1
     }

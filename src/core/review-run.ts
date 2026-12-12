@@ -25,7 +25,6 @@ export interface Criterion {
 export interface Artifact {
   readonly uri: string
   readonly originalPath: string
-  readonly encoding: string
   readonly snapshotStored: boolean
 }
 
@@ -102,7 +101,6 @@ export const toSarif = (run: ReviewRun) => ({
       artifacts: run.artifacts.map((artifact) => ({
         location: { uri: artifact.uri },
         roles: ["analysisTarget" as const],
-        encoding: artifact.encoding,
         properties: { reviewRun: { originalPath: artifact.originalPath, snapshotStored: artifact.snapshotStored } }
       })),
       results: run.findings.map((finding) => ({

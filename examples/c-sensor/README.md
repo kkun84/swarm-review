@@ -1,6 +1,6 @@
 # C言語のセンサー制御(c-sensor)
 
-8ビットのマイコンで動くセンサー制御のC言語のコードを、4つの観点でレビューするサンプルです。ファイルの一部をShift_JISにしてあるので、文字コードを尋ねる流れと、UTF-8でないファイルへの指摘の表示を試せます。
+8ビットのマイコンで動くセンサー制御のC言語のコードを、4つの観点でレビューするサンプルです。日本語のコメントを含むファイルへの指摘の表示と、バイナリのファイルが外れることを試せます。
 
 ## 中身
 
@@ -12,9 +12,9 @@ c-sensor/
     interrupt.md         割り込みと共有する変数
     comment.md           コメントと実装の食い違い
   src/
-    sensor.c             Shift_JIS。メモリの安全性と、コメントとの食い違い
-    filter.c             Shift_JIS。整数の扱い
-    isr.c                UTF-8。割り込みと共有する変数
+    sensor.c             メモリの安全性と、コメントとの食い違い
+    filter.c             整数の扱い
+    isr.c                割り込みと共有する変数
     sensor.h             ASCIIだけ。問題は無い
     clamp.c              ASCIIだけ。問題は無い
     calibration.bin      バイナリ。レビューの対象から外れる
@@ -24,12 +24,7 @@ c-sensor/
 
 `examples/c-sensor`フォルダをワークスペースとして開き、`/swarm-review src`を送ります。
 
-1. スキルの`begin`が、UTF-8でないファイル(`sensor.c`と`filter.c`)があると言って失敗します
-2. エージェントが文字コードを尋ねるので、Shift_JISと答えます
-3. エージェントが`--encoding shift_jis`を付けて`begin`をやり直します
-4. `begin`の出力の`skipped[]`に、`src/calibration.bin`が`binary`として入ります
-
-`--encoding`はUTF-8でないファイルだけに使われるので、UTF-8の`isr.c`とASCIIのファイルはそのまま読まれます。結果の`results.sarif`では、`sensor.c`と`filter.c`の`artifacts[].encoding`が`shift_jis`になり、履歴ビューでも日本語のコメントが文字化けせずに表示されます。
+`begin`の出力の`skipped[]`に、`src/calibration.bin`が`binary`として入ります。
 
 ## 出るはずの指摘
 
@@ -53,6 +48,6 @@ c-sensor/
 
 ## 確かめやすいこと
 
-- Shift_JISのファイルへの指摘が、履歴ビューで正しい行と列に出るか。日本語のコメントを含む行で、列がずれないか
+- 指摘が、履歴ビューで正しい行と列に出るか。日本語のコメントを含む行で、列がずれないか
 - `calibration.bin`が対象から外れ、結果に出てこないか
 - `comment`の観点が、コメントの誤字や言い回しを指摘していないか

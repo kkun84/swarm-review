@@ -41,7 +41,6 @@ node <このスキルのフォルダ>/scripts/swarm-review.mjs begin --kind diff
 ```
 
 - 履歴フォルダを変える時は`--history <フォルダ>`を付ける。拡張機能の設定`swarmReview.historyFolder`と同じ値にする
-- UTF-8でないファイルがあると、スクリプトは失敗して`--encoding`を求める。利用者に文字コードを確かめ、`--encoding shift_jis`のように付けて実行し直す。`--encoding`は、UTF-8でない全てのファイルに使う。その文字コードでも読めないファイルがあると失敗するので、利用者に伝える
 - UTF-16のファイルはNULを含むので、バイナリとして外れる
 
 出力はJSONで、`ok`が`true`なら次の値を持つ。

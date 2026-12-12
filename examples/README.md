@@ -5,7 +5,7 @@ Swarm Reviewのスキルと履歴ビューを試すためのサンプルです�
 | サンプル                                       | 対象                       | 主に試せること                                                       |
 | ---------------------------------------------- | -------------------------- | -------------------------------------------------------------------- |
 | [python-inventory](python-inventory/README.md) | Pythonの在庫管理           | ファイル、フォルダ、差分の3種類のレビュー。サブフォルダに置いた観点  |
-| [c-sensor](c-sensor/README.md)                 | C言語のセンサー制御        | Shift_JISのファイルと`--encoding`。バイナリのファイルが外れること    |
+| [c-sensor](c-sensor/README.md)                 | C言語のセンサー制御        | バイナリのファイルが外れること                                       |
 | [ts-web](ts-web/README.md)                     | TypeScriptとReactのWeb画面 | `.tsx`のレビュー。1つの行に複数の観点の指摘が重なる時の表示          |
 | [docs-runbook](docs-runbook/README.md)         | Markdownの設計書と手順書   | ソースコードでない文書のレビュー。観点ファイルに用語の表を書く使い方 |
 

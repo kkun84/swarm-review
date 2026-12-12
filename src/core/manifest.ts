@@ -17,7 +17,6 @@ export interface ManifestCriterion {
 export interface ManifestFile {
   readonly path: string
   readonly snapshot: string
-  readonly encoding: string
 }
 
 export interface DiffManifestFile extends ManifestFile {
@@ -59,7 +58,6 @@ const readFile = (value: unknown, path: string): Read<ManifestFile & { readonly 
     return {
       path: yield* nonEmptyString(json["path"], `${path}.path`),
       snapshot: yield* pathUnder(json["snapshot"], "snapshot", `${path}.snapshot`),
-      encoding: yield* nonEmptyString(json["encoding"], `${path}.encoding`),
       side: yield* optional(json["side"], (v) => oneOf(v, ["before", "after"], `${path}.side`))
     }
   })

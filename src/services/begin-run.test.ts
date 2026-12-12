@@ -3,7 +3,7 @@ import { Cause, Effect, Exit, Option } from "effect"
 import { TestClock } from "effect/testing"
 import { TestFiles, testLayer, type TestOptions } from "../layers/test/index.ts"
 import { beginRun, type BeginOptions } from "./begin-run.ts"
-import { FileAccessFailed, InvalidCriteria, InvalidTarget, NoCriteria, UnknownEncoding, UnsupportedEncoding } from "./errors.ts"
+import { FileAccessFailed, InvalidCriteria, InvalidTarget, NoCriteria } from "./errors.ts"
 
 const START = Date.UTC(2026, 11, 11, 8, 13, 0)
 const RUN = ".review-history/20261211T081300Z-0001"
@@ -59,8 +59,8 @@ describe("beginRun", () => {
         { id: "security/input", name: "入力検証", snapshot: "criteria/security/input.md", findings: ".work/findings/security__input.json" }
       ])
       expect(result.manifest.files).toStrictEqual([
-        { path: "src/app/clean.c", snapshot: "snapshot/src/app/clean.c", encoding: "utf-8" },
-        { path: "src/app/main.c", snapshot: "snapshot/src/app/main.c", encoding: "utf-8" }
+        { path: "src/app/clean.c", snapshot: "snapshot/src/app/clean.c" },
+        { path: "src/app/main.c", snapshot: "snapshot/src/app/main.c" }
       ])
       expect(result.skipped).toStrictEqual([{ path: "src/app/logo.png", reason: "binary" }])
       expect(text(files, `${RUN}/snapshot/src/app/main.c`)).toBe("int tmp2;\n")
@@ -74,7 +74,7 @@ describe("beginRun", () => {
   it.effect("ワークスペース全体(.)をレビューする時は、履歴フォルダと観点フォルダを対象から外す", () =>
     Effect.gen(function* () {
       yield* TestClock.setTime(START)
-      const result = yield* beginRun(options({ targets: ["."], encoding: "shift_jis" }))
+      const result = yield* beginRun(options({ targets: ["."] }))
       const paths = result.manifest.files.map((file) => file.path)
       expect(result.manifest.targets).toStrictEqual(["."])
       expect(paths).toContain("src/app/main.c")
@@ -88,7 +88,7 @@ describe("beginRun", () => {
       yield* TestClock.setTime(START)
       const result = yield* beginRun(options({ kind: "file", targets: ["src/app/main.c", "./src/app/main.c"] }))
       const files = yield* (yield* TestFiles).read
-      expect(result.manifest.files).toStrictEqual([{ path: "src/app/main.c", snapshot: "snapshot/src/app/main.c", encoding: "utf-8" }])
+      expect(result.manifest.files).toStrictEqual([{ path: "src/app/main.c", snapshot: "snapshot/src/app/main.c" }])
       expect(result.manifest.targets).toStrictEqual(["src/app/main.c"])
       expect(text(files, `${RUN}/snapshot/src/app/main.c`)).toBe("int tmp2;\n")
     }).pipe(Effect.provide(testLayer({ files: workspace })))
@@ -190,52 +190,24 @@ describe("beginRun の実行IDと観点の場所", () => {
   )
 })
 
-describe("beginRun の失敗", () => {
-  it.effect("UTF-8でないファイルは、文字コードの指定を求める", () =>
+describe("beginRun のUTF-8でないファイル", () => {
+  it.effect("UTF-8でないファイルも、ほかのファイルと同じく中身をそのまま写す", () =>
     Effect.gen(function* () {
-      const failed = yield* Effect.exit(beginRun(options({ kind: "file", targets: ["sjis/a.c"] })))
-      expect(failureOf(failed)).toStrictEqual(new UnknownEncoding({ paths: ["sjis/a.c"] }))
-
-      const result = yield* beginRun(options({ kind: "file", targets: ["sjis/a.c", "src/app/main.c"], encoding: "shift_jis" }))
-      expect(result.manifest.files.map((file) => file.encoding)).toStrictEqual(["shift_jis", "utf-8"])
+      yield* TestClock.setTime(START)
+      const result = yield* beginRun(options({ kind: "file", targets: ["sjis/a.c", "src/app/main.c"] }))
+      const files = yield* (yield* TestFiles).read
+      expect(result.manifest.files.map((file) => file.path)).toStrictEqual(["sjis/a.c", "src/app/main.c"])
+      expect(files.get(`${RUN}/snapshot/sjis/a.c`)).toStrictEqual(new Uint8Array([0x82, 0xa0, 0x0a]))
     }).pipe(Effect.provide(testLayer({ files: workspace })))
-  )
-
-  it.effect("知らない文字コードの指定は、UTF-8のファイルしか無くても受け付けない", () =>
-    Effect.gen(function* () {
-      const failed = yield* Effect.exit(beginRun(options({ kind: "file", targets: ["src/app/main.c"], encoding: "no-such" })))
-      expect(failureOf(failed)).toStrictEqual(new UnsupportedEncoding({ encoding: "no-such" }))
-    }).pipe(Effect.provide(testLayer({ files: workspace })))
-  )
-
-  it.effect("指定の文字コードでも誤り無く読めないファイルは、その文字コードとともに挙げる", () =>
-    Effect.gen(function* () {
-      const failed = yield* Effect.exit(beginRun(options({ kind: "file", targets: ["sjis/a.c", "bad/b.c"], encoding: "shift_jis" })))
-      expect(failureOf(failed)).toBeInstanceOf(UnknownEncoding)
-      expect(failureOf(failed)).toMatchObject({ paths: ["bad/b.c"], encoding: "shift_jis" })
-    }).pipe(Effect.provide(testLayer({ files: { ...workspace, "bad/b.c": new Uint8Array([0xff, 0xff, 0x0a]) } })))
   )
 })
 
 describe("beginRun の観点とパスの検証", () => {
-  it.effect("指摘ファイルの名前が重なる観点と、UTF-8でない観点を拒む", () =>
+  it.effect("指摘ファイルの名前が重なる観点を拒む", () =>
     Effect.gen(function* () {
       const conflict = yield* Effect.exit(beginRun(options({ criteriaFolder: "dup" })))
-      expect(failureOf(conflict)).toStrictEqual(new InvalidCriteria({ reason: "conflict", paths: ["dup/a/b", "dup/a__b"] }))
-      const notUtf8 = yield* Effect.exit(beginRun(options({ criteriaFolder: "sjis-criteria" })))
-      expect(failureOf(notUtf8)).toStrictEqual(new InvalidCriteria({ reason: "notUtf8", paths: ["sjis-criteria/a.md"] }))
-    }).pipe(
-      Effect.provide(
-        testLayer({
-          files: {
-            ...workspace,
-            "dup/a/b.md": "# 1\n",
-            "dup/a__b.md": "# 2\n",
-            "sjis-criteria/a.md": new Uint8Array([0x82, 0xa0, 0x0a])
-          }
-        })
-      )
-    )
+      expect(failureOf(conflict)).toStrictEqual(new InvalidCriteria({ paths: ["dup/a/b", "dup/a__b"] }))
+    }).pipe(Effect.provide(testLayer({ files: { ...workspace, "dup/a/b.md": "# 1\n", "dup/a__b.md": "# 2\n" } })))
   )
 
   it.effect.each<Partial<BeginOptions>>([

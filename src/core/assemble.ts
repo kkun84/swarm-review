@@ -28,7 +28,6 @@ export const assemble = ({ manifest, findings, endTime, missing }: AssembleInput
   const artifacts: ReadonlyArray<Artifact> = manifest.files.map((file, at) => ({
     uri: file.snapshot,
     originalPath: file.path,
-    encoding: file.encoding,
     snapshotStored: kept.has(at)
   }))
 

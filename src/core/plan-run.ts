@@ -2,7 +2,7 @@ import { Array as Arr, Order, Result } from "effect"
 import { type DiffManifestFile, type Manifest, type ManifestCriterion, type ManifestFile } from "./manifest.ts"
 import { isSafeRelativePath, isWorkspacePath, joinPath, normalizePath } from "./paths.ts"
 import type { DiffPair, DiffSide, ReviewKind } from "./review-run.ts"
-import { canDecode, isBinary, isUtf8, sameBytes } from "./text.ts"
+import { isBinary, sameBytes } from "./text.ts"
 
 export type ReviewTargets =
   | { readonly kind: "file"; readonly files: ReadonlyArray<string> }
@@ -139,30 +139,7 @@ export const diffChanges = (
   }
 }
 
-export type PrepareError =
-  | { readonly kind: "NoText" }
-  | { readonly kind: "UnknownEncoding"; readonly paths: ReadonlyArray<string>; readonly encoding?: string }
-
-const encodingFor = (
-  snapshots: ReadonlyArray<Snapshot>,
-  encoding: string | undefined
-): Result.Result<(snapshot: Snapshot) => string, PrepareError> => {
-  const others = snapshots.filter((snapshot) => !isUtf8(snapshot.bytes))
-
-  if (others.length === 0) {
-    return Result.succeed(() => "utf-8")
-  }
-
-  if (encoding === undefined) {
-    return Result.fail({ kind: "UnknownEncoding", paths: others.map((snapshot) => snapshot.original) })
-  }
-
-  const undecodable = others.filter((snapshot) => !canDecode(snapshot.bytes, encoding))
-
-  return undecodable.length > 0
-    ? Result.fail({ kind: "UnknownEncoding", paths: undecodable.map((snapshot) => snapshot.original), encoding })
-    : Result.succeed((snapshot) => (isUtf8(snapshot.bytes) ? "utf-8" : encoding))
-}
+export type PrepareError = { readonly kind: "NoText" }
 
 export interface Prepared {
   readonly snapshots: ReadonlyArray<Snapshot>
@@ -178,16 +155,13 @@ export interface Prepared {
 
 const byPath: Order.Order<Skipped> = Order.mapInput(Order.String, (skipped: Skipped) => skipped.path)
 
-const fileOf = (snapshot: Snapshot, encoding: string): ManifestFile => ({ path: snapshot.path, snapshot: snapshot.snapshot, encoding })
+const fileOf = (snapshot: Snapshot): ManifestFile => ({ path: snapshot.path, snapshot: snapshot.snapshot })
 
-const diffLayout = (
-  collected: Extract<Collected, { readonly kind: "diff" }>,
-  encodingOf: (snapshot: Snapshot) => string
-): Prepared["layout"] => {
+const diffLayout = (collected: Extract<Collected, { readonly kind: "diff" }>): Prepared["layout"] => {
   const files: Array<DiffManifestFile> = []
 
   const place = (snapshot: Snapshot, side: DiffSide): number => {
-    files.push({ ...fileOf(snapshot, encodingOf(snapshot)), side })
+    files.push({ ...fileOf(snapshot), side })
 
     return files.length - 1
   }
@@ -205,7 +179,7 @@ const diffLayout = (
   return { kind: "diff", files, diff: { before: collected.before, after: collected.after, pairs } }
 }
 
-export const prepareSnapshots = (collected: Collected, encoding?: string): Result.Result<Prepared, PrepareError> => {
+export const prepareSnapshots = (collected: Collected): Result.Result<Prepared, PrepareError> => {
   const all = collected.kind === "diff" ? collected.changes.flatMap((change) => snapshotsOf(change)) : collected.snapshots
   const snapshots = all.filter((snapshot) => !isBinary(snapshot.bytes))
 
@@ -217,14 +191,12 @@ export const prepareSnapshots = (collected: Collected, encoding?: string): Resul
     .filter((snapshot) => isBinary(snapshot.bytes))
     .map((snapshot): Skipped => ({ path: snapshot.original, reason: "binary" }))
 
-  return Result.map(encodingFor(snapshots, encoding), (encodingOf) => ({
+  return Result.succeed({
     snapshots,
     layout:
-      collected.kind === "diff"
-        ? diffLayout(collected, encodingOf)
-        : { kind: collected.kind, files: snapshots.map((snapshot) => fileOf(snapshot, encodingOf(snapshot))) },
+      collected.kind === "diff" ? diffLayout(collected) : { kind: collected.kind, files: snapshots.map((snapshot) => fileOf(snapshot)) },
     skipped: Arr.sort([...collected.skipped, ...binary], byPath)
-  }))
+  })
 }
 
 export const buildManifest = (

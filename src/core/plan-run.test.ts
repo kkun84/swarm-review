@@ -272,7 +272,7 @@ describe("prepareSnapshots", () => {
     const prepared = prepareSnapshots(collected)
     expect(Result.map(prepared, ({ layout, skipped }) => ({ layout, skipped }))).toStrictEqual(
       Result.succeed({
-        layout: { kind: "folder", files: [{ path: "c.c", snapshot: "snapshot/c.c", encoding: "utf-8" }] },
+        layout: { kind: "folder", files: [{ path: "c.c", snapshot: "snapshot/c.c" }] },
         skipped: [
           { path: "a.lnk", reason: "unsupported" },
           { path: "b.png", reason: "binary" },
@@ -286,24 +286,12 @@ describe("prepareSnapshots", () => {
     expect(prepareSnapshots(folder([snapshot("b.png", new Uint8Array([0]))]))).toStrictEqual(Result.fail({ kind: "NoText" }))
   })
 
-  it("UTF-8でないファイルは、指定の文字コードで読めればその文字コードを記録する", () => {
-    const files = Result.map(prepareSnapshots(folder([snapshot("a.c", utf8("x")), snapshot("s.c", SJIS)]), "shift_jis"), ({ layout }) =>
-      layout.files.map((file) => [file.path, file.encoding])
+  it("UTF-8でないファイルも、ほかのファイルと同じく載せる", () => {
+    const files = Result.map(prepareSnapshots(folder([snapshot("a.c", utf8("x")), snapshot("s.c", SJIS)])), ({ layout }) =>
+      layout.files.map((file) => file.path)
     )
 
-    expect(files).toStrictEqual(
-      Result.succeed([
-        ["a.c", "utf-8"],
-        ["s.c", "shift_jis"]
-      ])
-    )
-  })
-
-  it("UTF-8でないファイルは、文字コードの指定が無いか、指定で読めなければ拒む", () => {
-    expect(prepareSnapshots(folder([snapshot("s.c", SJIS)]))).toStrictEqual(Result.fail({ kind: "UnknownEncoding", paths: ["s.c"] }))
-    expect(prepareSnapshots(folder([snapshot("s.c", new Uint8Array([0xff, 0xfe, 0x0a]))]), "shift_jis")).toStrictEqual(
-      Result.fail({ kind: "UnknownEncoding", paths: ["s.c"], encoding: "shift_jis" })
-    )
+    expect(files).toStrictEqual(Result.succeed(["a.c", "s.c"]))
   })
 
   it("差分では、変更前と変更後のファイルを並べ、対応をfilesの添字で持つ", () => {
@@ -326,10 +314,10 @@ describe("prepareSnapshots", () => {
         ...record,
         kind: "diff",
         files: [
-          { path: "add.c", snapshot: "snapshot/after/add.c", encoding: "utf-8", side: "after" },
-          { path: "del.c", snapshot: "snapshot/before/del.c", encoding: "utf-8", side: "before" },
-          { path: "mod.c", snapshot: "snapshot/before/mod.c", encoding: "utf-8", side: "before" },
-          { path: "mod.c", snapshot: "snapshot/after/mod.c", encoding: "utf-8", side: "after" }
+          { path: "add.c", snapshot: "snapshot/after/add.c", side: "after" },
+          { path: "del.c", snapshot: "snapshot/before/del.c", side: "before" },
+          { path: "mod.c", snapshot: "snapshot/before/mod.c", side: "before" },
+          { path: "mod.c", snapshot: "snapshot/after/mod.c", side: "after" }
         ],
         diff: {
           before: "v1",

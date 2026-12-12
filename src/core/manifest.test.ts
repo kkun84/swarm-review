@@ -17,12 +17,12 @@ const manifest: Manifest = {
   targets: ["v1", "v2"],
   tool: { name: "swarm-review", version: "0.1.0" },
   criteria: [{ id: "naming", name: "", snapshot: "criteria/naming.md", findings: ".work/findings/naming.json" }],
-  files: [{ path: "a.c", snapshot: "snapshot/before/a.c", encoding: "utf-8", side: "before" }],
+  files: [{ path: "a.c", snapshot: "snapshot/before/a.c", side: "before" }],
   diff: { before: "v1", after: "v2", pairs: [{ path: "a.c", status: "deleted", before: 0, after: null }] }
 }
 
 const { diff: _diff, ...record } = manifest
-const folder: Manifest = { ...record, kind: "folder", files: [{ path: "a.c", snapshot: "snapshot/a.c", encoding: "utf-8" }] }
+const folder: Manifest = { ...record, kind: "folder", files: [{ path: "a.c", snapshot: "snapshot/a.c" }] }
 
 describe("manifest", () => {
   it("書いた作業状態を読み戻せる", () => {
@@ -39,13 +39,11 @@ describe("manifest", () => {
       ok: false,
       reason: "diff: 差分のレビューでだけ書けます"
     })
-    expect(parse({ ...json(folder), files: [{ path: "a.c", snapshot: "snapshot/a.c", encoding: "utf-8", side: "before" }] })).toStrictEqual(
-      {
-        ok: false,
-        reason: "files[0].side: 差分のレビューでだけ書けます"
-      }
-    )
-    expect(parse({ ...json(manifest), files: [{ path: "a.c", snapshot: "snapshot/before/a.c", encoding: "utf-8" }] })).toStrictEqual({
+    expect(parse({ ...json(folder), files: [{ path: "a.c", snapshot: "snapshot/a.c", side: "before" }] })).toStrictEqual({
+      ok: false,
+      reason: "files[0].side: 差分のレビューでだけ書けます"
+    })
+    expect(parse({ ...json(manifest), files: [{ path: "a.c", snapshot: "snapshot/before/a.c" }] })).toStrictEqual({
       ok: false,
       reason: "files[0].side: 差分のレビューでは必要です"
     })
@@ -92,7 +90,7 @@ describe("manifest の誤りの場所", () => {
 
   const withFile = (field: string, value: unknown) => ({
     ...written,
-    files: [{ path: "a.c", snapshot: "snapshot/before/a.c", encoding: "utf-8", side: "before", [field]: value }]
+    files: [{ path: "a.c", snapshot: "snapshot/before/a.c", side: "before", [field]: value }]
   })
 
   const withCriterion = (field: string, value: unknown) => ({
@@ -107,7 +105,6 @@ describe("manifest の誤りの場所", () => {
 
   it.each([
     ["files[0].path", withFile("path", "")],
-    ["files[0].encoding", withFile("encoding", "")],
     ["files[0].side", withFile("side", "middle")],
     ["criteria[0].id", withCriterion("id", "")],
     ["criteria[0].name", withCriterion("name", 1)],
