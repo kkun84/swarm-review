@@ -58,7 +58,15 @@ Effectのタグ付きの型は`_tag`で判別するので、この名前は避�
 
 型の上で常に同じ結果になる条件と、不要な`?.`を禁じます。読み手に、起こらない場合を考えさせないためです。
 
+### `ignorePatterns`: `examples`
+
+`examples/`は、レビューを試すためのサンプルで、問題をわざと入れてあります(`as`による決め付け、`await`の無いPromiseなど)。このリポジトリのコードではないので、oxlintでは検査しません。同じ理由で、fallowの`ignorePatterns`とno-commentsの対象からも外しています。Markdownは、他の文書と同じく、rumdl、oxfmt、ja-spaceで検査します。
+
 ## fallow（[.fallowrc.json](../.fallowrc.json)）
+
+### `ignorePatterns`: `examples/**`
+
+oxlintの`ignorePatterns`の`examples`と同じ理由です。サンプルはどこからも読まれないので、外さないと未使用のファイルとして報告されます。
 
 ### `ignoreDependencies`
 
