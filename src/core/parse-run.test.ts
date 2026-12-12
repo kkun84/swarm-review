@@ -49,15 +49,19 @@ oracleProperty(
     model: (run) => ({ ok: true, run }),
     driver: (run, observe) => {
       if (run.kind === "diff") observe("reach", "diff")
+
       if (run.findings.length === 0) observe("reach", "no-findings")
+
       if (run.findings.some((finding) => finding.region.startColumn === undefined)) observe("reach", "partial-region")
       observeOutcome(observe, "parsed", () => parseSarif(renderSarif(run)))
     },
     check: (_run, observations, expected) => {
       const parsed = observations.find((entry) => entry.checkpoint === "parsed")?.value
+
       if (parsed === undefined) {
         return violation("parsed", "読み込みの結果がありません", "round trip")
       }
+
       return differs("parsed", "round trip", parsed, expected) ?? pass
     }
   },
@@ -82,6 +86,7 @@ oracleProperty(
       history: { constructed: "差分" },
       corrupt: (trace, run) => {
         const withoutDiff = run.kind === "diff" ? { ...run, diff: { ...run.diff, pairs: [] } } : run
+
         return trace.map((entry) => (entry.checkpoint === "parsed" ? { ...entry, value: { ok: true, run: withoutDiff } } : entry))
       }
     }
@@ -89,28 +94,36 @@ oracleProperty(
 )
 
 const DELETE = Symbol("delete")
+
 type Key = string | number
 
 const setAt = (value: unknown, path: ReadonlyArray<Key>, replacement: unknown): unknown => {
   const [key, ...rest] = path
+
   if (key === undefined) {
     return replacement
   }
+
   if (Array.isArray(value) && typeof key === "number") {
     const copy: Array<unknown> = value.slice()
     copy[key] = setAt(copy[key], rest, replacement)
+
     return copy
   }
+
   if (isObject(value) && typeof key === "string") {
     const next = setAt(value[key], rest, replacement)
     const { [key]: _removed, ...others } = value
+
     return next === DELETE ? others : { ...others, [key]: next }
   }
+
   return value
 }
 
 const sarifOf = (run: Parameters<typeof renderSarif>[0]): unknown => {
   const parsed: unknown = JSON.parse(renderSarif(run))
+
   return parsed
 }
 
@@ -144,6 +157,7 @@ describe("toSarif", () => {
       files: ["a.c"],
       findings: [{ ...finding(0), criterion: 1 }]
     })
+
     const [sarifRun] = toSarif(run).runs
     expect(sarifRun?.results.map((result) => [result.ruleId, result.ruleIndex])).toStrictEqual([["perf", 1]])
     expect(sarifRun?.artifacts.map((artifact) => artifact.roles)).toStrictEqual([["analysisTarget"]])
@@ -310,10 +324,12 @@ describe("parseSarif の実行の検証", () => {
       ok: false,
       reason: "runs[0].artifacts[1].location.uri: uriが重複しています(snapshot/src/app/main.c)"
     })
+
     const rules = [
       { id: "naming", properties: { reviewRun: { criteriaSnapshot: "criteria/a.md" } } },
       { id: "naming", properties: { reviewRun: { criteriaSnapshot: "criteria/b.md" } } }
     ]
+
     expect(parseEdited(["runs", 0, "tool", "driver", "rules"], rules)).toMatchObject({
       ok: false,
       reason: "runs[0].tool.driver.rules[1].id: idが重複しています(naming)"
@@ -340,6 +356,7 @@ describe("parseSarif の差分の検証", () => {
       statuses: ["added", "unchanged"],
       findings: [finding(1)]
     })
+
     const parsed = parseSarif(renderSarif(diff))
     assert(parsed.ok)
     assert(parsed.run.kind === "diff")
@@ -358,8 +375,10 @@ describe("parseSarif の差分の検証", () => {
 
   it("差分で、同じ変更後のファイルを2つの組が指せば拒み、同じ変更前のファイルは共有を許す", () => {
     const diff = toRun({ kind: "diff", successful: true, criteria: ["naming"], files: ["a.c"], statuses: ["modified"], findings: [] })
+
     const pairs = (value: unknown) =>
       parseSarif(JSON.stringify(setAt(sarifOf(diff), ["runs", 0, "properties", "reviewRun", "pairs"], value)))
+
     expect(
       pairs([
         { status: "modified", before: 0, after: 1 },
@@ -383,6 +402,7 @@ describe("parseSarif の差分の検証", () => {
       statuses: ["renamed", "copied"],
       findings: []
     })
+
     const parsed = parseSarif(renderSarif(diff))
     assert(parsed.ok)
     assert(parsed.run.kind === "diff")
@@ -417,6 +437,7 @@ describe("parseSarif の差分の組", () => {
       statuses: ["added", "deleted"],
       findings: []
     })
+
     const parsed = parseSarif(renderSarif(diff))
     assert(parsed.ok)
     assert(parsed.run.kind === "diff")
@@ -503,6 +524,7 @@ describe("parseSarif の誤りの場所", () => {
   )
 
   const diff = toRun({ kind: "diff", successful: true, criteria: ["naming"], files: ["a.c"], statuses: ["modified"], findings: [] })
+
   const brokenDiff: ReadonlyArray<readonly [ReadonlyArray<Key>, unknown]> = [
     [[...REVIEW_RUN, "before"], DELETE],
     [[...REVIEW_RUN, "before", "path"], 1],
@@ -529,6 +551,7 @@ describe("parseSarif のguidの大文字とツールの版", () => {
     const [first] = sampleRun.findings
     assert(first !== undefined)
     expect(parseEdited(["runs", 0, "results", 0, "guid"], upper)).toMatchObject({ ok: true })
+
     const mixed = {
       ...sampleRun,
       findings: [
@@ -536,6 +559,7 @@ describe("parseSarif のguidの大文字とツールの版", () => {
         { ...first, guid: upper.toLowerCase() }
       ]
     }
+
     expect(parseSarif(renderSarif(mixed))).toMatchObject({
       ok: false,
       reason: `runs[0].results[1].guid: guidが重複しています(${upper.toLowerCase()})`

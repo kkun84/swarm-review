@@ -28,5 +28,6 @@ export const activate = (context: vscode.ExtensionContext): void => {
 export const deactivate = (): Promise<void> | undefined => {
   const runtime = current
   current = undefined
+
   return runtime?.dispose()
 }

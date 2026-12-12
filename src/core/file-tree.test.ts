@@ -16,8 +16,9 @@ const sorted = (names: ReadonlyArray<string>): boolean =>
 
 const ordered = <A>(nodes: ReadonlyArray<TreeNode<A>>): boolean => {
   const kinds = nodes.map((node) => node.kind)
-  const folders = nodes.filter((node) => node.kind === "folder").map((node) => node.name)
-  const files = nodes.filter((node) => node.kind === "file").map((node) => node.name)
+  const folders = nodes.flatMap((node) => (node.kind === "folder" ? [node.name] : []))
+  const files = nodes.flatMap((node) => (node.kind === "file" ? [node.name] : []))
+
   return (
     kinds.lastIndexOf("folder") < Math.max(kinds.indexOf("file"), kinds.lastIndexOf("folder") + 1) &&
     sorted(folders) &&
@@ -56,7 +57,9 @@ oracleProperty(
     model: (entries) => entries.map((entry) => [entry.path, entry.value] as const).toSorted(([, left], [, right]) => left - right),
     driver: (entries, observe) => {
       const folders = entries.map((entry) => entry.path.split("/").slice(0, -1).join("/"))
+
       if (folders.some((folder, at) => folder !== "" && folders.indexOf(folder) !== at)) observe("reach", "shared-folder")
+
       if (folders.includes("") && folders.some((folder) => folder !== "")) observe("reach", "file-beside-folder")
       observeOutcome(observe, "entries", () => flatten(buildTree(entries)).toSorted(([, left], [, right]) => left - right))
       observeOutcome(observe, "ordered", () => ordered(buildTree(entries)))
@@ -93,6 +96,7 @@ describe("buildTree", () => {
       { path: "src/a.c", value: 2 },
       { path: "lib/x.c", value: 3 }
     ])
+
     expect(tree).toStrictEqual([
       { kind: "folder", name: "lib", children: [{ kind: "file", name: "x.c", path: "lib/x.c", value: 3 }] },
       {

@@ -38,6 +38,7 @@ const pathUnder = (value: unknown, prefix: string, path: string): Read<string> =
 const readCriterion = (value: unknown, path: string): Read<ManifestCriterion> =>
   Result.gen(function* () {
     const json = yield* object(value, path)
+
     return {
       id: yield* nonEmptyString(json["id"], `${path}.id`),
       name: yield* string(json["name"], `${path}.name`),
@@ -52,15 +53,18 @@ const readManifest = (json: JsonObject): Read<Manifest> =>
   Result.gen(function* () {
     const tool = yield* object(json["tool"], "tool")
     const kind = yield* oneOf<ReviewKind>(json["kind"], ["paths", "diff"], "kind")
+
     const record: ManifestRecord = {
       runId: yield* nonEmptyString(json["runId"], "runId"),
       startTime: yield* nonEmptyString(json["startTime"], "startTime"),
       tool: { name: yield* nonEmptyString(tool["name"], "tool.name"), version: yield* string(tool["version"], "tool.version") },
       criteria: yield* arrayOf(json["criteria"], "criteria", readCriterion)
     }
+
     if (kind === "diff") {
       return json["targets"] === undefined ? { ...record, kind } : yield* fail("targets", "差分のレビューでは書けません")
     }
+
     return { ...record, kind, targets: yield* arrayOf(json["targets"], "targets", string) }
   })
 

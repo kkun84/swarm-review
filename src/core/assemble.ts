@@ -27,23 +27,31 @@ const rootOf = (subject: Subject, side: DiffSide | undefined): string =>
 export const planSnapshots = (subject: Subject, drafts: ReadonlyArray<FindingDraft>): SnapshotPlan => {
   const changeList = subject.kind === "diff" ? subject.spec.changes : []
   const needs = new Map<string, { readonly location: FileLocation; readonly sources: Array<string> }>()
+
   const need = (location: FileLocation, source: string): string => {
     const snapshot = snapshotPath(location.side, location.path)
     const found = needs.get(snapshot) ?? { location, sources: [] }
     found.sources.push(source)
     needs.set(snapshot, found)
+
     return snapshot
   }
+
   const changes = new Set<number>()
+
   const findingSnapshots = drafts.map((draft) => {
     const snapshot = need(draft.location, draft.source)
     const at = draft.location.side === undefined ? undefined : pairOwning(changeList, draft.location.side, draft.location.path)
+
     if (at !== undefined) changes.add(at)
+
     return snapshot
   })
+
   const changeSnapshots = [...changes].flatMap((at) => {
     const change = changeList[at]
     const source = `${DIFF_FILE}: changes[${at}]`
+
     return change === undefined
       ? []
       : [
@@ -54,12 +62,15 @@ export const planSnapshots = (subject: Subject, drafts: ReadonlyArray<FindingDra
           }
         ]
   })
+
   const ordered = [...needs.keys()].toSorted()
   const indexOf = new Map(ordered.map((snapshot, at) => [snapshot, at]))
   const position = (snapshot: string | null): number | null => (snapshot === null ? null : (indexOf.get(snapshot) ?? null))
+
   return {
     needs: ordered.flatMap((snapshot) => {
       const found = needs.get(snapshot)
+
       return found === undefined
         ? []
         : [
@@ -74,6 +85,7 @@ export const planSnapshots = (subject: Subject, drafts: ReadonlyArray<FindingDra
     findingAt: findingSnapshots.map((snapshot) => indexOf.get(snapshot) ?? 0),
     pairs: changeSnapshots.flatMap((change) => {
       const pair = diffPair(change.status, position(change.before), position(change.after))
+
       return pair === undefined ? [] : [pair]
     })
   }
@@ -98,6 +110,7 @@ export const assemble = ({ manifest, subject, plan, encodings, findings, endTime
     artifactIndex: plan.findingAt[at] ?? 0,
     region: finding.region
   }))
+
   const record = {
     tool: manifest.tool,
     startTime: manifest.startTime,
@@ -107,6 +120,7 @@ export const assemble = ({ manifest, subject, plan, encodings, findings, endTime
     artifacts: plan.needs.map((need, at) => ({ uri: need.snapshot, originalPath: need.location.path, encoding: encodings[at] ?? "utf-8" })),
     findings: assembled
   }
+
   return subject.kind === "diff"
     ? { ...record, kind: "diff", diff: { before: subject.spec.before, after: subject.spec.after, pairs: plan.pairs } }
     : { ...record, kind: "paths", targets: subject.targets }

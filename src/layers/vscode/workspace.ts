@@ -20,6 +20,7 @@ export const folderLayer = (folder: vscode.WorkspaceFolder): Layer.Layer<FileSto
 export const findFolder = (key: string): Effect.Effect<vscode.WorkspaceFolder, NoWorkspaceFolder> =>
   Effect.suspend(() => {
     const folder = workspaceFolders().find((candidate) => candidate.uri.toString() === key)
+
     return folder === undefined ? Effect.fail(new NoWorkspaceFolder()) : Effect.succeed(folder)
   })
 

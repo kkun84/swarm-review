@@ -15,6 +15,8 @@ export type TextProblem = "binary" | "undecodable"
 
 export const textEncoding = (bytes: Uint8Array, encoding?: string): Result.Result<string, TextProblem> => {
   if (isBinary(bytes)) return Result.fail("binary")
+
   if (isUtf8(bytes)) return Result.succeed("utf-8")
+
   return encoding !== undefined && canDecode(bytes, encoding) ? Result.succeed(encoding) : Result.fail("undecodable")
 }

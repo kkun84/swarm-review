@@ -4,8 +4,9 @@ import { renderSarif } from "../core/review-run.ts"
 import { sampleRun } from "../layers/test/runs.ts"
 import { TestFiles, testLayer } from "../layers/test/index.ts"
 import { checkRun, deleteRun, listRuns, readSnapshot } from "./history.ts"
+import { FileAccessFailed, NotARun } from "./errors.ts"
 
-const failureOf = (exit: Exit.Exit<unknown, unknown>): unknown =>
+const failureOf = <A, E>(exit: Exit.Exit<A, E>): E | undefined =>
   Exit.isFailure(exit) ? Option.getOrUndefined(Cause.findErrorOption(exit.cause)) : undefined
 
 const RUN = ".review-history/20261210T090000Z-0001"
@@ -85,7 +86,8 @@ describe("readSnapshot", () => {
   it.effect("実行ディレクトリの外を指すuriは、読みに行かずに拒む", () =>
     Effect.gen(function* () {
       const exit = yield* Effect.exit(readSnapshot(RUN, "../20261211T090000Z-0002/criteria/a.md", "utf-8"))
-      expect(failureOf(exit)).toMatchObject({ _tag: "FileAccessFailed", detail: "実行ディレクトリの外を指しています" })
+      expect(failureOf(exit)).toBeInstanceOf(FileAccessFailed)
+      expect(failureOf(exit)).toMatchObject({ detail: "実行ディレクトリの外を指しています" })
     }).pipe(Effect.provide(testLayer({ files })))
   )
 
@@ -94,14 +96,15 @@ describe("readSnapshot", () => {
     (directory) =>
       Effect.gen(function* () {
         const exit = yield* Effect.exit(readSnapshot(directory, "results.sarif", "utf-8"))
-        expect(failureOf(exit)).toMatchObject({ _tag: "NotARun", directory })
+        expect(failureOf(exit)).toStrictEqual(new NotARun({ directory }))
       }).pipe(Effect.provide(testLayer({ files })))
   )
 
   it.effect("知らない文字コードは、例外にせず型付きのエラーにする", () =>
     Effect.gen(function* () {
       const exit = yield* Effect.exit(readSnapshot(RUN, "snapshot/src/app/main.c", "utf-7"))
-      expect(failureOf(exit)).toMatchObject({ _tag: "FileAccessFailed", detail: "知らない文字コードです(utf-7)" })
+      expect(failureOf(exit)).toBeInstanceOf(FileAccessFailed)
+      expect(failureOf(exit)).toMatchObject({ detail: "知らない文字コードです(utf-7)" })
     }).pipe(Effect.provide(testLayer({ files })))
   )
 })
@@ -119,7 +122,7 @@ describe("deleteRun", () => {
 
   it.effect("ごみ箱を使えなければ失敗し、完全に削除する指定なら消す", () =>
     Effect.gen(function* () {
-      expect(failureOf(yield* Effect.exit(deleteRun(RUN, { trash: true })))).toMatchObject({ _tag: "FileAccessFailed" })
+      expect(failureOf(yield* Effect.exit(deleteRun(RUN, { trash: true })))).toBeInstanceOf(FileAccessFailed)
       yield* deleteRun(RUN, { trash: false })
       const state = yield* (yield* TestFiles).state
       expect([...state.files.keys()].some((path) => path.startsWith(RUN))).toBe(false)
@@ -130,8 +133,9 @@ describe("deleteRun", () => {
   it.effect("履歴フォルダの直下の実行でなければ、何も消さない", () =>
     Effect.gen(function* () {
       for (const directory of ["", "src", ".review-history", "other/20261201T000000Z-0009"]) {
-        expect(failureOf(yield* Effect.exit(deleteRun(directory, { trash: false })))).toMatchObject({ _tag: "NotARun" })
+        expect(failureOf(yield* Effect.exit(deleteRun(directory, { trash: false })))).toBeInstanceOf(NotARun)
       }
+
       expect((yield* (yield* TestFiles).read).size).toBe(Object.keys(files).length)
     }).pipe(Effect.provide(testLayer({ files })))
   )
@@ -141,7 +145,7 @@ describe("checkRun", () => {
   it.effect("履歴フォルダの直下の実行だけを通す", () =>
     Effect.gen(function* () {
       expect(yield* checkRun(RUN)).toBe(RUN)
-      expect(failureOf(yield* Effect.exit(checkRun("src")))).toMatchObject({ _tag: "NotARun", directory: "src" })
+      expect(failureOf(yield* Effect.exit(checkRun("src")))).toStrictEqual(new NotARun({ directory: "src" }))
     }).pipe(Effect.provide(testLayer({ files })))
   )
 })

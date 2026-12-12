@@ -4,6 +4,7 @@ import { parseManifest, renderManifest, type Manifest } from "./manifest.ts"
 
 const json = (value: Manifest): Readonly<Record<string, unknown>> => {
   const parsed: unknown = JSON.parse(renderManifest(value))
+
   return isObject(parsed) ? parsed : {}
 }
 
@@ -16,6 +17,7 @@ const diff: Manifest = {
   tool: { name: "swarm-review", version: "0.1.0" },
   criteria: [{ id: "naming", name: "", snapshot: "criteria/naming.md", findings: ".work/findings/naming.json" }]
 }
+
 const paths: Manifest = { ...diff, kind: "paths", targets: ["src", "/abs/lib", "../shared"] }
 
 describe("manifest", () => {
@@ -56,6 +58,7 @@ describe("manifest の誤りの場所", () => {
   })
 
   const written = json(paths)
+
   const withCriterion = (field: string, value: unknown) => ({
     ...written,
     criteria: [{ id: "naming", name: "", snapshot: "criteria/naming.md", findings: ".work/findings/naming.json", [field]: value }]

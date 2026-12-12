@@ -106,6 +106,7 @@ describe("parseFindings の誤り", () => {
         { file: "m.c", side: "after", startLine: 1, message: "m" },
         { file: "m.c", startLine: 1, message: "m" }
       ])
+
       assert(result.ok)
       expect(result.findings.map((finding) => finding.location.side)).toStrictEqual(["before", "after", "after"])
     })

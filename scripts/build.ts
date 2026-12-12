@@ -26,6 +26,7 @@ const path = (relative: string): string => fileURLToPath(new URL(`../${relative}
 
 const bundle = async (target: Target): Promise<void> => {
   const build = await rolldown({ input: path(target.input), platform: target.platform, external: ["vscode"], logLevel: "warn" })
+
   try {
     const { output } = await build.generate({
       format: target.format,
@@ -33,6 +34,7 @@ const bundle = async (target: Target): Promise<void> => {
       comments: { legal: false },
       codeSplitting: false
     })
+
     await mkdir(path(target.output.replace(/\/[^/]+$/u, "")), { recursive: true })
     await writeFile(path(target.output), output[0].code)
   } finally {
@@ -41,5 +43,7 @@ const bundle = async (target: Target): Promise<void> => {
 }
 
 await rm(path("dist"), { recursive: true, force: true })
+
 await rm(path("skills/swarm-review/scripts"), { recursive: true, force: true })
+
 await Promise.all(targets.map((target) => bundle(target)))

@@ -7,6 +7,10 @@ export interface FolderRuns {
   readonly runs: ReadonlyArray<RunEntry>
 }
 
+export interface Subscription {
+  readonly dispose: () => void
+}
+
 export class RunCache {
   private groups: ReadonlyArray<FolderRuns> = []
   private generation = 0
@@ -18,6 +22,7 @@ export class RunCache {
 
   begin(): number {
     this.generation += 1
+
     return this.generation
   }
 
@@ -25,17 +30,21 @@ export class RunCache {
     if (generation !== this.generation) {
       return
     }
+
     this.groups = groups
+
     for (const listener of this.listeners) listener()
   }
 
   run(folder: string, directory: string): ReviewRun | undefined {
     const entry = this.groups.find((group) => group.folder.key === folder)?.runs.find((candidate) => candidate.directory === directory)
+
     return entry?.status === "complete" ? entry.run : undefined
   }
 
-  onDidChange(listener: () => void): { dispose: () => void } {
+  onDidChange(listener: () => void): Subscription {
     this.listeners.add(listener)
+
     return {
       dispose: () => {
         this.listeners.delete(listener)

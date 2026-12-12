@@ -27,6 +27,7 @@ describe("filesWithFindings", () => {
       statuses: ["modified", "added", "deleted"],
       findings: [finding(0, 1), finding(1, 2), finding(3, 3)]
     })
+
     expect(filesWithFindings(run).map((file) => [file.path, file.pair, file.findings.map((item) => item.region.startLine)])).toStrictEqual([
       ["a.c", 0, [1, 2]],
       ["c.c", 2, [3]]
@@ -42,6 +43,7 @@ describe("filesWithFindings", () => {
       statuses: ["renamed"],
       findings: [finding(0, 1)]
     })
+
     expect(filesWithFindings(run)).toStrictEqual([{ path: "a.c", pair: 0, from: "old/a.c", findings: run.findings }])
   })
 
@@ -54,6 +56,7 @@ describe("filesWithFindings", () => {
       statuses: ["added", "unchanged"],
       findings: [finding(1, 4)]
     })
+
     expect(filesWithFindings(run)).toStrictEqual([{ path: "b.c", artifact: 1, side: "after", findings: run.findings }])
   })
 
@@ -66,9 +69,11 @@ describe("filesWithFindings", () => {
       statuses: ["modified"],
       findings: [finding(0, 1)]
     })
+
     assert(run.kind === "diff")
     const copy = run.findings[0]
     assert(copy !== undefined)
+
     const shared = {
       ...run,
       artifacts: [...run.artifacts, { uri: "snapshot/after/b.c", originalPath: "b.c", encoding: "utf-8" }],
@@ -78,6 +83,7 @@ describe("filesWithFindings", () => {
         pairs: [{ status: "copied" as const, before: 0, after: 2 }, ...run.diff.pairs]
       }
     }
+
     expect(filesWithFindings(shared).map((file) => [file.path, file.pair, file.from])).toStrictEqual([
       ["b.c", 0, "a.c"],
       ["a.c", 1, undefined]
