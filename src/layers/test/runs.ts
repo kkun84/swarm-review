@@ -1,5 +1,6 @@
 import * as fc from "fast-check"
-import type { Artifact, DiffPair, DiffStatus, Region, ReviewKind, ReviewRun } from "../../core/review-run.ts"
+import { isWithin } from "../../core/paths.ts"
+import type { Artifact, DiffInfo, DiffPair, DiffStatus, Region, ReviewKind, ReviewRun } from "../../core/review-run.ts"
 
 export type RawStatus = DiffStatus | "unchanged"
 
@@ -9,6 +10,7 @@ export interface RawRun {
   readonly criteria: ReadonlyArray<string>
   readonly files: ReadonlyArray<string>
   readonly statuses?: ReadonlyArray<RawStatus>
+  readonly versionControl?: boolean
   readonly findings: ReadonlyArray<{
     readonly criterion: number
     readonly file: number
@@ -33,6 +35,7 @@ export const rawRun: fc.Arbitrary<RawRun> = fc.record({
     minLength: 4,
     maxLength: 4
   }),
+  versionControl: fc.boolean(),
   findings: fc.array(
     fc.record({
       criterion: fc.nat(10),
@@ -104,6 +107,18 @@ const layout = (raw: RawRun): Layout => {
   return { artifacts, pairs }
 }
 
+const REPOSITORY = "https://github.com/example/app.git"
+
+const states = (versionControl: boolean): Omit<DiffInfo, "pairs"> =>
+  versionControl
+    ? {
+        before: { path: "v1", label: "v1.0" },
+        after: { path: "v2", label: "main" },
+        beforeRevision: { repositoryUri: REPOSITORY, revisionId: "1111111111111111111111111111111111111111" },
+        afterRevision: { repositoryUri: REPOSITORY, revisionId: "2222222222222222222222222222222222222222", branch: "main" }
+      }
+    : { before: { path: "v1" }, after: { path: "v2", label: "作業ツリー" } }
+
 export const toRun = (raw: RawRun): ReviewRun => {
   const { artifacts, pairs } = layout(raw)
   const findable = artifacts.flatMap((artifact, at) => (artifact.side === "before" ? [] : [at]))
@@ -131,8 +146,8 @@ export const toRun = (raw: RawRun): ReviewRun => {
   }
 
   return raw.kind === "diff"
-    ? { ...record, kind: raw.kind, diff: { before: { path: "v1" }, after: { path: "v2", label: "作業ツリー" }, pairs } }
-    : { ...record, kind: raw.kind, targets: [...new Set(["src", ...raw.files.slice(0, 1)])].toSorted() }
+    ? { ...record, kind: raw.kind, diff: { ...states(raw.versionControl === true), pairs } }
+    : { ...record, kind: raw.kind, targets: ["src", ...raw.files.slice(0, 1).filter((path) => !isWithin(path, "src"))].toSorted() }
 }
 
 export const sampleRun: ReviewRun = toRun({

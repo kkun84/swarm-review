@@ -1,22 +1,49 @@
 import { Array as Arr, Result } from "effect"
-import { array, fail, object, oneOf, optional, parseJson, string, type JsonObject, type Read } from "./json-reader.ts"
+import { array, fail, nonEmptyString, object, oneOf, optional, parseJson, string, type JsonObject, type Read } from "./json-reader.ts"
 import { DIFF_FILE } from "./manifest.ts"
 import { isSafeRelativePath, isWorkspacePath, normalizePath } from "./paths.ts"
-import { DIFF_STATUSES, diffPair, type DiffPairOf, type DiffSide, type DiffState, type DiffStatus } from "./review-run.ts"
+import {
+  DIFF_STATUSES,
+  diffPair,
+  type DiffPairOf,
+  type DiffSide,
+  type DiffState,
+  type DiffStatus,
+  type VersionControl
+} from "./review-run.ts"
 
 export type DiffChange = DiffPairOf<string>
 
 export interface DiffSpec {
   readonly before: DiffState
   readonly after: DiffState
+  readonly beforeRevision?: VersionControl
+  readonly afterRevision?: VersionControl
   readonly changes: ReadonlyArray<DiffChange>
 }
 
 export type DiffSpecResult = { readonly ok: true; readonly spec: DiffSpec } | { readonly ok: false; readonly errors: ReadonlyArray<string> }
 
-const readState = (value: unknown, path: string): Read<DiffState> =>
+export const readVersionControl = (json: JsonObject, path: string): Read<VersionControl> =>
   Result.gen(function* () {
-    const json = yield* object(value, path)
+    const repositoryUri = yield* nonEmptyString(json["repositoryUri"], `${path}.repositoryUri`)
+
+    if (!URL.canParse(repositoryUri)) {
+      return yield* fail(`${path}.repositoryUri`, `絶対URIではありません(${repositoryUri})`)
+    }
+
+    const revisionId = yield* optional(json["revisionId"], (v) => nonEmptyString(v, `${path}.revisionId`))
+    const branch = yield* optional(json["branch"], (v) => nonEmptyString(v, `${path}.branch`))
+
+    return {
+      repositoryUri,
+      ...(revisionId === undefined ? {} : { revisionId }),
+      ...(branch === undefined ? {} : { branch })
+    }
+  })
+
+const readState = (json: JsonObject, path: string): Read<DiffState> =>
+  Result.gen(function* () {
     const text = yield* string(json["path"], `${path}.path`)
     const statePath = normalizePath(text)
 
@@ -73,18 +100,32 @@ const duplicatedAfters = (changes: ReadonlyArray<DiffChange>): ReadonlyArray<str
   )
 }
 
-const readSpec = (
-  json: JsonObject
-): Read<{ readonly before: DiffState; readonly after: DiffState; readonly changes: ReadonlyArray<unknown> }> =>
+const readRevision = (state: JsonObject, path: string): Read<VersionControl | undefined> =>
+  optional(state["versionControl"], (v) =>
+    Result.flatMap(object(v, `${path}.versionControl`), (revision) => readVersionControl(revision, `${path}.versionControl`))
+  )
+
+const readSpec = (json: JsonObject): Read<Omit<DiffSpec, "changes"> & { readonly changes: ReadonlyArray<unknown> }> =>
   Result.gen(function* () {
-    const before = yield* readState(json["before"], "before")
-    const after = yield* readState(json["after"], "after")
+    const beforeJson = yield* object(json["before"], "before")
+    const afterJson = yield* object(json["after"], "after")
+    const before = yield* readState(beforeJson, "before")
+    const after = yield* readState(afterJson, "after")
 
     if (before.path === after.path) {
       return yield* fail("after.path", "変更前と変更後に同じフォルダが書かれています")
     }
 
-    return { before, after, changes: yield* array(json["changes"], "changes") }
+    const beforeRevision = yield* readRevision(beforeJson, "before")
+    const afterRevision = yield* readRevision(afterJson, "after")
+
+    return {
+      before,
+      after,
+      ...(beforeRevision === undefined ? {} : { beforeRevision }),
+      ...(afterRevision === undefined ? {} : { afterRevision }),
+      changes: yield* array(json["changes"], "changes")
+    }
   })
 
 export const parseDiffSpec = (text: string): DiffSpecResult => {
@@ -100,7 +141,5 @@ export const parseDiffSpec = (text: string): DiffSpecResult => {
   const [changes, errors] = Arr.separate(read.success.changes.map((change, at) => readChange(change, `changes[${at}]`)))
   const all = [...errors, ...duplicatedAfters(changes)]
 
-  return all.length > 0
-    ? { ok: false, errors: all }
-    : { ok: true, spec: { before: read.success.before, after: read.success.after, changes } }
+  return all.length > 0 ? { ok: false, errors: all } : { ok: true, spec: { ...read.success, changes } }
 }

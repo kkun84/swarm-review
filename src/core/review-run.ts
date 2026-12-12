@@ -1,4 +1,4 @@
-import { folderUri, pathToUri } from "./paths.ts"
+import { folderUri, isWithin, pathToUri } from "./paths.ts"
 
 export const FORMAT_VERSION = 1
 
@@ -64,6 +64,12 @@ export const pairWithAfter = <A>(pairs: ReadonlyArray<DiffPairOf<A>>, after: A):
   return at === -1 ? undefined : at
 }
 
+export interface VersionControl {
+  readonly repositoryUri: string
+  readonly revisionId?: string
+  readonly branch?: string
+}
+
 export interface DiffState {
   readonly path: string
   readonly label?: string
@@ -72,6 +78,8 @@ export interface DiffState {
 export interface DiffInfo {
   readonly before: DiffState
   readonly after: DiffState
+  readonly beforeRevision?: VersionControl
+  readonly afterRevision?: VersionControl
   readonly pairs: ReadonlyArray<DiffPair>
 }
 
@@ -105,6 +113,7 @@ export type ReviewRun =
   | (RunRecord & { readonly kind: "diff"; readonly diff: DiffInfo })
 
 const SCHEMA_URI = "https://json.schemastore.org/sarif-2.1.0.json"
+const INFORMATION_URI = "https://github.com/kkun84/swarm-review"
 
 const locationOf = (side: DiffSide | undefined, path: string) => ({ uri: pathToUri(path), uriBaseId: baseIdOf(side) })
 
@@ -113,6 +122,23 @@ const stateJson = (state: DiffState) => ({
   uriBaseId: SOURCE_ROOT,
   ...(state.label === undefined ? {} : { description: { text: state.label } })
 })
+
+interface ProvenanceJson extends VersionControl {
+  readonly mappedTo: { readonly uriBaseId: string }
+}
+
+const diffJson = (
+  diff: DiffInfo
+): {
+  readonly originalUriBaseIds: Record<string, ReturnType<typeof stateJson>>
+  readonly versionControlProvenance?: Array<ProvenanceJson>
+} => {
+  const originalUriBaseIds = { [STATE_BASES.before]: stateJson(diff.before), [STATE_BASES.after]: stateJson(diff.after) }
+
+  return diff.afterRevision === undefined
+    ? { originalUriBaseIds }
+    : { originalUriBaseIds, versionControlProvenance: [{ ...diff.afterRevision, mappedTo: { uriBaseId: STATE_BASES.after } }] }
+}
 
 const CHANGE_ROLES = { added: "added", copied: "added", modified: "modified", renamed: "renamed", deleted: "deleted" } as const
 
@@ -137,16 +163,19 @@ const previousOf = (run: ReviewRun, artifact: Artifact, pair: DiffPair | undefin
   return { properties: { reviewRun: { previous: { ...locationOf(source.side, source.path), index: before } } } }
 }
 
-const isTarget = (run: ReviewRun, artifact: Artifact): boolean => run.kind === "paths" && run.targets.includes(artifact.path)
+const isScanned = (run: ReviewRun, artifact: Artifact, pair: DiffPair | undefined): boolean =>
+  run.kind === "paths" ? run.targets.some((target) => isWithin(artifact.path, target)) : pair !== undefined
+
+const scanRole = (run: ReviewRun, artifact: Artifact, pair: DiffPair | undefined, at: number) => {
+  if (isScanned(run, artifact, pair)) return ["analysisTarget" as const]
+
+  return run.findings.some((finding) => finding.artifactIndex === at) ? ["resultFile" as const] : []
+}
 
 const artifactJson = (run: ReviewRun, artifact: Artifact, at: number) => {
   const pair = pairOf(run, artifact, at)
 
-  const roles = [
-    ...(isTarget(run, artifact) ? ["analysisTarget" as const] : []),
-    ...(run.findings.some((finding) => finding.artifactIndex === at) ? ["resultFile" as const] : []),
-    ...(artifact.side === "after" ? [changeRole(pair)] : [])
-  ]
+  const roles = [...scanRole(run, artifact, pair, at), ...(artifact.side === "after" ? [changeRole(pair)] : [])]
 
   return {
     location: locationOf(artifact.side, artifact.path),
@@ -186,6 +215,7 @@ export const toSarif = (run: ReviewRun) => ({
         driver: {
           name: run.tool.name,
           version: run.tool.version,
+          informationUri: INFORMATION_URI,
           rules: run.criteria.map((criterion) => ({
             id: criterion.id,
             name: criterion.name,
@@ -194,9 +224,7 @@ export const toSarif = (run: ReviewRun) => ({
         }
       },
       invocations: [invocationJson(run)],
-      ...(run.kind === "diff"
-        ? { originalUriBaseIds: { [STATE_BASES.before]: stateJson(run.diff.before), [STATE_BASES.after]: stateJson(run.diff.after) } }
-        : {}),
+      ...(run.kind === "diff" ? diffJson(run.diff) : {}),
       columnKind: "utf16CodeUnits" as const,
       artifacts: [...run.artifacts.map((artifact, at) => artifactJson(run, artifact, at)), ...targetArtifacts(run)],
       results: run.findings.map((finding) => {
@@ -221,7 +249,12 @@ export const toSarif = (run: ReviewRun) => ({
           ]
         }
       }),
-      properties: { reviewRun: { formatVersion: FORMAT_VERSION } }
+      properties: {
+        reviewRun: {
+          formatVersion: FORMAT_VERSION,
+          ...(run.kind === "diff" && run.diff.beforeRevision !== undefined ? { baseRevision: run.diff.beforeRevision } : {})
+        }
+      }
     }
   ]
 })

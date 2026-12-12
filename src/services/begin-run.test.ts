@@ -65,13 +65,21 @@ describe("beginRun", () => {
     }).pipe(Effect.provide(testLayer({ files: workspace })))
   )
 
-  it.effect("ファイルとフォルダを混ぜて指定でき、同じものは1つにまとめる", () =>
+  it.effect("ファイルとフォルダを混ぜて指定でき、同じものと他の対象の中にあるものは1つにまとめる", () =>
     Effect.gen(function* () {
       const result = yield* beginRun(
-        options({ subject: { kind: "paths", targets: ["src/app/main.c", "./src/app/main.c", "src", ".", "lib/"] } })
+        options({ subject: { kind: "paths", targets: ["src/app/main.c", "./src/app/main.c", "lib/a.c", "src", "lib/"] } })
       )
 
-      expect(result.manifest).toMatchObject({ kind: "paths", targets: ["src/app/main.c", "src", "", "lib"] })
+      expect(result.manifest).toMatchObject({ kind: "paths", targets: ["src", "lib"] })
+    }).pipe(Effect.provide(testLayer({ files: workspace })))
+  )
+
+  it.effect("ワークスペース全体を対象に含めれば、他の対象はそれにまとめる", () =>
+    Effect.gen(function* () {
+      const result = yield* beginRun(options({ subject: { kind: "paths", targets: ["src", "."] } }))
+
+      expect(result.manifest).toMatchObject({ kind: "paths", targets: [""] })
     }).pipe(Effect.provide(testLayer({ files: workspace })))
   )
 

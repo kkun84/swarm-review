@@ -1,6 +1,6 @@
 import { DateTime, Effect } from "effect"
 import { FINDINGS_DIR, MANIFEST_FILE, renderManifest, type Manifest } from "../core/manifest.ts"
-import { isSafeRelativePath, isWorkspacePath, joinPath, normalizePath } from "../core/paths.ts"
+import { isSafeRelativePath, isWithin, isWorkspacePath, joinPath, normalizePath } from "../core/paths.ts"
 import { runId } from "../core/run-id.ts"
 import { FileAccessFailed, InvalidTarget, type BeginError } from "./errors.ts"
 import { Entropy, FileStore } from "./ports.ts"
@@ -38,7 +38,11 @@ const checkedTargets = Effect.fn("checkedTargets")(function* (targets: ReadonlyA
 
   const missing = yield* Effect.filter(normalized, (path) => Effect.map(store.exists(path), (exists) => !exists))
 
-  return missing.length === 0 ? normalized : yield* new InvalidTarget({ detail: `見つかりません: ${missing.join(", ")}` })
+  if (missing.length > 0) {
+    return yield* new InvalidTarget({ detail: `見つかりません: ${missing.join(", ")}` })
+  }
+
+  return normalized.filter((path) => !normalized.some((other) => other !== path && isWithin(path, other)))
 })
 
 const newRunDirectory = Effect.fn("newRunDirectory")(function* (historyFolder: string, now: Date) {

@@ -51,7 +51,7 @@ node <このスキルのフォルダ>/scripts/swarm-review.mjs begin --criteria 
 
 - `runDirectory`: 実行ディレクトリ
 - `criteria[]`: 観点ごとの`id`、`name`、`file`(観点ファイルのコピー)、`findings`(指摘を書くファイル)
-- `targets`: パスのレビューの対象
+- `targets`: パスのレビューの対象。他の対象の中にある対象は、外側の対象にまとめてある
 - `workDirectory`、`diffFile`: 差分のレビューで、作業に使えるフォルダと、変更の一覧を書くファイル
 
 `ok`が`false`なら、`error`の文に従って直し、実行し直す。終了コードは、成功が0、レビューの準備や指摘ファイルの誤りが1、引数の誤りが2である。どの場合も、出力はJSONである。
@@ -64,8 +64,24 @@ node <このスキルのフォルダ>/scripts/swarm-review.mjs begin --criteria 
 
 ```json
 {
-  "before": { "path": ".review-history/20261211T081300Z-3fa9/.work/before", "label": "main (a1b2c3d)" },
-  "after": { "path": ".", "label": "作業ツリー" },
+  "before": {
+    "path": ".review-history/20261211T081300Z-3fa9/.work/before",
+    "label": "main (a1b2c3d)",
+    "versionControl": {
+      "repositoryUri": "https://github.com/example/app.git",
+      "revisionId": "a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0",
+      "branch": "main"
+    }
+  },
+  "after": {
+    "path": ".review-history/20261211T081300Z-3fa9/.work/after",
+    "label": "feature/rename (e5f6a7b)",
+    "versionControl": {
+      "repositoryUri": "https://github.com/example/app.git",
+      "revisionId": "e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4",
+      "branch": "feature/rename"
+    }
+  },
   "changes": [
     { "status": "modified", "before": "src/app/main.c", "after": "src/app/main.c" },
     { "status": "renamed", "before": "src/app/util.c", "after": "src/lib/util.c" },
@@ -76,6 +92,9 @@ node <このスキルのフォルダ>/scripts/swarm-review.mjs begin --criteria 
 ```
 
 - `before.path`と`after.path`は状態のフォルダ。ワークスペースの中のフォルダを、ワークスペースからの相対パスで書く。`label`は、利用者が見て何と何を比べたか分かる短い名前
+- `versionControl`は、その状態がGitやSVNのリビジョンそのものである時だけ書く。未コミットの変更を含む作業ツリーや、利用者が用意したフォルダには書かない
+  - `repositoryUri`はリポジトリの絶対URI。Gitならリモートの、SVNならリポジトリの根のURLを書く。`git@host:owner/app.git`の形は`ssh://git@host/owner/app.git`に直す。URLに利用者名やトークンが含まれていれば取り除く。リポジトリのURLが分からなければ、`versionControl`ごと省く
+  - `revisionId`は、GitならコミットのIDを省略せずに、SVNならリビジョン番号を書く。`branch`は、ブランチから取り出した時だけ書く
 - `changes[]`の`before`と`after`は、それぞれの状態のフォルダからの相対パス
 - `status`は`added`、`deleted`、`modified`、`renamed`、`copied`のどれか。`added`は`after`だけ、`deleted`は`before`だけ、他は両方を書く
 - 変更前と変更後のどちらかがバイナリのファイルは、一覧に載せない。載せると、その変更に指摘が付いた時に`finish`がスナップショットを取れずに失敗する

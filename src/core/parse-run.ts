@@ -16,7 +16,8 @@ import {
   type JsonObject,
   type Read
 } from "./json-reader.ts"
-import { isWorkspacePath } from "./paths.ts"
+import { readVersionControl } from "./diff-spec.ts"
+import { isWithin, isWorkspacePath } from "./paths.ts"
 import {
   diffPair,
   FORMAT_VERSION,
@@ -30,7 +31,8 @@ import {
   type DiffState,
   type Finding,
   type Region,
-  type ReviewRun
+  type ReviewRun,
+  type VersionControl
 } from "./review-run.ts"
 
 export type ParseResult =
@@ -42,6 +44,7 @@ const UNSAFE = /[\\?#:]/u
 const RUN = "runs[0]"
 const PROPS = `${RUN}.properties.reviewRun`
 const BASES = `${RUN}.originalUriBaseIds`
+const PROVENANCE = `${RUN}.versionControlProvenance`
 const CHANGE_ROLES = ["added", "modified", "renamed"] as const
 
 type ChangeRole = (typeof CHANGE_ROLES)[number]
@@ -386,14 +389,53 @@ const readPair = (artifacts: Artifacts, entry: Entry, at: number): Read<Readonly
 
 const statusOf = (role: ChangeRole, before: number | null) => (role === "added" ? (before === null ? "added" : "copied") : role)
 
+const reviewRunOf = (run: unknown): JsonObject | undefined => {
+  const props = isObject(run) ? run["properties"] : undefined
+  const reviewRun = isObject(props) ? props["reviewRun"] : undefined
+
+  return isObject(reviewRun) ? reviewRun : undefined
+}
+
+const readRevision = (value: unknown, path: string): Read<VersionControl> =>
+  Result.flatMap(object(value, path), (json) => readVersionControl(json, path))
+
+const readRevisionEntry = (value: unknown, path: string): Read<VersionControl> =>
+  Result.gen(function* () {
+    const json = yield* object(value, path)
+    const mappedTo = yield* object(json["mappedTo"], `${path}.mappedTo`)
+
+    if (mappedTo["uri"] !== undefined || mappedTo["uriBaseId"] !== STATE_BASES.after) {
+      return yield* fail(`${path}.mappedTo`, `uriBaseIdが${STATE_BASES.after}で、uriの無いものではありません`)
+    }
+
+    return yield* readRevision(json, path)
+  })
+
+const readAfterRevision = (run: JsonObject): Read<VersionControl | undefined> =>
+  Result.gen(function* () {
+    const [entry, ...rest] = (yield* optional(run["versionControlProvenance"], (v) => array(v, PROVENANCE))) ?? []
+
+    if (rest.length > 0) {
+      return yield* fail(PROVENANCE, "要素は変更後のリビジョンの1つだけです")
+    }
+
+    return entry === undefined ? entry : yield* readRevisionEntry(entry, `${PROVENANCE}[0]`)
+  })
+
 const readDiff = (run: JsonObject, artifacts: Artifacts): Read<DiffInfo> =>
   Result.gen(function* () {
     const bases = yield* object(run["originalUriBaseIds"], BASES)
     const pairs = yield* Result.all(artifacts.entries.map((entry, at) => readPair(artifacts, entry, at)))
+    const before = yield* readState(bases, STATE_BASES.before)
+    const after = yield* readState(bases, STATE_BASES.after)
+    const beforeRevision = yield* optional(reviewRunOf(run)?.["baseRevision"], (v) => readRevision(v, `${PROPS}.baseRevision`))
+    const afterRevision = yield* readAfterRevision(run)
 
     return {
-      before: yield* readState(bases, STATE_BASES.before),
-      after: yield* readState(bases, STATE_BASES.after),
+      before,
+      after,
+      ...(beforeRevision === undefined ? {} : { beforeRevision }),
+      ...(afterRevision === undefined ? {} : { afterRevision }),
       pairs: pairs.flat()
     }
   })
@@ -401,11 +443,11 @@ const readDiff = (run: JsonObject, artifacts: Artifacts): Read<DiffInfo> =>
 const isDiff = (run: JsonObject): boolean =>
   isObject(run["originalUriBaseIds"]) && run["originalUriBaseIds"][STATE_BASES.before] !== undefined
 
-const readTargets = (artifacts: Artifacts): ReadonlyArray<string> =>
-  artifacts.entries
-    .filter((entry) => entry.roles.includes("analysisTarget"))
-    .map((entry) => entry.location.path)
-    .toSorted()
+const readTargets = (artifacts: Artifacts): ReadonlyArray<string> => {
+  const scanned = artifacts.entries.filter((entry) => entry.roles.includes("analysisTarget")).map((entry) => entry.location.path)
+
+  return scanned.filter((path) => !scanned.some((other) => other !== path && isWithin(path, other))).toSorted()
+}
 
 const readRun = (log: JsonObject): Read<ReviewRun> =>
   Result.gen(function* () {
@@ -459,10 +501,8 @@ const readRun = (log: JsonObject): Read<ReviewRun> =>
 const formatVersionOf = (log: unknown): unknown => {
   const runs = isObject(log) ? log["runs"] : undefined
   const run: unknown = Array.isArray(runs) ? runs[0] : undefined
-  const props = isObject(run) ? run["properties"] : undefined
-  const reviewRun = isObject(props) ? props["reviewRun"] : undefined
 
-  return isObject(reviewRun) ? reviewRun["formatVersion"] : undefined
+  return reviewRunOf(run)?.["formatVersion"]
 }
 
 const failed = (reason: string): ParseResult => ({ ok: false, reason, newerFormat: false })

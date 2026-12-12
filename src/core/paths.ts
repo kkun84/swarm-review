@@ -24,6 +24,8 @@ export const joinPath = (...parts: ReadonlyArray<string>): string =>
 
 export const baseName = (path: string): string => path.slice(path.lastIndexOf("/") + 1)
 
+export const isWithin = (path: string, folder: string): boolean => folder === "" || path === folder || path.startsWith(`${folder}/`)
+
 export const isDirectChild = (path: string, parent: string): boolean =>
   path.startsWith(`${parent}/`) && isSafeRelativePath(path) && !path.slice(parent.length + 1).includes("/")
 
