@@ -140,7 +140,7 @@ const manifest: Manifest = {
   kind: "paths",
   startTime: "2026-12-11T08:13:00.000Z",
   historyFolder: ".review-history",
-  targets: ["src"],
+  targets: [{ path: "src", directory: true }],
   tool: { name: "swarm-review", version: "0.1.0" },
   criteria: [{ id: "naming", name: "命名", snapshot: "criteria/naming.md", findings: "findings/naming.jsonl" }]
 }
@@ -156,7 +156,7 @@ const draft = (location: FindingDraft["location"], source = "findings[0]"): Find
 
 describe("planArtifacts", () => {
   it("パスを指定したレビューでは、指摘のあるファイルを、ワークスペースから読んでスナップショットにする", () => {
-    const plan = planArtifacts({ kind: "paths", targets: ["src"] }, [
+    const plan = planArtifacts({ kind: "paths", targets: [{ path: "src", directory: true }] }, [
       draft({ side: undefined, path: "src/b.c" }, "a"),
       draft({ side: undefined, path: "lib/a.c" }, "b"),
       draft({ side: undefined, path: "src/b.c" }, "c")
@@ -240,7 +240,7 @@ describe("planArtifacts", () => {
 
 describe("assemble", () => {
   it("読んだスナップショットの中身を結果に入れ、指摘をその添字につなぐ", () => {
-    const subject: Subject = { kind: "paths", targets: ["src"] }
+    const subject: Subject = { kind: "paths", targets: [{ path: "src", directory: true }] }
     const drafts = [draft({ side: undefined, path: "src/b.c" })]
 
     const plan = planArtifacts(subject, drafts)
@@ -250,22 +250,21 @@ describe("assemble", () => {
       subject,
       plan,
       loaded: plan.needs.map((need) => Object.assign({ contents: "int main(void);\n" }, need)),
-      findings: drafts.map((finding) => Object.assign({ guid: "g0" }, finding)),
-      help: new Map([["naming", "# 命名\n"]]),
+      findings: drafts,
       endTime: "2026-12-11T08:20:00.000Z",
       missing: ["naming"]
     })
 
     expect(run).toStrictEqual({
       kind: "paths",
-      targets: ["src"],
+      targets: [{ path: "src", directory: true }],
       tool: manifest.tool,
       startTime: manifest.startTime,
       endTime: "2026-12-11T08:20:00.000Z",
       successful: false,
-      criteria: [{ id: "naming", name: "命名", help: "# 命名\n", completed: false }],
+      criteria: [{ id: "naming", name: "命名", completed: false }],
       artifacts: [{ side: undefined, path: "src/b.c", contents: "int main(void);\n" }],
-      findings: [{ guid: "g0", criterionId: "naming", level: "error", message: "m", artifactIndex: 0, region: { startLine: 2 } }]
+      findings: [{ criterionId: "naming", level: "error", message: "m", artifactIndex: 0, region: { startLine: 2 } }]
     })
   })
 
@@ -289,8 +288,7 @@ describe("assemble", () => {
       subject,
       plan,
       loaded: plan.needs.map((need) => Object.assign({ contents: "" }, need)),
-      findings: drafts.map((finding) => Object.assign({ guid: "g0" }, finding)),
-      help: new Map(),
+      findings: drafts,
       endTime: "2026-12-11T08:20:00.000Z",
       missing: []
     })

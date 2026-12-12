@@ -77,7 +77,7 @@ describe("filesWithFindings", () => {
     const shared = {
       ...run,
       artifacts: [...run.artifacts, { side: "after" as const, path: "b.c", contents: "" }],
-      findings: [...run.findings, { ...copy, guid: "copy", artifactIndex: 2 }],
+      findings: [...run.findings, { ...copy, artifactIndex: 2 }],
       diff: {
         ...run.diff,
         pairs: [{ status: "copied" as const, before: 0, after: 2 }, ...run.diff.pairs]

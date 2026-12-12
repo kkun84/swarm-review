@@ -53,7 +53,7 @@ describe("beginRun", () => {
           { id: "security/input", name: "入力検証", snapshot: "criteria/security/input.md", findings: "findings/security__input.jsonl" }
         ],
         kind: "paths",
-        targets: ["src"]
+        targets: [{ path: "src", directory: true }]
       })
       expect(text(files, `${WORK}/criteria/security/input.md`)).toBe("# 入力検証\n")
       expect(text(files, `${WORK}/manifest.json`)).toContain(`"runId": "${RUN_ID}"`)
@@ -62,13 +62,19 @@ describe("beginRun", () => {
     }).pipe(Effect.provide(testLayer({ files: workspace })))
   )
 
-  it.effect("ファイルとフォルダを混ぜて指定でき、同じものと他の対象の中にあるものは1つにまとめる", () =>
+  it.effect("ファイルとフォルダを混ぜて指定でき、同じものと他の対象の中にあるものは1つにまとめ、パスの順に並べる", () =>
     Effect.gen(function* () {
       const result = yield* beginRun(
-        options({ subject: { kind: "paths", targets: ["src/app/main.c", "./src/app/main.c", "lib/a.c", "src", "lib/"] } })
+        options({ subject: { kind: "paths", targets: ["src/app/main.c", "./src/app/main.c", "src", "lib/a.c"] } })
       )
 
-      expect(result.manifest).toMatchObject({ kind: "paths", targets: ["src", "lib"] })
+      expect(result.manifest).toMatchObject({
+        kind: "paths",
+        targets: [
+          { path: "lib/a.c", directory: false },
+          { path: "src", directory: true }
+        ]
+      })
     }).pipe(Effect.provide(testLayer({ files: workspace })))
   )
 
@@ -76,7 +82,7 @@ describe("beginRun", () => {
     Effect.gen(function* () {
       const result = yield* beginRun(options({ subject: { kind: "paths", targets: ["src", "."] } }))
 
-      expect(result.manifest).toMatchObject({ kind: "paths", targets: [""] })
+      expect(result.manifest).toMatchObject({ kind: "paths", targets: [{ path: "", directory: true }] })
     }).pipe(Effect.provide(testLayer({ files: workspace })))
   )
 

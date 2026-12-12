@@ -71,7 +71,7 @@ entrypoints ──▶ layers ──▶ services ──▶ core
 
 当てはめた場所は次のとおり。
 
-- 外から入る値: 設定値、`globalState`などの保存データ、コマンドの引数、スナップショットのURIは、EffectのSchemaでdecodeする。結果ファイルと作業状態のJSONは、`core/json-reader.ts`の読み取り関数で読む。`core`を`Schema`に依存させずに保つためと、誤りの場所をJSONのパス(`runs[0].results[3].guid`)で日本語の理由と一緒に返し、エージェントが一度で直せるようにするためである
+- 外から入る値: 設定値、`globalState`などの保存データ、コマンドの引数、スナップショットのURIは、EffectのSchemaでdecodeする。結果ファイルと作業状態のJSONは、`core/json-reader.ts`の読み取り関数で読む。`core`を`Schema`に依存させずに保つためと、誤りの場所をJSONのパス(`runs[0].results[3].ruleIndex`)で日本語の理由と一緒に返し、エージェントが一度で直せるようにするためである
 - 判別共用体: `ReviewRun`と`Manifest`は`kind`で、`DiffPair`は`status`で分かれる。保存形式は文書の形のまま変えず、読む時に共用体へ解析し、型で表せない組み合わせ(`added`なのに変更前のファイルがあるなど)は誤りとして返す
 - 誤りの値: `core`は`Result`を返し、`services`は`Effect.fromResult`で受けて型付きのエラーに移す。複数の誤りを一度に返したい所(指摘ファイルの各指摘)では、誤りを集めてから返す。外の関数が投げる例外は`Result.try`で包む
 - 中核と殻: `begin`は`services/begin-run.ts`が対象の有無を確かめ、観点を写す。`finish`は`services/finish-run.ts`が読み書きし、`core/findings.ts`と`core/diff-spec.ts`が検証をと`core/assemble.ts`がスナップショットの割り振りとまとめを決める

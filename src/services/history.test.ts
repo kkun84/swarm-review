@@ -12,14 +12,14 @@ const failureOf = <A, E>(exit: Exit.Exit<A, E>): E | undefined =>
 const RUN = ".review-history/20261210T090000Z-0001.sarif"
 
 const files = {
-  [RUN]: renderSarif(sampleRun),
+  [RUN]: renderSarif(sampleRun, new Map()),
   ".review-history/20261211T090000Z-0002.sarif.tmp": "{",
   ".review-history/20261209T090000Z-0003.sarif": "{",
   ".review-history/20261208T090000Z-0004.sarif": "unreadable",
-  ".review-history/20261207T090000Z-0005.sarif": JSON.stringify({ runs: [{ properties: { reviewRun: { formatVersion: 2 } } }] }),
-  ".review-history/20261206T090000Z-0006.sarif/x.sarif": renderSarif(sampleRun),
+  ".review-history/20261207T090000Z-0005.sarif": JSON.stringify({ runs: [{}] }),
+  ".review-history/20261206T090000Z-0006.sarif/x.sarif": renderSarif(sampleRun, new Map()),
   ".review-history/stray.txt": "not a run",
-  "other/20261201T000000Z-0009.sarif": renderSarif(sampleRun),
+  "other/20261201T000000Z-0009.sarif": renderSarif(sampleRun, new Map()),
   "secret.txt": "outside"
 }
 
@@ -34,9 +34,8 @@ describe("listRuns", () => {
         ["20261207T090000Z-0005", "invalid"]
       ])
       expect(runs[0]).toMatchObject({ file: RUN, run: { kind: "paths" } })
-      expect(runs[1]).toMatchObject({ newerFormat: false })
-      expect(runs[2]).toMatchObject({ reason: "test", newerFormat: false })
-      expect(runs[3]).toMatchObject({ newerFormat: true })
+      expect(runs[2]).toMatchObject({ reason: "test" })
+      expect(runs[3]).toMatchObject({ reason: "runs[0].tool: オブジェクトではありません" })
     }).pipe(Effect.provide(testLayer({ files, failingPaths: [".review-history/20261208T090000Z-0004.sarif"] })))
   )
 

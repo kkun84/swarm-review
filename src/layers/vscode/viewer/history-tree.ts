@@ -65,7 +65,9 @@ const pathLabel = (path: string): string => (path === "" ? "." : path)
 const stateLabel = (state: DiffState): string => state.label ?? state.revision?.revisionId ?? pathLabel(state.workingTree ?? "")
 
 const subjectLabel = (run: ReviewRun): string =>
-  run.kind === "diff" ? `${stateLabel(run.diff.before)} → ${stateLabel(run.diff.after)}` : run.targets.map(pathLabel).join(", ")
+  run.kind === "diff"
+    ? `${stateLabel(run.diff.before)} → ${stateLabel(run.diff.after)}`
+    : run.targets.map((target) => pathLabel(target.path)).join(", ")
 
 const fileDescription = (value: FileValue): string =>
   [String(value.findings.length), ...(value.from === undefined ? [] : [`← ${value.from}`])].join(" · ")
@@ -103,8 +105,8 @@ const runItem = (folder: FolderRef, entry: RunEntry): vscode.TreeItem => {
   item.id = `${folder.key}#${entry.file}`
 
   if (entry.status === "invalid") {
-    item.description = entry.newerFormat ? vscode.l10n.t("Newer format") : vscode.l10n.t("Could not load")
-    item.tooltip = entry.newerFormat ? vscode.l10n.t("Update Swarm Review to open this review.") : entry.reason
+    item.description = vscode.l10n.t("Could not load")
+    item.tooltip = entry.reason
     item.iconPath = new vscode.ThemeIcon("error")
 
     return item
@@ -165,7 +167,11 @@ const findingItem = (node: Extract<HistoryNode, { kind: "finding" }>): vscode.Tr
   item.description = vscode.l10n.t("line {0}", node.finding.region.startLine)
   item.tooltip = new vscode.MarkdownString().appendText(node.finding.message)
   item.iconPath = new vscode.ThemeIcon(levelIcon[node.finding.level])
-  item.command = { command: OPEN_COMMAND, title: vscode.l10n.t("Open"), arguments: [{ ...node.target, finding: node.finding.guid }] }
+  item.command = {
+    command: OPEN_COMMAND,
+    title: vscode.l10n.t("Open"),
+    arguments: [{ ...node.target, finding: node.entry.run.findings.indexOf(node.finding) }]
+  }
 
   return item
 }
