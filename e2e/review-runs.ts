@@ -45,11 +45,20 @@ const listFiles = async (folder: string): Promise<ReadonlyArray<string>> => {
   return nested.flat()
 }
 
+interface DiffJson {
+  readonly before: { readonly path: string; readonly label: string }
+  readonly after: { readonly path: string; readonly label?: string }
+  readonly changes: ReadonlyArray<{ readonly status: string; readonly before?: string; readonly after?: string }>
+}
+
 export interface ReviewInput {
   readonly files: Readonly<Record<string, string>>
   readonly begin: ReadonlyArray<string>
   readonly findings: Readonly<Record<string, ReadonlyArray<unknown>>>
-  readonly diff?: unknown
+  readonly diff?: {
+    readonly before: Readonly<Record<string, string>>
+    readonly spec: (before: string) => DiffJson
+  }
 }
 
 export const reviewedWorkspace = async (input: ReviewInput): Promise<Readonly<Record<string, string>>> => {
@@ -59,6 +68,7 @@ export const reviewedWorkspace = async (input: ReviewInput): Promise<Readonly<Re
     await writeFiles(root, input.files)
     const run = (args: ReadonlyArray<string>): string => execFileSync(process.execPath, [script, ...args], { cwd: root, encoding: "utf8" })
     const begun = begunOf(run(["begin", ...input.begin]))
+    const before = `${begun.runDirectory}/.work/before`
     await writeFiles(root, {
       ...Object.fromEntries(
         Object.entries(input.findings).map(([criterion, findings]) => [
@@ -66,7 +76,12 @@ export const reviewedWorkspace = async (input: ReviewInput): Promise<Readonly<Re
           JSON.stringify({ criterion, findings })
         ])
       ),
-      ...(input.diff === undefined ? {} : { [`${begun.runDirectory}/.work/diff.json`]: JSON.stringify(input.diff) })
+      ...(input.diff === undefined
+        ? {}
+        : {
+            ...Object.fromEntries(Object.entries(input.diff.before).map(([path, text]) => [`${before}/${path}`, text])),
+            [`${begun.runDirectory}/.work/diff.json`]: JSON.stringify(input.diff.spec(before))
+          })
     })
     run(["finish", begun.runDirectory])
     const paths = await listFiles(root)

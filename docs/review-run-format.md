@@ -59,6 +59,7 @@
 | `invocations[0].executionSuccessful`                       | 真偽値                      | 必須               |                        |
 | `invocations[0].toolExecutionNotifications`                | 配列                        | 任意               | 全ての観点を終えている |
 | `originalUriBaseIds.BEFORE`、`AFTER`                       | 状態のフォルダ              | 差分では必須       |                        |
+| `originalUriBaseIds.BEFORE.description.text`               | 空でない文字列              | 差分では必須       |                        |
 | `versionControlProvenance`                                 | 要素が0か1つの配列          | 任意               | 空の配列               |
 | `versionControlProvenance[0].repositoryUri`                | 絶対URI                     | 要素があれば必須   |                        |
 | `versionControlProvenance[0].revisionId`、`branch`         | 空でない文字列              | 任意               |                        |
@@ -297,7 +298,9 @@ SARIFの`region`とVS Codeの`Range`の変換は、行と列からそれぞれ1�
 }
 ```
 
-- `originalUriBaseIds`の`BEFORE`と`AFTER`は、比べた2つの状態。`uri`はレビューした時のフォルダのワークスペースからの相対パスに`/`を付けたもので、`uriBaseId`は`%SRCROOT%`。ワークスペースそのものは`./`。`description.text`は人が読むための名前で、省略できる
+- `originalUriBaseIds`の`BEFORE`と`AFTER`は、比べた2つの状態。`uri`はレビューした時のフォルダのワークスペースからの相対パスに`/`を付けたもので、`uriBaseId`は`%SRCROOT%`。ワークスペースそのものは`./`。`description.text`は人が読むための名前
+- 変更前(`BEFORE`)はGitのコミットかSVNのリビジョンで、`description.text`にそのコミットかリビジョンを書く(`main (a1b2c3d)`、`r1234`など)。SARIF 2.1.0の3.24.6節は、`added`などの`roles`を、基準の時点(baseline time)からの変化として定めている。時点の無い2つのフォルダは比べない
+- 変更後(`AFTER`)はコミットかリビジョンか作業ツリーで、`description.text`は省略できる
 - `versionControlProvenance`は、変更後の状態がGitやSVNのリビジョンそのものである時に、そのリビジョンを1要素だけ書く。SARIFでは、この項目はレビューしたファイルのリビジョンを表す(SARIF 2.1.0の3.14.13)。変更前の状態は、変更の種類を決める基準でレビューの対象ではないので書かない。`mappedTo.uriBaseId`は`AFTER`で、変更後の状態のフォルダがリポジトリの根に当たる。`repositoryUri`はリポジトリの絶対URI、`revisionId`はコミットのIDやSVNのリビジョン番号、`branch`はブランチ名。未コミットの変更を含む作業ツリーのようにリビジョンで表せない時と、リポジトリの分からない時は、`versionControlProvenance`そのものを省く
 - `properties.reviewRun.baseRevision`は、変更前の状態がGitやSVNのリビジョンそのものである時に、そのリビジョンを`repositoryUri`、`revisionId`、`branch`で書く。各項目の意味は`versionControlProvenance`と同じ。リビジョンで表せない時と、リポジトリの分からない時は省く
 - 全ての`artifacts`の`uriBaseId`は`BEFORE`か`AFTER`である

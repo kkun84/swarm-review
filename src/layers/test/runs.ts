@@ -117,7 +117,7 @@ const states = (versionControl: boolean): Omit<DiffInfo, "pairs"> =>
         beforeRevision: { repositoryUri: REPOSITORY, revisionId: "1111111111111111111111111111111111111111" },
         afterRevision: { repositoryUri: REPOSITORY, revisionId: "2222222222222222222222222222222222222222", branch: "main" }
       }
-    : { before: { path: "v1" }, after: { path: "v2", label: "作業ツリー" } }
+    : { before: { path: "v1", label: "main" }, after: { path: "v2", label: "作業ツリー" } }
 
 export const toRun = (raw: RawRun): ReviewRun => {
   const { artifacts, pairs } = layout(raw)

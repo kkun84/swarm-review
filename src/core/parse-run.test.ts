@@ -216,7 +216,7 @@ describe("toSarif", () => {
 
     const [sarifRun] = toSarif(diff).runs
     expect(sarifRun?.originalUriBaseIds).toStrictEqual({
-      BEFORE: { uri: "v1/", uriBaseId: "%SRCROOT%" },
+      BEFORE: { uri: "v1/", uriBaseId: "%SRCROOT%", description: { text: "main" } },
       AFTER: { uri: "v2/", uriBaseId: "%SRCROOT%", description: { text: "作業ツリー" } }
     })
     expect(sarifRun?.artifacts.map((artifact) => [artifact.location.uriBaseId, artifact.location.uri, artifact.roles])).toStrictEqual([
@@ -595,7 +595,7 @@ describe("parseSarif の差分の組", () => {
     assert(parsed.ok)
     assert(parsed.run.kind === "diff")
     expect(parsed.run.diff).toStrictEqual({
-      before: { path: "v1" },
+      before: { path: "v1", label: "main" },
       after: { path: "v2", label: "作業ツリー" },
       pairs: [
         { status: "renamed", before: 0, after: 1 },
@@ -666,6 +666,15 @@ describe("parseSarif の差分の組", () => {
     const result = parseSarif(JSON.stringify(setAt(withoutLevel, ["runs", 0, "results", 0, "message"], { text: "本文" })))
     assert(result.ok)
     expect(result.run.findings[0]).toMatchObject({ level: "warning", message: "本文" })
+  })
+})
+
+describe("parseSarif の差分の変更前", () => {
+  it("差分で、変更前のコミットかリビジョンが無ければ拒む", () => {
+    expect(edited(renamedDiff, ["runs", 0, "originalUriBaseIds", "BEFORE", "description"], DELETE)).toMatchObject({
+      ok: false,
+      reason: "runs[0].originalUriBaseIds.BEFORE.description.text: 変更前のコミットかリビジョンがありません"
+    })
   })
 })
 
@@ -815,6 +824,8 @@ describe("parseSarif の誤りの場所", () => {
     [[...BASES, "BEFORE", "uri"], "v1"],
     [[...BASES, "BEFORE", "uri"], "../v1/"],
     [[...BASES, "BEFORE", "uriBaseId"], DELETE],
+    [[...BASES, "BEFORE", "description", "text"], DELETE],
+    [[...BASES, "BEFORE", "description", "text"], ""],
     [[...BASES, "AFTER", "description"], "作業ツリー"],
     [[...BASES, "AFTER", "description", "text"], 1],
     [

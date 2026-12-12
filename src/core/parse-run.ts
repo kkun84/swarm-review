@@ -28,6 +28,7 @@ import {
   type DiffInfo,
   type DiffPair,
   type DiffSide,
+  type DiffBaseline,
   type DiffState,
   type Finding,
   type Region,
@@ -344,6 +345,13 @@ const readState = (bases: JsonObject, name: string): Read<DiffState> =>
     return label === undefined ? { path: folder } : { path: folder, label }
   })
 
+const readBaseline = (bases: JsonObject): Read<DiffBaseline> =>
+  Result.flatMap(readState(bases, STATE_BASES.before), (state) =>
+    state.label === undefined || state.label === ""
+      ? fail(`${BASES}.${STATE_BASES.before}.description.text`, "変更前のコミットかリビジョンがありません")
+      : Result.succeed({ path: state.path, label: state.label })
+  )
+
 const beforeOf = (artifacts: Artifacts, entry: Entry, path: string): Read<number | null> =>
   entry.previous === undefined
     ? Result.succeed(null)
@@ -426,7 +434,7 @@ const readDiff = (run: JsonObject, artifacts: Artifacts): Read<DiffInfo> =>
   Result.gen(function* () {
     const bases = yield* object(run["originalUriBaseIds"], BASES)
     const pairs = yield* Result.all(artifacts.entries.map((entry, at) => readPair(artifacts, entry, at)))
-    const before = yield* readState(bases, STATE_BASES.before)
+    const before = yield* readBaseline(bases)
     const after = yield* readState(bases, STATE_BASES.after)
     const beforeRevision = yield* optional(reviewRunOf(run)?.["baseRevision"], (v) => readRevision(v, `${PROPS}.baseRevision`))
     const afterRevision = yield* readAfterRevision(run)

@@ -6,6 +6,7 @@ import {
   DIFF_STATUSES,
   diffPair,
   type DiffPairOf,
+  type DiffBaseline,
   type DiffSide,
   type DiffState,
   type DiffStatus,
@@ -15,7 +16,7 @@ import {
 export type DiffChange = DiffPairOf<string>
 
 export interface DiffSpec {
-  readonly before: DiffState
+  readonly before: DiffBaseline
   readonly after: DiffState
   readonly beforeRevision?: VersionControl
   readonly afterRevision?: VersionControl
@@ -100,16 +101,37 @@ const duplicatedAfters = (changes: ReadonlyArray<DiffChange>): ReadonlyArray<str
   )
 }
 
+const readBaseline = (json: JsonObject, workDirectory: string): Read<DiffBaseline> =>
+  Result.gen(function* () {
+    const state = yield* readState(json, "before")
+
+    if (!state.path.startsWith(`${workDirectory}/`)) {
+      return yield* fail(
+        "before.path",
+        `変更前は、コミットかリビジョンを${workDirectory}の中に取り出したフォルダを書いてください(${state.path === "" ? "." : state.path})`
+      )
+    }
+
+    if (state.label === undefined) {
+      return yield* fail("before.label", "変更前のコミットかリビジョンを書いてください")
+    }
+
+    return { path: state.path, label: state.label }
+  })
+
 const readRevision = (state: JsonObject, path: string): Read<VersionControl | undefined> =>
   optional(state["versionControl"], (v) =>
     Result.flatMap(object(v, `${path}.versionControl`), (revision) => readVersionControl(revision, `${path}.versionControl`))
   )
 
-const readSpec = (json: JsonObject): Read<Omit<DiffSpec, "changes"> & { readonly changes: ReadonlyArray<unknown> }> =>
+const readSpec = (
+  json: JsonObject,
+  workDirectory: string
+): Read<Omit<DiffSpec, "changes"> & { readonly changes: ReadonlyArray<unknown> }> =>
   Result.gen(function* () {
     const beforeJson = yield* object(json["before"], "before")
     const afterJson = yield* object(json["after"], "after")
-    const before = yield* readState(beforeJson, "before")
+    const before = yield* readBaseline(beforeJson, workDirectory)
     const after = yield* readState(afterJson, "after")
 
     if (before.path === after.path) {
@@ -128,10 +150,10 @@ const readSpec = (json: JsonObject): Read<Omit<DiffSpec, "changes"> & { readonly
     }
   })
 
-export const parseDiffSpec = (text: string): DiffSpecResult => {
+export const parseDiffSpec = (text: string, workDirectory: string): DiffSpecResult => {
   const read = Result.flatMap(
     Result.flatMap(parseJson(text, DIFF_FILE), (json) => object(json, DIFF_FILE)),
-    readSpec
+    (json) => readSpec(json, workDirectory)
   )
 
   if (Result.isFailure(read)) {
