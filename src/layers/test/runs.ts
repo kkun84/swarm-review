@@ -10,7 +10,7 @@ export interface RawRun {
   readonly criteria: ReadonlyArray<string>
   readonly files: ReadonlyArray<string>
   readonly statuses?: ReadonlyArray<RawStatus>
-  readonly versionControl?: boolean
+  readonly afterRevision?: boolean
   readonly findings: ReadonlyArray<{
     readonly criterion: number
     readonly file: number
@@ -35,7 +35,7 @@ export const rawRun: fc.Arbitrary<RawRun> = fc.record({
     minLength: 4,
     maxLength: 4
   }),
-  versionControl: fc.boolean(),
+  afterRevision: fc.boolean(),
   findings: fc.array(
     fc.record({
       criterion: fc.nat(10),
@@ -109,15 +109,25 @@ const layout = (raw: RawRun): Layout => {
 
 const REPOSITORY = "https://github.com/example/app.git"
 
-const states = (versionControl: boolean): Omit<DiffInfo, "pairs"> =>
-  versionControl
+const WORK = ".review-history/20261211T081300Z-3fa9/.work"
+
+const BEFORE = {
+  path: `${WORK}/before`,
+  label: "v1.0",
+  revision: { repositoryUri: REPOSITORY, revisionId: "1111111111111111111111111111111111111111" }
+}
+
+const states = (afterRevision: boolean): Omit<DiffInfo, "pairs"> =>
+  afterRevision
     ? {
-        before: { path: "v1", label: "v1.0" },
-        after: { path: "v2", label: "main" },
-        beforeRevision: { repositoryUri: REPOSITORY, revisionId: "1111111111111111111111111111111111111111" },
-        afterRevision: { repositoryUri: REPOSITORY, revisionId: "2222222222222222222222222222222222222222", branch: "main" }
+        before: BEFORE,
+        after: {
+          path: `${WORK}/after`,
+          label: "main",
+          revision: { repositoryUri: REPOSITORY, revisionId: "2222222222222222222222222222222222222222", branch: "main" }
+        }
       }
-    : { before: { path: "v1", label: "main" }, after: { path: "v2", label: "作業ツリー" } }
+    : { before: BEFORE, after: { path: "", label: "作業ツリー" } }
 
 export const toRun = (raw: RawRun): ReviewRun => {
   const { artifacts, pairs } = layout(raw)
@@ -146,7 +156,7 @@ export const toRun = (raw: RawRun): ReviewRun => {
   }
 
   return raw.kind === "diff"
-    ? { ...record, kind: raw.kind, diff: { ...states(raw.versionControl === true), pairs } }
+    ? { ...record, kind: raw.kind, diff: { ...states(raw.afterRevision === true), pairs } }
     : { ...record, kind: raw.kind, targets: ["src", ...raw.files.slice(0, 1).filter((path) => !isWithin(path, "src"))].toSorted() }
 }
 

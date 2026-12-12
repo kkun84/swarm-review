@@ -24,11 +24,11 @@ const diffRun = await reviewedWorkspace({
   begin: ["--criteria", "review-criteria", "--diff"],
   diff: {
     before: { "mod.c": "int old;\n" },
-    spec: (before) => ({
-      before: { path: before, label: "main" },
-      after: { path: "v2" },
+    spec: {
+      before: { repositoryUri: "https://github.com/example/app.git", revisionId: "a1b2c3d", label: "main" },
+      after: { workingTree: "v2" },
       changes: [{ status: "modified", before: "mod.c", after: "mod.c" }]
-    })
+    }
   },
   findings: {
     naming: [{ file: "mod.c", startLine: 1, message: "renamedの意味が広い。" }],

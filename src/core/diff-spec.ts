@@ -1,7 +1,7 @@
 import { Array as Arr, Result } from "effect"
 import { array, fail, nonEmptyString, object, oneOf, optional, parseJson, string, type JsonObject, type Read } from "./json-reader.ts"
-import { DIFF_FILE } from "./manifest.ts"
-import { isSafeRelativePath, isWorkspacePath, normalizePath } from "./paths.ts"
+import { AFTER_DIR, BEFORE_DIR, DIFF_FILE } from "./manifest.ts"
+import { isSafeRelativePath, isWorkspacePath, joinPath, normalizePath } from "./paths.ts"
 import {
   DIFF_STATUSES,
   diffPair,
@@ -10,7 +10,7 @@ import {
   type DiffSide,
   type DiffState,
   type DiffStatus,
-  type VersionControl
+  type Revision
 } from "./review-run.ts"
 
 export type DiffChange = DiffPairOf<string>
@@ -18,14 +18,12 @@ export type DiffChange = DiffPairOf<string>
 export interface DiffSpec {
   readonly before: DiffBaseline
   readonly after: DiffState
-  readonly beforeRevision?: VersionControl
-  readonly afterRevision?: VersionControl
   readonly changes: ReadonlyArray<DiffChange>
 }
 
 export type DiffSpecResult = { readonly ok: true; readonly spec: DiffSpec } | { readonly ok: false; readonly errors: ReadonlyArray<string> }
 
-export const readVersionControl = (json: JsonObject, path: string): Read<VersionControl> =>
+export const readRevision = (json: JsonObject, path: string): Read<Revision> =>
   Result.gen(function* () {
     const repositoryUri = yield* nonEmptyString(json["repositoryUri"], `${path}.repositoryUri`)
 
@@ -33,28 +31,45 @@ export const readVersionControl = (json: JsonObject, path: string): Read<Version
       return yield* fail(`${path}.repositoryUri`, `絶対URIではありません(${repositoryUri})`)
     }
 
-    const revisionId = yield* optional(json["revisionId"], (v) => nonEmptyString(v, `${path}.revisionId`))
+    const revisionId = yield* nonEmptyString(json["revisionId"], `${path}.revisionId`)
     const branch = yield* optional(json["branch"], (v) => nonEmptyString(v, `${path}.branch`))
 
-    return {
-      repositoryUri,
-      ...(revisionId === undefined ? {} : { revisionId }),
-      ...(branch === undefined ? {} : { branch })
-    }
+    return { repositoryUri, revisionId, ...(branch === undefined ? {} : { branch }) }
   })
 
-const readState = (json: JsonObject, path: string): Read<DiffState> =>
-  Result.gen(function* () {
-    const text = yield* string(json["path"], `${path}.path`)
-    const statePath = normalizePath(text)
+const readLabel = (json: JsonObject, path: string): Read<{ readonly label?: string }> =>
+  Result.map(
+    optional(json["label"], (v) => string(v, `${path}.label`)),
+    (label) => (label === undefined || label === "" ? {} : { label })
+  )
 
-    if (!isWorkspacePath(statePath)) {
-      return yield* fail(`${path}.path`, `ワークスペースの中のフォルダを相対パスで書いてください(${text})`)
+const readWorkingTree = (value: unknown, path: string): Read<string> =>
+  Result.flatMap(string(value, path), (text) => {
+    const folder = normalizePath(text)
+
+    return isWorkspacePath(folder) ? Result.succeed(folder) : fail(path, `ワークスペースの中のフォルダを相対パスで書いてください(${text})`)
+  })
+
+const readBefore = (json: JsonObject, folder: string): Read<DiffBaseline> =>
+  Result.gen(function* () {
+    const revision = yield* readRevision(json, "before")
+
+    return { path: folder, ...(yield* readLabel(json, "before")), revision }
+  })
+
+const readAfter = (json: JsonObject, folder: string): Read<DiffState> =>
+  Result.gen(function* () {
+    const label = yield* readLabel(json, "after")
+
+    if (json["workingTree"] === undefined) {
+      return { path: folder, ...label, revision: yield* readRevision(json, "after") }
     }
 
-    const label = yield* optional(json["label"], (v) => string(v, `${path}.label`))
+    if (json["revisionId"] !== undefined) {
+      return yield* fail("after", "workingTreeとrevisionIdは、どちらか一方だけを書きます")
+    }
 
-    return label === undefined || label === "" ? { path: statePath } : { path: statePath, label }
+    return { path: yield* readWorkingTree(json["workingTree"], "after.workingTree"), ...label }
   })
 
 const filePath = (value: unknown, path: string): Read<string | null> =>
@@ -101,59 +116,18 @@ const duplicatedAfters = (changes: ReadonlyArray<DiffChange>): ReadonlyArray<str
   )
 }
 
-const readBaseline = (json: JsonObject, workDirectory: string): Read<DiffBaseline> =>
+const readSpec = (json: JsonObject, runDirectory: string): Read<Omit<DiffSpec, "changes"> & { readonly changes: ReadonlyArray<unknown> }> =>
   Result.gen(function* () {
-    const state = yield* readState(json, "before")
+    const before = yield* readBefore(yield* object(json["before"], "before"), joinPath(runDirectory, BEFORE_DIR))
+    const after = yield* readAfter(yield* object(json["after"], "after"), joinPath(runDirectory, AFTER_DIR))
 
-    if (!state.path.startsWith(`${workDirectory}/`)) {
-      return yield* fail(
-        "before.path",
-        `変更前は、コミットかリビジョンを${workDirectory}の中に取り出したフォルダを書いてください(${state.path === "" ? "." : state.path})`
-      )
-    }
-
-    if (state.label === undefined) {
-      return yield* fail("before.label", "変更前のコミットかリビジョンを書いてください")
-    }
-
-    return { path: state.path, label: state.label }
+    return { before, after, changes: yield* array(json["changes"], "changes") }
   })
 
-const readRevision = (state: JsonObject, path: string): Read<VersionControl | undefined> =>
-  optional(state["versionControl"], (v) =>
-    Result.flatMap(object(v, `${path}.versionControl`), (revision) => readVersionControl(revision, `${path}.versionControl`))
-  )
-
-const readSpec = (
-  json: JsonObject,
-  workDirectory: string
-): Read<Omit<DiffSpec, "changes"> & { readonly changes: ReadonlyArray<unknown> }> =>
-  Result.gen(function* () {
-    const beforeJson = yield* object(json["before"], "before")
-    const afterJson = yield* object(json["after"], "after")
-    const before = yield* readBaseline(beforeJson, workDirectory)
-    const after = yield* readState(afterJson, "after")
-
-    if (before.path === after.path) {
-      return yield* fail("after.path", "変更前と変更後に同じフォルダが書かれています")
-    }
-
-    const beforeRevision = yield* readRevision(beforeJson, "before")
-    const afterRevision = yield* readRevision(afterJson, "after")
-
-    return {
-      before,
-      after,
-      ...(beforeRevision === undefined ? {} : { beforeRevision }),
-      ...(afterRevision === undefined ? {} : { afterRevision }),
-      changes: yield* array(json["changes"], "changes")
-    }
-  })
-
-export const parseDiffSpec = (text: string, workDirectory: string): DiffSpecResult => {
+export const parseDiffSpec = (text: string, runDirectory: string): DiffSpecResult => {
   const read = Result.flatMap(
     Result.flatMap(parseJson(text, DIFF_FILE), (json) => object(json, DIFF_FILE)),
-    (json) => readSpec(json, workDirectory)
+    (json) => readSpec(json, runDirectory)
   )
 
   if (Result.isFailure(read)) {

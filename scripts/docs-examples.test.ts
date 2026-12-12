@@ -58,7 +58,7 @@ describe("文書の例", () => {
     expect(
       parseDiffSpec(
         jsonBlockAfter("skills/swarm-review/SKILL.md", "`diffFile`に、次の形のJSONを書く"),
-        ".review-history/20261211T081300Z-3fa9/.work"
+        ".review-history/20261211T081300Z-3fa9"
       )
     ).toMatchObject({ ok: true })
   })
