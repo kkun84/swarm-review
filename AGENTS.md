@@ -58,6 +58,9 @@ guide doesn't cover, search through the source code in `node_modules/effect/src`
 
 ## 道具では止められない決まり
 
+- 変更するときは、今の作りに継ぎ足さず、目的に合う形へ根本から作り直します。古い作りとの互換のためのコードや、移行のための分岐は残しません
+- 作りを変えたら、古い作りのためだけにあったコード、テスト、文書、設定を同じ変更で消します
+- コードは、今ある機能と今起きている問題のためだけに書きます
 - `results.sarif`の形を変えたら、`docs/review-run-format.md`も同じ変更で直します。他の道具がこの文書に従って書くためです。最初のリリースまでは、読めなくなる変更(項目の削除、意味の変更)でも`formatVersion`を1のままにします。リリースの後は、読めなくなる変更で`formatVersion`を上げます。項目を足すだけなら上げません
 - スキルの指摘ファイル(`.work/findings`)と変更の一覧(`.work/diff.json`)の形を変えたら、`skills/swarm-review/SKILL.md`も直します
 - `src/entrypoints`には、`activate`とコマンドの登録だけを書きます
