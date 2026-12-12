@@ -8,7 +8,7 @@ const WORKING_TREE = { workingTree: "." }
 const spec = (changes: ReadonlyArray<unknown>, before: unknown = BEFORE, after: unknown = WORKING_TREE): string =>
   JSON.stringify({ before, after, changes })
 
-const parse = (text: string) => parseDiffSpec(text, "r")
+const parse = (text: string) => parseDiffSpec(text, "/tmp/w")
 
 describe("parseDiffSpec", () => {
   it("状態と変更を読み、パスの書き方の揺れを揃える", () => {
@@ -28,8 +28,9 @@ describe("parseDiffSpec", () => {
     ).toStrictEqual({
       ok: true,
       spec: {
-        before: { path: "r/.work/before", revision: { repositoryUri: REPOSITORY, revisionId: "a1b2c3d" } },
-        after: { path: "app" },
+        before: { revision: { repositoryUri: REPOSITORY, revisionId: "a1b2c3d" } },
+        after: { workingTree: "app" },
+        folders: { before: "/tmp/w/before", after: "app" },
         changes: [
           { status: "modified", before: "src/a.c", after: "src/a.c" },
           { status: "renamed", before: "old.c", after: "lib/new.c" },
@@ -83,27 +84,27 @@ describe("parseDiffSpec", () => {
 })
 
 describe("parseDiffSpec の変更前と変更後", () => {
-  it("変更前はリビジョンとして読み、取り出す先はbeginが決めた.work/beforeにする", () => {
+  it("変更前はリビジョンとして読み、取り出す先は作業フォルダのbeforeにする", () => {
     expect(parse(spec([]))).toStrictEqual({
       ok: true,
       spec: {
-        before: {
-          path: "r/.work/before",
-          label: "main (a1b2c3d)",
-          revision: { repositoryUri: REPOSITORY, revisionId: "a1b2c3d", branch: "main" }
-        },
-        after: { path: "" },
+        before: { label: "main (a1b2c3d)", revision: { repositoryUri: REPOSITORY, revisionId: "a1b2c3d", branch: "main" } },
+        after: { workingTree: "" },
+        folders: { before: "/tmp/w/before", after: "" },
         changes: []
       }
     })
   })
 
-  it("変更後のリビジョンは.work/afterに取り出したものとして読む", () => {
+  it("変更後のリビジョンは作業フォルダのafterに取り出したものとして読む", () => {
     const after = { repositoryUri: REPOSITORY, revisionId: "e5f6a7b", label: "feature" }
 
     expect(parse(spec([], BEFORE, after))).toMatchObject({
       ok: true,
-      spec: { after: { path: "r/.work/after", label: "feature", revision: { repositoryUri: REPOSITORY, revisionId: "e5f6a7b" } } }
+      spec: {
+        after: { label: "feature", revision: { repositoryUri: REPOSITORY, revisionId: "e5f6a7b" } },
+        folders: { before: "/tmp/w/before", after: "/tmp/w/after" }
+      }
     })
   })
 
@@ -145,7 +146,7 @@ describe("parseDiffSpec の変更前と変更後", () => {
 
   it("JSONでないか、変更の一覧が無ければ拒む", () => {
     expect([parse("[]"), parse(JSON.stringify({ before: BEFORE, after: WORKING_TREE }))]).toStrictEqual([
-      { ok: false, errors: [expect.stringMatching(/^\.work\/diff\.json: /u)] },
+      { ok: false, errors: [expect.stringMatching(/^diff\.json: /u)] },
       { ok: false, errors: [expect.stringMatching(/^changes: /u)] }
     ])
   })

@@ -1,7 +1,8 @@
-import { isAbsolute, relative } from "node:path"
+import { isAbsolute, normalize, relative, resolve } from "node:path"
 import { parseArgs } from "node:util"
 import { Cause, Effect, Exit, Match, Option } from "effect"
-import { AFTER_DIR, BEFORE_DIR, DIFF_FILE, WORK_DIR } from "../../core/manifest.ts"
+import { AFTER_DIR, BEFORE_DIR, DIFF_FILE } from "../../core/manifest.ts"
+import { normalizePath } from "../../core/paths.ts"
 import { beginRun } from "../../services/begin-run.ts"
 import type { BeginError, FinishError } from "../../services/errors.ts"
 import { finishRun, type FinishResult } from "../../services/finish-run.ts"
@@ -11,7 +12,7 @@ import { nodeFileStoreLayer } from "./file-store.ts"
 const USAGE = `使い方:
   swarm-review.mjs begin --criteria <観点フォルダ> [--history <履歴フォルダ>] <ファイルかフォルダ...>
   swarm-review.mjs begin --criteria <観点フォルダ> [--history <履歴フォルダ>] --diff
-  swarm-review.mjs finish [--partial] <実行ディレクトリ>`
+  swarm-review.mjs finish [--partial] <作業フォルダ>`
 
 const EXIT_FAILED = 1
 const EXIT_USAGE = 2
@@ -24,7 +25,7 @@ const explain = Match.type<BeginError | FinishError>().pipe(
     InvalidCriteria: (error) => `指摘ファイルの名前が重なる観点があります。観点ファイルの名前を変えてください: ${error.paths.join(", ")}`,
     InvalidTarget: (error) => error.detail,
     InvalidManifest: (error) =>
-      `${error.runDirectory}の作業状態を読めません。beginが出力したrunDirectoryを指定してください: ${error.detail}`,
+      `${error.workDirectory}の作業状態を読めません。beginが出力したworkDirectoryを指定してください: ${error.detail}`,
     InvalidFindings: (error) =>
       [
         "指摘ファイルか変更の一覧に誤りがあります。直してからもう一度finishを実行してください:",
@@ -39,16 +40,11 @@ const explain = Match.type<BeginError | FinishError>().pipe(
 type BeginOutput = {
   readonly ok: true
   readonly kind: "paths" | "diff"
-  readonly runDirectory: string
+  readonly workDirectory: string
   readonly criteria: ReadonlyArray<{ readonly id: string; readonly name: string; readonly file: string; readonly findings: string }>
 } & (
   | { readonly targets: ReadonlyArray<string> }
-  | {
-      readonly workDirectory: string
-      readonly beforeDirectory: string
-      readonly afterDirectory: string
-      readonly diffFile: string
-    }
+  | { readonly beforeDirectory: string; readonly afterDirectory: string; readonly diffFile: string }
 )
 
 type CliOutput = { readonly ok: false; readonly error: string } | BeginOutput | ({ readonly ok: true } & FinishResult)
@@ -110,37 +106,36 @@ const begin = (
     tool: { name: "swarm-review", version }
   }).pipe(Effect.provide(layer))
 
-  return run(effect, ({ runDirectory, manifest }) => ({
-    ok: true,
-    kind: manifest.kind,
-    runDirectory,
-    ...(manifest.kind === "diff"
-      ? {
-          workDirectory: `${runDirectory}/${WORK_DIR}`,
-          beforeDirectory: `${runDirectory}/${BEFORE_DIR}`,
-          afterDirectory: `${runDirectory}/${AFTER_DIR}`,
-          diffFile: `${runDirectory}/${DIFF_FILE}`
-        }
-      : { targets: manifest.targets }),
-    criteria: manifest.criteria.map((criterion) => ({
-      id: criterion.id,
-      name: criterion.name,
-      file: `${runDirectory}/${criterion.snapshot}`,
-      findings: `${runDirectory}/${criterion.findings}`
-    }))
-  }))
+  return run(effect, ({ workDirectory, manifest }) => {
+    const inWork = (path: string): string => normalize(`${workDirectory}/${path}`)
+
+    return {
+      ok: true,
+      kind: manifest.kind,
+      workDirectory: normalize(workDirectory),
+      ...(manifest.kind === "diff"
+        ? { beforeDirectory: inWork(BEFORE_DIR), afterDirectory: inWork(AFTER_DIR), diffFile: inWork(DIFF_FILE) }
+        : { targets: manifest.targets }),
+      criteria: manifest.criteria.map((criterion) => ({
+        id: criterion.id,
+        name: criterion.name,
+        file: inWork(criterion.snapshot),
+        findings: inWork(criterion.findings)
+      }))
+    }
+  })
 }
 
 const finish = ({ values, positionals }: Parsed, layer: ReturnType<typeof nodeFileStoreLayer>, cwd: string): Promise<CliResult> => {
   const [given, ...extra] = positionals
 
   if (given === undefined || extra.length > 0) {
-    return usage("finishには実行ディレクトリを1つだけ指定してください")
+    return usage("finishには作業フォルダを1つだけ指定してください")
   }
 
-  const runDirectory = fromCwd(cwd, given)
+  const workDirectory = normalizePath(resolve(cwd, given))
 
-  return run(finishRun({ runDirectory, partial: values.partial }).pipe(Effect.provide(layer)), (result) => ({ ok: true, ...result }))
+  return run(finishRun({ workDirectory, partial: values.partial }).pipe(Effect.provide(layer)), (result) => ({ ok: true, ...result }))
 }
 
 export const main = (argv: ReadonlyArray<string>, cwd: string, version: string): Promise<CliResult> => {

@@ -6,7 +6,8 @@ import { beginRun, type BeginOptions } from "./begin-run.ts"
 import { FileAccessFailed, InvalidCriteria, InvalidTarget, NoCriteria } from "./errors.ts"
 
 const START = Date.UTC(2026, 11, 11, 8, 13, 0)
-const RUN = ".review-history/20261211T081300Z-0001"
+const RUN_ID = "20261211T081300Z-0001"
+const WORK = "/tmp/swarm-review-1"
 
 const workspace: TestOptions["files"] = {
   "review-criteria/naming.md": "# 命名規則\n",
@@ -35,33 +36,29 @@ const failureOf = <A, E>(exit: Exit.Exit<A, E>): E | undefined =>
   Exit.isFailure(exit) ? Option.getOrUndefined(Cause.findErrorOption(exit.cause)) : undefined
 
 describe("beginRun", () => {
-  it.effect("観点を写し、作業状態を置く。対象のファイルは写さない", () =>
+  it.effect("一時フォルダに観点を写し、作業状態を置く。履歴フォルダには何も書かない", () =>
     Effect.gen(function* () {
       yield* TestClock.setTime(START)
       const result = yield* beginRun(options({}))
       const files = yield* (yield* TestFiles).read
 
-      expect(result.runDirectory).toBe(RUN)
+      expect(result.workDirectory).toBe(WORK)
       expect(result.manifest).toStrictEqual({
-        runId: "20261211T081300Z-0001",
+        runId: RUN_ID,
         startTime: "2026-12-11T08:13:00.000Z",
+        historyFolder: ".review-history",
         tool: { name: "swarm-review", version: "0.1.0" },
         criteria: [
-          { id: "naming", name: "命名規則", snapshot: ".work/criteria/naming.md", findings: ".work/findings/naming.json" },
-          {
-            id: "security/input",
-            name: "入力検証",
-            snapshot: ".work/criteria/security/input.md",
-            findings: ".work/findings/security__input.json"
-          }
+          { id: "naming", name: "命名規則", snapshot: "criteria/naming.md", findings: "findings/naming.jsonl" },
+          { id: "security/input", name: "入力検証", snapshot: "criteria/security/input.md", findings: "findings/security__input.jsonl" }
         ],
         kind: "paths",
         targets: ["src"]
       })
-      expect(text(files, `${RUN}/.work/criteria/security/input.md`)).toBe("# 入力検証\n")
-      expect(text(files, `${RUN}/.work/manifest.json`)).toContain('"runId": "20261211T081300Z-0001"')
-      expect([...files.keys()].some((path) => path.startsWith(`${RUN}/snapshot`))).toBe(false)
-      expect((yield* (yield* TestFiles).state).directories.has(`${RUN}/.work/findings`)).toBe(true)
+      expect(text(files, `${WORK}/criteria/security/input.md`)).toBe("# 入力検証\n")
+      expect(text(files, `${WORK}/manifest.json`)).toContain(`"runId": "${RUN_ID}"`)
+      expect([...files.keys()].some((path) => path.startsWith(".review-history"))).toBe(false)
+      expect((yield* (yield* TestFiles).state).directories.has(`${WORK}/findings`)).toBe(true)
     }).pipe(Effect.provide(testLayer({ files: workspace })))
   )
 
@@ -83,24 +80,24 @@ describe("beginRun", () => {
     }).pipe(Effect.provide(testLayer({ files: workspace })))
   )
 
-  it.effect("差分では、比べる状態を決めずに実行ディレクトリを作る", () =>
+  it.effect("差分では、比べる状態を決めずに作業フォルダを作る", () =>
     Effect.gen(function* () {
       yield* TestClock.setTime(START)
       const result = yield* beginRun(options({ subject: { kind: "diff" } }))
       expect(result.manifest).toMatchObject({ kind: "diff" })
       expect("targets" in result.manifest).toBe(false)
-      expect((yield* (yield* TestFiles).state).directories.has(`${RUN}/.work/findings`)).toBe(true)
+      expect((yield* (yield* TestFiles).state).directories.has(`${WORK}/findings`)).toBe(true)
     }).pipe(Effect.provide(testLayer({ files: workspace })))
   )
 })
 
-describe("beginRun の実行IDと観点の場所", () => {
+describe("beginRun の実行ID", () => {
   it.effect("同じ秒の実行IDが既にあれば、別の乱数で作り直す", () =>
     Effect.gen(function* () {
       yield* TestClock.setTime(START)
       const result = yield* beginRun(options({}))
-      expect(result.runDirectory).toBe(".review-history/20261211T081300Z-0203")
-    }).pipe(Effect.provide(testLayer({ files: { ...workspace, [`${RUN}/results.sarif`]: "{}" } })))
+      expect(result.manifest.runId).toBe("20261211T081300Z-0203")
+    }).pipe(Effect.provide(testLayer({ files: { ...workspace, [`.review-history/${RUN_ID}.sarif`]: "{}" } })))
   )
 
   it.effect("実行IDを何度作り直しても空きが無ければ、あきらめて失敗する", () =>
@@ -109,16 +106,7 @@ describe("beginRun の実行IDと観点の場所", () => {
       const failed = yield* Effect.exit(beginRun(options({})))
       expect(failureOf(failed)).toBeInstanceOf(FileAccessFailed)
       expect(failureOf(failed)).toMatchObject({ path: ".review-history" })
-    }).pipe(Effect.provide(testLayer({ files: { ...workspace, [`${RUN}/results.sarif`]: "{}" }, entropy: [0, 1] })))
-  )
-
-  it.effect("履歴フォルダが観点フォルダの中にあっても、過去の実行の観点のコピーを観点にしない", () =>
-    Effect.gen(function* () {
-      const result = yield* beginRun(options({ historyFolder: "review-criteria/history" }))
-      expect(result.manifest.criteria.map((criterion) => criterion.id)).toStrictEqual(["naming", "security/input"])
-    }).pipe(
-      Effect.provide(testLayer({ files: { ...workspace, "review-criteria/history/20261210T000000Z-0000/criteria/old.md": "# 古い\n" } }))
-    )
+    }).pipe(Effect.provide(testLayer({ files: { ...workspace, [`.review-history/${RUN_ID}.sarif`]: "{}" }, entropy: [0, 1] })))
   )
 })
 
@@ -189,21 +177,20 @@ describe("beginRun の観点とパスの検証", () => {
   )
 })
 
-const runOf = (attempt: number): string =>
-  `.review-history/20261211T081300Z-${(2 * attempt * 256 + 2 * attempt + 1).toString(16).padStart(4, "0")}`
+const runOf = (attempt: number): string => `20261211T081300Z-${(2 * attempt * 256 + 2 * attempt + 1).toString(16).padStart(4, "0")}`
 
 const occupied = (count: number): TestOptions["files"] =>
-  Object.fromEntries(Array.from({ length: count }, (_, attempt) => [`${runOf(attempt)}/results.sarif`, "{}"]))
+  Object.fromEntries(Array.from({ length: count }, (_, attempt) => [`.review-history/${runOf(attempt)}.sarif`, "{}"]))
 
 describe("beginRun の実行IDの作り直し", () => {
   it.effect("実行IDは16回まで作り直し、16回とも埋まっていればあきらめる", () =>
     Effect.gen(function* () {
       yield* TestClock.setTime(START)
       const lastTry = yield* beginRun(options({})).pipe(Effect.provide(testLayer({ files: { ...workspace, ...occupied(15) } })))
-      expect(lastTry.runDirectory).toBe(runOf(15))
+      expect(lastTry.manifest.runId).toBe(runOf(15))
       const failed = yield* Effect.exit(beginRun(options({})).pipe(Effect.provide(testLayer({ files: { ...workspace, ...occupied(16) } }))))
       expect(failureOf(failed)).toBeInstanceOf(FileAccessFailed)
-      expect(failureOf(failed)).toMatchObject({ detail: "新しい実行ディレクトリの名前を決められませんでした" })
+      expect(failureOf(failed)).toMatchObject({ detail: "新しい実行IDを決められませんでした" })
     })
   )
 })

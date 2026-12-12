@@ -9,35 +9,35 @@ import { FileAccessFailed, NotARun } from "./errors.ts"
 const failureOf = <A, E>(exit: Exit.Exit<A, E>): E | undefined =>
   Exit.isFailure(exit) ? Option.getOrUndefined(Cause.findErrorOption(exit.cause)) : undefined
 
-const RUN = ".review-history/20261210T090000Z-0001"
+const RUN = ".review-history/20261210T090000Z-0001.sarif"
 
 const files = {
-  [`${RUN}/results.sarif`]: renderSarif(sampleRun),
-  ".review-history/20261211T090000Z-0002/criteria/a.md": "# a\n",
-  ".review-history/20261209T090000Z-0003/results.sarif": "{",
-  ".review-history/20261208T090000Z-0004/results.sarif": "unreadable",
-  ".review-history/20261207T090000Z-0005/results.sarif": JSON.stringify({ runs: [{ properties: { reviewRun: { formatVersion: 2 } } }] }),
+  [RUN]: renderSarif(sampleRun),
+  ".review-history/20261211T090000Z-0002.sarif.tmp": "{",
+  ".review-history/20261209T090000Z-0003.sarif": "{",
+  ".review-history/20261208T090000Z-0004.sarif": "unreadable",
+  ".review-history/20261207T090000Z-0005.sarif": JSON.stringify({ runs: [{ properties: { reviewRun: { formatVersion: 2 } } }] }),
+  ".review-history/20261206T090000Z-0006.sarif/x.sarif": renderSarif(sampleRun),
   ".review-history/stray.txt": "not a run",
-  "other/20261201T000000Z-0009/results.sarif": renderSarif(sampleRun),
+  "other/20261201T000000Z-0009.sarif": renderSarif(sampleRun),
   "secret.txt": "outside"
 }
 
 describe("listRuns", () => {
-  it.effect("実行を新しい順に読み、未完成と読めない実行も挙げる", () =>
+  it.effect("履歴フォルダの直下の.sarifを新しい順に読み、読めない実行も挙げる", () =>
     Effect.gen(function* () {
       const runs = yield* listRuns()
       expect(runs.map((run) => [run.id, run.status])).toStrictEqual([
-        ["20261211T090000Z-0002", "incomplete"],
         ["20261210T090000Z-0001", "complete"],
         ["20261209T090000Z-0003", "invalid"],
         ["20261208T090000Z-0004", "invalid"],
         ["20261207T090000Z-0005", "invalid"]
       ])
-      expect(runs[1]).toMatchObject({ directory: RUN, run: { kind: "paths" } })
-      expect(runs[2]).toMatchObject({ newerFormat: false })
-      expect(runs[3]).toMatchObject({ reason: "test", newerFormat: false })
-      expect(runs[4]).toMatchObject({ newerFormat: true })
-    }).pipe(Effect.provide(testLayer({ files, failingPaths: [".review-history/20261208T090000Z-0004/results.sarif"] })))
+      expect(runs[0]).toMatchObject({ file: RUN, run: { kind: "paths" } })
+      expect(runs[1]).toMatchObject({ newerFormat: false })
+      expect(runs[2]).toMatchObject({ reason: "test", newerFormat: false })
+      expect(runs[3]).toMatchObject({ newerFormat: true })
+    }).pipe(Effect.provide(testLayer({ files, failingPaths: [".review-history/20261208T090000Z-0004.sarif"] })))
   )
 
   it.effect("履歴フォルダの並びによらず、新しい順に並べる", () =>
@@ -52,10 +52,10 @@ describe("listRuns", () => {
       Effect.provide(
         testLayer({
           files: {
-            ".review-history/20261210T090000Z-0003/.work/manifest.json": "{}",
-            ".review-history/20261208T090000Z-0001/.work/manifest.json": "{}",
-            ".review-history/20261211T090000Z-0004/.work/manifest.json": "{}",
-            ".review-history/20261209T090000Z-0002/.work/manifest.json": "{}"
+            ".review-history/20261210T090000Z-0003.sarif": "{}",
+            ".review-history/20261208T090000Z-0001.sarif": "{}",
+            ".review-history/20261211T090000Z-0004.sarif": "{}",
+            ".review-history/20261209T090000Z-0002.sarif": "{}"
           }
         })
       )
@@ -64,7 +64,7 @@ describe("listRuns", () => {
 
   it.effect("設定の履歴フォルダを読む", () =>
     Effect.gen(function* () {
-      expect((yield* listRuns()).map((run) => [run.directory, run.status])).toStrictEqual([["other/20261201T000000Z-0009", "complete"]])
+      expect((yield* listRuns()).map((run) => [run.file, run.status])).toStrictEqual([["other/20261201T000000Z-0009.sarif", "complete"]])
     }).pipe(Effect.provide(testLayer({ files, settings: { historyFolder: "other" } })))
   )
 
@@ -76,41 +76,49 @@ describe("listRuns", () => {
 })
 
 describe("readSnapshot", () => {
-  it.effect("results.sarifのartifactsから、uriの合うファイルの中身を読む", () =>
+  it.effect("結果のartifactsから、uriの合うファイルの中身を読む", () =>
     Effect.gen(function* () {
       expect(yield* readSnapshot(RUN, "snapshot/src/app/main.c")).toBe(contentsOf("src/app/main.c"))
     }).pipe(Effect.provide(testLayer({ files })))
   )
 
   it.effect.each([
-    { directory: RUN, uri: "snapshot/none.c", detail: "artifactsにsnapshot/none.cがありません" },
-    { directory: ".review-history/20261211T090000Z-0002", uri: "snapshot/a.c", detail: "results.sarifがありません" },
-    { directory: ".review-history/20261207T090000Z-0005", uri: "snapshot/a.c", detail: "新しい形式です(formatVersion 2)" }
-  ])("読めない中身($uri in $directory)は、理由を添えて失敗する", ({ directory, uri, detail }) =>
+    { file: RUN, uri: "snapshot/none.c", detail: "artifactsにsnapshot/none.cがありません" },
+    { file: ".review-history/20261211T090000Z-0002.sarif", uri: "snapshot/a.c", detail: "not found" },
+    { file: ".review-history/20261207T090000Z-0005.sarif", uri: "snapshot/a.c", detail: "新しい形式です(formatVersion 2)" }
+  ])("読めない中身($uri in $file)は、理由を添えて失敗する", ({ file, uri, detail }) =>
     Effect.gen(function* () {
-      const failure = failureOf(yield* Effect.exit(readSnapshot(directory, uri)))
+      const failure = failureOf(yield* Effect.exit(readSnapshot(file, uri)))
       expect(failure).toBeInstanceOf(FileAccessFailed)
-      expect(failure).toMatchObject({ path: `${directory}/results.sarif`, detail })
+      expect(failure).toMatchObject({ path: file, detail })
     }).pipe(Effect.provide(testLayer({ files })))
   )
 
-  it.effect.each(["", "secret.txt", ".review-history", ".review-history/../other", "other/20261201T000000Z-0009", `${RUN}/snapshot`])(
-    "履歴フォルダの直下の実行でないディレクトリ(%s)は読まない",
-    (directory) =>
-      Effect.gen(function* () {
-        const exit = yield* Effect.exit(readSnapshot(directory, "results.sarif"))
-        expect(failureOf(exit)).toStrictEqual(new NotARun({ directory }))
-      }).pipe(Effect.provide(testLayer({ files })))
+  it.effect.each([
+    "",
+    "secret.txt",
+    ".review-history",
+    ".review-history/stray.txt",
+    ".review-history/../other/20261201T000000Z-0009.sarif",
+    "other/20261201T000000Z-0009.sarif",
+    ".review-history/20261211T090000Z-0002.sarif.tmp",
+    ".review-history/.sarif",
+    ".review-history/20261206T090000Z-0006.sarif/x.sarif"
+  ])("履歴フォルダの直下の結果でないもの(%s)は読まない", (file) =>
+    Effect.gen(function* () {
+      const exit = yield* Effect.exit(readSnapshot(file, "snapshot/a.c"))
+      expect(failureOf(exit)).toStrictEqual(new NotARun({ file }))
+    }).pipe(Effect.provide(testLayer({ files })))
   )
 })
 
 describe("deleteRun", () => {
-  it.effect("実行ディレクトリを中身ごとごみ箱に移す", () =>
+  it.effect("結果のファイルをごみ箱に移す", () =>
     Effect.gen(function* () {
       yield* deleteRun(RUN, { trash: true })
       const state = yield* (yield* TestFiles).state
-      expect([...state.files.keys()].some((path) => path.startsWith(RUN))).toBe(false)
-      expect([...state.files.keys()]).toContain(".review-history/20261211T090000Z-0002/criteria/a.md")
+      expect(state.files.has(RUN)).toBe(false)
+      expect(state.files.size).toBe(Object.keys(files).length - 1)
       expect(state.trashed).toStrictEqual([RUN])
     }).pipe(Effect.provide(testLayer({ files })))
   )
@@ -120,15 +128,15 @@ describe("deleteRun", () => {
       expect(failureOf(yield* Effect.exit(deleteRun(RUN, { trash: true })))).toBeInstanceOf(FileAccessFailed)
       yield* deleteRun(RUN, { trash: false })
       const state = yield* (yield* TestFiles).state
-      expect([...state.files.keys()].some((path) => path.startsWith(RUN))).toBe(false)
+      expect(state.files.has(RUN)).toBe(false)
       expect(state.trashed).toStrictEqual([])
     }).pipe(Effect.provide(testLayer({ files, trashUnavailable: true })))
   )
 
-  it.effect("履歴フォルダの直下の実行でなければ、何も消さない", () =>
+  it.effect("履歴フォルダの直下の結果でなければ、何も消さない", () =>
     Effect.gen(function* () {
-      for (const directory of ["", "src", ".review-history", "other/20261201T000000Z-0009"]) {
-        expect(failureOf(yield* Effect.exit(deleteRun(directory, { trash: false })))).toBeInstanceOf(NotARun)
+      for (const file of ["", "src", ".review-history", ".review-history/stray.txt", "other/20261201T000000Z-0009.sarif"]) {
+        expect(failureOf(yield* Effect.exit(deleteRun(file, { trash: false })))).toBeInstanceOf(NotARun)
       }
 
       expect((yield* (yield* TestFiles).read).size).toBe(Object.keys(files).length)
@@ -137,10 +145,10 @@ describe("deleteRun", () => {
 })
 
 describe("checkRun", () => {
-  it.effect("履歴フォルダの直下の実行だけを通す", () =>
+  it.effect("履歴フォルダの直下の結果だけを通す", () =>
     Effect.gen(function* () {
       expect(yield* checkRun(RUN)).toBe(RUN)
-      expect(failureOf(yield* Effect.exit(checkRun("src")))).toStrictEqual(new NotARun({ directory: "src" }))
+      expect(failureOf(yield* Effect.exit(checkRun("src")))).toStrictEqual(new NotARun({ file: "src" }))
     }).pipe(Effect.provide(testLayer({ files })))
   )
 })

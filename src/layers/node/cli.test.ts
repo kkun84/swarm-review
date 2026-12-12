@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import { access, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { afterEach, assert, beforeEach, describe, expect, it } from "vitest"
@@ -6,6 +6,12 @@ import { parseSarif } from "../../core/parse-run.ts"
 import { main } from "./cli.ts"
 
 let root = ""
+
+const exists = (path: string): Promise<boolean> =>
+  access(path).then(
+    () => true,
+    () => false
+  )
 
 const write = async (files: Readonly<Record<string, string | Uint8Array>>): Promise<void> => {
   await Promise.all(
@@ -22,11 +28,11 @@ const begun = async (...argv: ReadonlyArray<string>) => {
   const result = await cli("begin", ...argv)
   const output = result.output
 
-  if (!("runDirectory" in output)) {
+  if (!("workDirectory" in output)) {
     throw new TypeError(JSON.stringify(output))
   }
 
-  return { ...result, runDirectory: output.runDirectory, output }
+  return { ...result, workDirectory: output.workDirectory, findings: join(output.workDirectory, "findings/naming.jsonl"), output }
 }
 
 beforeEach(async () => {
@@ -50,48 +56,59 @@ describe("main", () => {
     }
   })
 
-  it("ワークスペース全体(.)をレビューした実行は、読み手が読める", async () => {
-    await write({ ".review-history/20261210T000000Z-0000/snapshot/x.c": "old\n" })
+  it("ワークスペース全体(.)をレビューした実行は、読み手が読め、作業フォルダは消える", async () => {
+    await write({ ".review-history/20261210T000000Z-0000.sarif": "{}" })
     const started = await begun("--criteria", "rc", ".")
     expect(started.output).toMatchObject({ ok: true, kind: "paths", targets: [""] })
-    await writeFile(
-      join(root, started.runDirectory, ".work/findings/naming.json"),
-      JSON.stringify({ criterion: "naming", findings: [{ file: "src/a.c", startLine: 1, message: "m" }] })
-    )
-    expect((await cli("finish", started.runDirectory)).exitCode).toBe(0)
-    const parsed = parseSarif(await readFile(join(root, started.runDirectory, "results.sarif"), "utf8"))
-    expect(parsed.ok).toBe(true)
+    expect(started.workDirectory.startsWith(tmpdir())).toBe(true)
+    expect(started.output.criteria).toStrictEqual([
+      { id: "naming", name: "命名", file: join(started.workDirectory, "criteria/naming.md"), findings: started.findings }
+    ])
+    await writeFile(started.findings, `${JSON.stringify({ file: "src/a.c", startLine: 1, message: "m" })}\n`)
+    const finished = await cli("finish", started.workDirectory)
+    expect(finished).toMatchObject({ exitCode: 0, output: { ok: true, findings: 1 } })
+    assert("resultFile" in finished.output)
+    expect(finished.output.resultFile).toMatch(/^\.review-history\/\d{8}T\d{6}Z-[0-9a-f]{4}\.sarif$/u)
+    expect(parseSarif(await readFile(join(root, finished.output.resultFile), "utf8")).ok).toBe(true)
+    expect(await exists(started.workDirectory)).toBe(false)
   })
 
   it("差分では、beginが示したフォルダに取り出した変更前のリビジョンと比べられる", async () => {
     const started = await begun("--criteria", "rc", "--diff")
+    const { workDirectory } = started
     expect(started.output).toMatchObject({
       ok: true,
       kind: "diff",
-      workDirectory: `${started.runDirectory}/.work`,
-      beforeDirectory: `${started.runDirectory}/.work/before`,
-      afterDirectory: `${started.runDirectory}/.work/after`,
-      diffFile: `${started.runDirectory}/.work/diff.json`
+      beforeDirectory: join(workDirectory, "before"),
+      afterDirectory: join(workDirectory, "after"),
+      diffFile: join(workDirectory, "diff.json")
     })
-    await write({
-      [`${started.runDirectory}/.work/before/a.c`]: "int b;\n",
-      [`${started.runDirectory}/.work/diff.json`]: JSON.stringify({
+    await mkdir(join(workDirectory, "before"))
+    await writeFile(join(workDirectory, "before/a.c"), "int b;\n")
+    await writeFile(
+      join(workDirectory, "diff.json"),
+      JSON.stringify({
         before: { repositoryUri: "https://github.com/example/app.git", revisionId: "a1b2c3d", label: "main" },
         after: { workingTree: "src", label: "作業ツリー" },
         changes: [{ status: "modified", before: "a.c", after: "a.c" }]
-      }),
-      [`${started.runDirectory}/.work/findings/naming.json`]: JSON.stringify({
-        criterion: "naming",
-        findings: [{ file: "a.c", startLine: 1, message: "m" }]
       })
-    })
-    expect(await cli("finish", started.runDirectory)).toMatchObject({ exitCode: 0, output: { ok: true, findings: 1 } })
-    const parsed = parseSarif(await readFile(join(root, started.runDirectory, "results.sarif"), "utf8"))
+    )
+    await writeFile(started.findings, `${JSON.stringify({ file: "a.c", startLine: 1, message: "m" })}\n`)
+    const finished = await cli("finish", workDirectory)
+    expect(finished).toMatchObject({ exitCode: 0, output: { ok: true, findings: 1 } })
+    assert("resultFile" in finished.output)
+    const parsed = parseSarif(await readFile(join(root, finished.output.resultFile), "utf8"))
     assert(parsed.ok)
     expect(parsed.run.artifacts.map((artifact) => [artifact.side, artifact.path, artifact.contents])).toStrictEqual([
       ["after", "a.c", "int a;\n"],
       ["before", "a.c", "int b;\n"]
     ])
+    assert(parsed.run.kind === "diff")
+    expect(parsed.run.diff.before).toStrictEqual({
+      label: "main",
+      revision: { repositoryUri: "https://github.com/example/app.git", revisionId: "a1b2c3d" }
+    })
+    expect(await exists(workDirectory)).toBe(false)
   })
 })
 
@@ -104,20 +121,17 @@ describe("main の絶対パス", () => {
     expect(JSON.stringify(outside.output)).toContain("ワークスペースの中を相対パスで指定してください")
   })
 
-  it("finishは実行ディレクトリを絶対パスでも受け取り、フォルダへの指摘を場所とともに挙げる", async () => {
+  it("finishはフォルダへの指摘を場所とともに挙げ、直すまで作業フォルダを残す", async () => {
     const started = await begun("--criteria", "rc", "src")
-    const findings = join(root, started.runDirectory, ".work/findings/naming.json")
-    await writeFile(findings, JSON.stringify({ criterion: "naming", findings: [{ file: "src", startLine: 1, message: "m" }] }))
-    const rejected = await cli("finish", join(root, started.runDirectory))
+    await writeFile(started.findings, `${JSON.stringify({ file: "src", startLine: 1, message: "m" })}\n`)
+    const rejected = await cli("finish", started.workDirectory)
     expect(rejected).toMatchObject({ exitCode: 1, output: { ok: false } })
-    expect(JSON.stringify(rejected.output)).toContain(
-      ".work/findings/naming.json: findings[0]: ワークスペースのsrcをファイルとして読めません"
-    )
-    await writeFile(findings, JSON.stringify({ criterion: "naming", findings: [{ file: "src/a.c", startLine: 1, message: "m" }] }))
-    expect(await cli("finish", join(root, started.runDirectory))).toMatchObject({ exitCode: 0, output: { ok: true, findings: 1 } })
+    expect(JSON.stringify(rejected.output)).toContain("findings/naming.jsonl: 1行目: ワークスペースのsrcをファイルとして読めません")
+    await writeFile(started.findings, `${JSON.stringify({ file: "src/a.c", startLine: 1, message: "m" })}\n`)
+    expect(await cli("finish", started.workDirectory)).toMatchObject({ exitCode: 0, output: { ok: true, findings: 1 } })
   })
 
-  it("無い実行ディレクトリのfinishは、終了コード1で理由を返す", async () => {
+  it("作業フォルダでない場所のfinishは、終了コード1で理由を返す", async () => {
     const finished = await cli("finish", "../elsewhere")
     expect(finished).toMatchObject({ exitCode: 1, output: { ok: false } })
   })

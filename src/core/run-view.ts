@@ -1,4 +1,4 @@
-import { pairWithAfter, RESULTS_FILE, type Finding, type ReviewRun } from "./review-run.ts"
+import { isResultFile, pairWithAfter, type Finding, type ReviewRun } from "./review-run.ts"
 
 export interface FileFindings {
   readonly path: string
@@ -66,8 +66,5 @@ const pad = (value: number): string => String(value).padStart(2, "0")
 export const localTimeLabel = (time: Date): string =>
   `${time.getFullYear()}-${pad(time.getMonth() + 1)}-${pad(time.getDate())} ${pad(time.getHours())}:${pad(time.getMinutes())}`
 
-export const affectsRunList = (pathInHistory: string): boolean => {
-  const [, ...inRun] = pathInHistory.split("/")
-
-  return inRun.length === 0 || inRun.join("/") === RESULTS_FILE
-}
+export const affectsRunList = (pathInHistory: string): boolean =>
+  pathInHistory === "" || (!pathInHistory.includes("/") && isResultFile(pathInHistory))

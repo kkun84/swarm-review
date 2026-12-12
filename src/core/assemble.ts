@@ -40,7 +40,7 @@ export type Subject =
   | { readonly kind: "diff"; readonly spec: DiffSpec }
 
 const rootOf = (subject: Subject, side: DiffSide | undefined): string =>
-  subject.kind === "diff" && side !== undefined ? subject.spec[side].path : ""
+  subject.kind === "diff" && side !== undefined ? subject.spec.folders[side] : ""
 
 export const planSnapshots = (subject: Subject, drafts: ReadonlyArray<FindingDraft>): SnapshotPlan => {
   const changeList = subject.kind === "diff" ? subject.spec.changes : []
@@ -122,7 +122,7 @@ export interface AssembleInput {
   readonly missing: ReadonlyArray<string>
 }
 
-const diffInfo = ({ changes: _changes, ...states }: DiffSpec, pairs: ReadonlyArray<DiffPair>): DiffInfo => ({ ...states, pairs })
+const diffInfo = ({ before, after }: DiffSpec, pairs: ReadonlyArray<DiffPair>): DiffInfo => ({ before, after, pairs })
 
 export const assemble = ({ manifest, subject, plan, snapshots, findings, help, endTime, missing }: AssembleInput): ReviewRun => {
   const assembled: ReadonlyArray<Finding> = findings.map((finding, at) => ({

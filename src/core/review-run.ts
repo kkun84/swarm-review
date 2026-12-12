@@ -2,7 +2,11 @@ import { folderUri, isWithin, pathToUri } from "./paths.ts"
 
 export const FORMAT_VERSION = 1
 
-export const RESULTS_FILE = "results.sarif"
+export const RESULT_EXTENSION = ".sarif"
+
+export const resultFile = (historyFolder: string, runId: string): string => `${historyFolder}/${runId}${RESULT_EXTENSION}`
+
+export const isResultFile = (name: string): boolean => name.length > RESULT_EXTENSION.length && name.endsWith(RESULT_EXTENSION)
 
 export type ReviewKind = "paths" | "diff"
 
@@ -70,15 +74,14 @@ export interface Revision {
   readonly branch?: string
 }
 
-export interface DiffState {
-  readonly path: string
+export interface DiffBaseline {
   readonly label?: string
-  readonly revision?: Revision
-}
-
-export interface DiffBaseline extends DiffState {
   readonly revision: Revision
 }
+
+export type DiffState =
+  | (DiffBaseline & { readonly workingTree?: never })
+  | { readonly label?: string; readonly workingTree: string; readonly revision?: never }
 
 export interface DiffInfo {
   readonly before: DiffBaseline
@@ -132,8 +135,7 @@ const helpJson = (criterion: Criterion) => ({ text: escapeBraces(criterion.name)
 const locationOf = (side: DiffSide | undefined, path: string) => ({ uri: pathToUri(path), uriBaseId: baseIdOf(side) })
 
 const stateJson = (state: DiffState) => ({
-  uri: folderUri(state.path),
-  uriBaseId: SOURCE_ROOT,
+  ...(state.workingTree === undefined ? {} : { uri: folderUri(state.workingTree), uriBaseId: SOURCE_ROOT }),
   ...(state.label === undefined ? {} : { description: { text: state.label } })
 })
 

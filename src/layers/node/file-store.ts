@@ -1,21 +1,27 @@
 import { randomBytes } from "node:crypto"
-import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises"
-import { dirname, join } from "node:path"
+import { mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { dirname, join, resolve as resolvePath } from "node:path"
 import { Effect, Layer, Schema } from "effect"
+import { isWithin, isWorkspacePath, normalizePath } from "../../core/paths.ts"
 import { FileAccessFailed } from "../../services/errors.ts"
 import { accessFile, moveFile } from "../../services/file-access.ts"
-import { Entropy, FileStore, type EntryType } from "../../services/ports.ts"
+import { Entropy, FileStore, TempFolder, type EntryType } from "../../services/ports.ts"
 
 const isMissing = Schema.is(Schema.Struct({ code: Schema.Literal("ENOENT") }))
 
 const typeOf = (entry: { isFile: () => boolean; isDirectory: () => boolean }): EntryType =>
   entry.isFile() ? "file" : entry.isDirectory() ? "directory" : "other"
 
-export const nodeFileStoreLayer = (root: string): Layer.Layer<FileStore | Entropy> => {
-  const resolve = (path: string): string => join(root, ...path.split("/"))
+const TEMP_PREFIX = "swarm-review-"
+
+export const nodeFileStoreLayer = (root: string): Layer.Layer<FileStore | Entropy | TempFolder> => {
+  const temp = normalizePath(tmpdir())
+  const allowed = (path: string): boolean => isWorkspacePath(path) || (path !== temp && isWithin(path, temp))
+  const resolve = (path: string): string => resolvePath(root, path)
 
   const attempt = <A>(path: string, run: (absolute: string) => Promise<A>): Effect.Effect<A, FileAccessFailed> =>
-    accessFile(path, () => run(resolve(path)))
+    accessFile(path, () => run(resolve(path)), allowed)
 
   return Layer.mergeAll(
     Layer.succeed(FileStore, {
@@ -56,9 +62,16 @@ export const nodeFileStoreLayer = (root: string): Layer.Layer<FileStore | Entrop
         attempt(path, async (absolute) => {
           await mkdir(absolute, { recursive: true })
         }),
-      rename: (from, to) => moveFile(from, to, () => rename(resolve(from), resolve(to))),
+      rename: (from, to) => moveFile(from, to, () => rename(resolve(from), resolve(to)), allowed),
       remove: (path) => attempt(path, (absolute) => rm(absolute, { recursive: true, force: true })),
       trash: (path) => Effect.fail(new FileAccessFailed({ path, detail: "ごみ箱には移せません" }))
+    }),
+    Layer.succeed(TempFolder, {
+      make: accessFile(
+        temp,
+        () => mkdtemp(join(tmpdir(), TEMP_PREFIX)),
+        () => true
+      ).pipe(Effect.map((path) => normalizePath(path)))
     }),
     Layer.succeed(Entropy, { bytes: (count) => Effect.sync(() => [...randomBytes(count)]) })
   )

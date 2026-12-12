@@ -11,6 +11,10 @@
     "reason": "ASCIIの文字とクラスだけの正規表現なので、uフラグの有無で一致する範囲は変わらない",
     "where": "src/core/paths.ts:21:17 /\\/{2,}/gu -> /\\/{2,}/g"
   },
+  "1708acyjytr": {
+    "reason": "Effect.fnの名前はトレースのspan名にだけ使われ、呼び出す側から見える振る舞いは変わらない",
+    "where": "src/services/walk.ts:8:31 \"walk\" -> \"\""
+  },
   "17bvvl25x8n": {
     "reason": "finishはmanifestの全ての観点のコピーを読んでhelpに入れるので、どの観点にも説明があり、空の文字列の既定値は使われない",
     "where": "src/core/assemble.ts:131:90 \"\" -> \"Stryker was here!\""
@@ -23,9 +27,21 @@
     "reason": "Effect.fnの名前はトレースのspan名にだけ使われ、呼び出す側から見える振る舞いは変わらない",
     "where": "src/services/read-criteria.ts:10:39 \"readCriteria\" -> \"\""
   },
+  "1bpnldlb6ju": {
+    "reason": "Effect.fnの名前はトレースのspan名にだけ使われ、呼び出す側から見える振る舞いは変わらない",
+    "where": "src/services/history.ts:17:29 \"loadEntry\" -> \"\""
+  },
+  "1bs03jcojub": {
+    "reason": "Effect.forEachの結果を使わないので、discardの有無で呼び出す側から見える振る舞いは変わらない",
+    "where": "src/services/begin-run.ts:96:14 true -> false"
+  },
   "1cbgxby3pr5": {
     "reason": "runIdTimeは読んだ時刻からIDを作り直して先頭16文字を比べるので、正規表現の検査を弱めても受け付ける値は変わらない",
     "where": "src/core/run-id.ts:8:16 /^(\\d{4})(\\d{2})(\\d{2})T(\\d{2})(\\d{2})(\\d{2})Z-[0-9a-f]{4}$… -> /(\\d{4})(\\d{2})(\\d{2})T(\\d{2})(\\d{2})(\\d{2})Z-[0-9a-f]{4}$/u"
+  },
+  "1fugltnxb07": {
+    "reason": "Effect.fnの名前はトレースのspan名にだけ使われ、呼び出す側から見える振る舞いは変わらない",
+    "where": "src/services/history.ts:52:27 \"runFile\" -> \"\""
   },
   "1hcoke818i6": {
     "reason": "組は少なくとも片側を持ち、parseSarifが添字の範囲を確かめるので、どちらのパスも無いことは無く、既定値は使われない",
@@ -87,6 +103,10 @@
     "reason": "削除の組は変更後のファイルを持たないので、変更後のファイルの役割を引く時にdeletedの値は使われない",
     "where": "src/core/review-run.ts:117:108 \"deleted\" -> \"\""
   },
+  "27n8g32tg4u": {
+    "reason": "Effect.fnの名前はトレースのspan名にだけ使われ、呼び出す側から見える振る舞いは変わらない",
+    "where": "src/services/history.ts:72:36 \"deleteRun\" -> \"\""
+  },
   "2ak67sup1bi": {
     "reason": "ASCIIの文字とクラスだけの正規表現なので、uフラグの有無で一致する範囲は変わらない",
     "where": "src/core/criteria.ts:3:15 /^ {0,3}(`{3,}|~{3,})/u -> /^ {0,3}(`{3,}|~{3,})/"
@@ -99,6 +119,10 @@
     "reason": "Effect.fnの名前はトレースのspan名にだけ使われ、呼び出す側から見える振る舞いは変わらない",
     "where": "src/services/finish-run.ts:30:28 \"loadNeed\" -> \"\""
   },
+  "47i8h1iqj9": {
+    "reason": "Effect.fnの名前はトレースのspan名にだけ使われ、呼び出す側から見える振る舞いは変わらない",
+    "where": "src/services/history.ts:68:35 \"checkRun\" -> \"\""
+  },
   "5uzt1rwsov": {
     "reason": "ASCIIの文字とクラスだけの正規表現なので、uフラグの有無で一致する範囲は変わらない",
     "where": "src/core/parse-run.ts:42:14 /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{… -> /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{…"
@@ -106,14 +130,6 @@
   "6e0g09bdpy": {
     "reason": "Effect.fnの名前はトレースのspan名にだけ使われ、呼び出す側から見える振る舞いは変わらない",
     "where": "src/services/run-state.ts:16:39 \"readManifest\" -> \"\""
-  },
-  "8dz2lhee2h": {
-    "reason": "Effect.forEachの結果を使っていないので、discardの有無で振る舞いは変わらない",
-    "where": "src/services/begin-run.ts:74:125 { discard: true } -> {}"
-  },
-  "d73t9syka3": {
-    "reason": "results.sarifと比べるのは要素が1つの時だけなので、joinの区切りは結果を変えない",
-    "where": "src/core/run-view.ts:36:43 \"/\" -> \"\""
   },
   "dw6un6pq8d": {
     "reason": "大文字と小文字の違いを無視して比べるためなので、toLowerCaseとtoUpperCaseのどちらでも結果は同じ",
@@ -127,10 +143,6 @@
     "reason": "Effect.fnの名前はトレースのspan名にだけ使われ、呼び出す側から見える振る舞いは変わらない",
     "where": "src/services/run-state.ts:55:42 \"readAllFindings\" -> \"\""
   },
-  "iktaat20xo": {
-    "reason": "Effect.forEachの結果を使っていないので、discardの有無で振る舞いは変わらない",
-    "where": "src/services/begin-run.ts:75:14 true -> false"
-  },
   "jdmvey3h24": {
     "reason": "ASCIIの文字とクラスだけの正規表現なので、uフラグの有無で一致する範囲は変わらない",
     "where": "src/core/criteria.ts:1:83 /\\.md$/iu -> /\\.md$/i"
@@ -143,6 +155,10 @@
     "reason": "ASCIIの文字とクラスだけの正規表現なので、uフラグの有無で一致する範囲は変わらない",
     "where": "src/core/criteria.ts:5:17 /^#{1,6}[ \\t]+(\\S.*?)(?:[ \\t]+#+)?[ \\t]*$/u -> /^#{1,6}[ \\t]+(\\S.*?)(?:[ \\t]+#+)?[ \\t]*$/"
   },
+  "oxs08funj0": {
+    "reason": "Effect.forEachの結果を使わないので、discardの有無で呼び出す側から見える振る舞いは変わらない",
+    "where": "src/services/begin-run.ts:95:126 { discard: true } -> {}"
+  },
   "ph51v2juw0": {
     "reason": "runIdTimeは読んだ時刻からIDを作り直して先頭16文字を比べるので、正規表現の検査を弱めても受け付ける値は変わらない",
     "where": "src/core/run-id.ts:11:7 !RUN_ID.test(id) -> false"
@@ -154,6 +170,10 @@
   "sajbg04n50": {
     "reason": "beforeがnullならsourceもundefinedになり、次の条件で同じ分岐に入るので、振る舞いは変わらない",
     "where": "src/core/review-run.ts:133:7 before === null -> false"
+  },
+  "tsbtnzpcr": {
+    "reason": "Effect.fnの名前はトレースのspan名にだけ使われ、呼び出す側から見える振る舞いは変わらない",
+    "where": "src/services/begin-run.ts:49:28 \"newRunId\" -> \"\""
   },
   "xxzd4fsw3j": {
     "reason": "ASCIIの文字とクラスだけの正規表現なので、uフラグの有無で一致する範囲は変わらない",

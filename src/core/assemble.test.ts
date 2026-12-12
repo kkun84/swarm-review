@@ -1,6 +1,6 @@
 import { differs, pass } from "@tanstack/oracles"
 import * as fc from "fast-check"
-import { describe, expect, it } from "vitest"
+import { assert, describe, expect, it } from "vitest"
 import { observeOutcome, oracleProperty } from "../layers/test/oracles.ts"
 import { assemble, planSnapshots, type Subject } from "./assemble.ts"
 import type { DiffChange } from "./diff-spec.ts"
@@ -39,8 +39,9 @@ const toCase = (raw: RawDiff): Case => {
     subject: {
       kind: "diff",
       spec: {
-        before: { path: "v1", label: "main", revision: { repositoryUri: "https://github.com/example/app.git", revisionId: "a1b2c3d" } },
-        after: { path: "v2" },
+        before: { label: "main", revision: { repositoryUri: "https://github.com/example/app.git", revisionId: "a1b2c3d" } },
+        after: { workingTree: "v2" },
+        folders: { before: "v1", after: "v2" },
         changes
       }
     },
@@ -136,9 +137,10 @@ const manifest: Manifest = {
   runId: "20261211T081300Z-0001",
   kind: "paths",
   startTime: "2026-12-11T08:13:00.000Z",
+  historyFolder: ".review-history",
   targets: ["src"],
   tool: { name: "swarm-review", version: "0.1.0" },
-  criteria: [{ id: "naming", name: "命名", snapshot: ".work/criteria/naming.md", findings: ".work/findings/naming.json" }]
+  criteria: [{ id: "naming", name: "命名", snapshot: "criteria/naming.md", findings: "findings/naming.jsonl" }]
 }
 
 const draft = (location: FindingDraft["location"], source = "findings[0]"): FindingDraft => ({
@@ -172,8 +174,9 @@ describe("planSnapshots", () => {
     const subject: Subject = {
       kind: "diff",
       spec: {
-        before: { path: "base", label: "main", revision: { repositoryUri: "https://github.com/example/app.git", revisionId: "a1b2c3d" } },
-        after: { path: "" },
+        before: { label: "main", revision: { repositoryUri: "https://github.com/example/app.git", revisionId: "a1b2c3d" } },
+        after: { workingTree: "" },
+        folders: { before: "base", after: "" },
         changes: [
           { status: "renamed", before: "old.c", after: "new.c" },
           { status: "copied", before: "old.c", after: "copy.c" }
@@ -183,8 +186,8 @@ describe("planSnapshots", () => {
 
     const plan = planSnapshots(subject, [draft({ side: "after", path: "new.c" })])
     expect(plan.needs.map((need) => [need.file, need.snapshot, need.sources])).toStrictEqual([
-      ["new.c", "snapshot/after/new.c", ["findings[0]", ".work/diff.json: changes[0]"]],
-      ["base/old.c", "snapshot/before/old.c", [".work/diff.json: changes[0]"]]
+      ["new.c", "snapshot/after/new.c", ["findings[0]", "diff.json: changes[0]"]],
+      ["base/old.c", "snapshot/before/old.c", ["diff.json: changes[0]"]]
     ])
     expect(plan.pairs).toStrictEqual([{ status: "renamed", before: 1, after: 0 }])
   })
@@ -193,8 +196,9 @@ describe("planSnapshots", () => {
     const subject: Subject = {
       kind: "diff",
       spec: {
-        before: { path: "v1", label: "main", revision: { repositoryUri: "https://github.com/example/app.git", revisionId: "a1b2c3d" } },
-        after: { path: "v2" },
+        before: { label: "main", revision: { repositoryUri: "https://github.com/example/app.git", revisionId: "a1b2c3d" } },
+        after: { workingTree: "v2" },
+        folders: { before: "v1", after: "v2" },
         changes: [
           { status: "modified", before: "a.c", after: "a.c" },
           { status: "modified", before: "b.c", after: "b.c" }
@@ -213,8 +217,9 @@ describe("planSnapshots", () => {
     const subject: Subject = {
       kind: "diff",
       spec: {
-        before: { path: "v1", label: "main", revision: { repositoryUri: "https://github.com/example/app.git", revisionId: "a1b2c3d" } },
-        after: { path: "v2" },
+        before: { label: "main", revision: { repositoryUri: "https://github.com/example/app.git", revisionId: "a1b2c3d" } },
+        after: { workingTree: "v2" },
+        folders: { before: "v1", after: "v2" },
         changes: [
           { status: "modified", before: "a.c", after: "a.c" },
           { status: "copied", before: "a.c", after: "b.c" }
@@ -263,8 +268,9 @@ describe("assemble", () => {
     const subject: Subject = {
       kind: "diff",
       spec: {
-        before: { path: "v1", label: "main", revision: { repositoryUri: "https://github.com/example/app.git", revisionId: "a1b2c3d" } },
-        after: { path: "v2" },
+        before: { label: "main", revision: { repositoryUri: "https://github.com/example/app.git", revisionId: "a1b2c3d" } },
+        after: { workingTree: "v2" },
+        folders: { before: "v1", after: "v2" },
         changes: [{ status: "added", before: null, after: "n.c" }]
       }
     }
@@ -288,10 +294,12 @@ describe("assemble", () => {
       kind: "diff",
       successful: true,
       diff: {
-        before: { path: "v1", label: "main", revision: { repositoryUri: "https://github.com/example/app.git", revisionId: "a1b2c3d" } },
-        after: { path: "v2" },
+        before: { label: "main", revision: { repositoryUri: "https://github.com/example/app.git", revisionId: "a1b2c3d" } },
+        after: { workingTree: "v2" },
         pairs: [{ status: "added", before: null, after: 0 }]
       }
     })
+    assert(run.kind === "diff")
+    expect(Object.keys(run.diff)).toStrictEqual(["before", "after", "pairs"])
   })
 })

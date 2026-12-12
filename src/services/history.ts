@@ -1,31 +1,27 @@
 import { Array as Arr, Effect, Order } from "effect"
 import { parseSarif } from "../core/parse-run.ts"
 import { baseName, isDirectChild, joinPath } from "../core/paths.ts"
-import { artifactKey, RESULTS_FILE, type ReviewRun } from "../core/review-run.ts"
+import { artifactKey, isResultFile, RESULT_EXTENSION, type ReviewRun } from "../core/review-run.ts"
 import { decodeText } from "../core/text.ts"
 import { FileAccessFailed, NotARun } from "./errors.ts"
 import { FileStore, Settings } from "./ports.ts"
 
 export type RunEntry =
-  | { readonly status: "complete"; readonly id: string; readonly directory: string; readonly run: ReviewRun }
-  | { readonly status: "incomplete"; readonly id: string; readonly directory: string }
-  | { readonly status: "invalid"; readonly id: string; readonly directory: string; readonly reason: string; readonly newerFormat: boolean }
+  | { readonly status: "complete"; readonly id: string; readonly file: string; readonly run: ReviewRun }
+  | { readonly status: "invalid"; readonly id: string; readonly file: string; readonly reason: string; readonly newerFormat: boolean }
 
 const newestFirst: Order.Order<RunEntry> = Order.flip(Order.mapInput(Order.String, (entry: RunEntry) => entry.id))
 
-const loadEntry = Effect.fn("loadEntry")(function* (directory: string, id: string) {
+const runIdOf = (file: string): string => baseName(file).slice(0, -RESULT_EXTENSION.length)
+
+const loadEntry = Effect.fn("loadEntry")(function* (file: string) {
   const store = yield* FileStore
-  const results = joinPath(directory, RESULTS_FILE)
-
-  if (!(yield* store.exists(results))) {
-    return { status: "incomplete", id, directory } satisfies RunEntry
-  }
-
-  const parsed = parseSarif(decodeText(yield* store.read(results)))
+  const id = runIdOf(file)
+  const parsed = parseSarif(decodeText(yield* store.read(file)))
 
   return parsed.ok
-    ? ({ status: "complete", id, directory, run: parsed.run } satisfies RunEntry)
-    : ({ status: "invalid", id, directory, reason: parsed.reason, newerFormat: parsed.newerFormat } satisfies RunEntry)
+    ? ({ status: "complete", id, file, run: parsed.run } satisfies RunEntry)
+    : ({ status: "invalid", id, file, reason: parsed.reason, newerFormat: parsed.newerFormat } satisfies RunEntry)
 })
 
 const historyRoot = Effect.gen(function* () {
@@ -38,13 +34,13 @@ export const listRuns = Effect.fn("listRuns")(function* () {
   const entries = yield* store.list(root)
 
   const runs = yield* Effect.forEach(
-    entries.filter((entry) => entry.type === "directory"),
+    entries.filter((entry) => entry.type === "file" && isResultFile(entry.name)),
     (entry) => {
-      const directory = joinPath(root, entry.name)
+      const file = joinPath(root, entry.name)
 
-      return loadEntry(directory, entry.name).pipe(
+      return loadEntry(file).pipe(
         Effect.catchTag("FileAccessFailed", (error) =>
-          Effect.succeed<RunEntry>({ status: "invalid", id: entry.name, directory, reason: error.detail, newerFormat: false })
+          Effect.succeed<RunEntry>({ status: "invalid", id: runIdOf(file), file, reason: error.detail, newerFormat: false })
         )
       )
     }
@@ -53,36 +49,28 @@ export const listRuns = Effect.fn("listRuns")(function* () {
   return Arr.sort(runs, newestFirst)
 })
 
-const runDirectory = Effect.fn("runDirectory")(function* (directory: string) {
-  return isDirectChild(directory, yield* historyRoot) ? directory : yield* new NotARun({ directory })
+const runFile = Effect.fn("runFile")(function* (file: string) {
+  return isDirectChild(file, yield* historyRoot) && isResultFile(baseName(file)) ? file : yield* new NotARun({ file })
 })
 
-export const readSnapshot = Effect.fn("readSnapshot")(function* (directory: string, key: string) {
-  const run = yield* runDirectory(directory)
-  const entry = yield* loadEntry(run, baseName(run))
-  const results = joinPath(run, RESULTS_FILE)
-
-  if (entry.status === "incomplete") {
-    return yield* new FileAccessFailed({ path: results, detail: "results.sarifがありません" })
-  }
+export const readSnapshot = Effect.fn("readSnapshot")(function* (file: string, key: string) {
+  const entry = yield* loadEntry(yield* runFile(file))
 
   if (entry.status === "invalid") {
-    return yield* new FileAccessFailed({ path: results, detail: entry.reason })
+    return yield* new FileAccessFailed({ path: file, detail: entry.reason })
   }
 
   const artifact = entry.run.artifacts.find((candidate) => artifactKey(candidate) === key)
 
-  return artifact === undefined
-    ? yield* new FileAccessFailed({ path: results, detail: `artifactsに${key}がありません` })
-    : artifact.contents
+  return artifact === undefined ? yield* new FileAccessFailed({ path: file, detail: `artifactsに${key}がありません` }) : artifact.contents
 })
 
-export const checkRun = Effect.fn("checkRun")(function* (directory: string) {
-  return yield* runDirectory(directory)
+export const checkRun = Effect.fn("checkRun")(function* (file: string) {
+  return yield* runFile(file)
 })
 
-export const deleteRun = Effect.fn("deleteRun")(function* (directory: string, options: { readonly trash: boolean }) {
-  const run = yield* runDirectory(directory)
+export const deleteRun = Effect.fn("deleteRun")(function* (file: string, options: { readonly trash: boolean }) {
+  const run = yield* runFile(file)
   const store = yield* FileStore
   yield* options.trash ? store.trash(run) : store.remove(run)
 })

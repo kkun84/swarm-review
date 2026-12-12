@@ -346,10 +346,24 @@ const readFinding = (value: unknown, path: string, artifacts: Artifacts, criteri
     }
   })
 
-const readState = (bases: JsonObject, name: string): Read<DiffState> =>
+const readLabel = (json: JsonObject, path: string): Read<{ readonly label?: string }> =>
+  Result.gen(function* () {
+    const description = yield* optional(json["description"], (v) => object(v, `${path}.description`))
+    const text = description === undefined ? undefined : yield* string(description["text"], `${path}.description.text`)
+
+    return text === undefined || text === "" ? {} : { label: text }
+  })
+
+const readState = (bases: JsonObject, name: string): Read<{ readonly label?: string; readonly workingTree?: string }> =>
   Result.gen(function* () {
     const path = `${BASES}.${name}`
     const json = yield* object(bases[name], path)
+    const label = yield* readLabel(json, path)
+
+    if (json["uri"] === undefined) {
+      return json["uriBaseId"] === undefined ? label : yield* fail(`${path}.uriBaseId`, "uriの無い時は書けません")
+    }
+
     const uri = yield* nonEmptyString(json["uri"], `${path}.uri`)
     const folder = uri.endsWith("/") ? uriToPath(uri === "./" ? uri : uri.slice(0, -1)) : undefined
 
@@ -361,10 +375,7 @@ const readState = (bases: JsonObject, name: string): Read<DiffState> =>
       return yield* fail(`${path}.uriBaseId`, `${SOURCE_ROOT}ではありません`)
     }
 
-    const description = yield* optional(json["description"], (v) => object(v, `${path}.description`))
-    const label = description === undefined ? undefined : yield* string(description["text"], `${path}.description.text`)
-
-    return label === undefined || label === "" ? { path: folder } : { path: folder, label }
+    return { ...label, workingTree: folder }
   })
 
 const beforeOf = (artifacts: Artifacts, entry: Entry, path: string): Read<number | null> =>
@@ -445,20 +456,40 @@ const readAfterRevision = (run: JsonObject): Read<Revision | undefined> =>
     return entry === undefined ? entry : yield* readRevisionEntry(entry, `${PROVENANCE}[0]`)
   })
 
+const readAfter = (bases: JsonObject, run: JsonObject): Read<DiffState> =>
+  Result.gen(function* () {
+    const { workingTree, ...label } = yield* readState(bases, STATE_BASES.after)
+    const revision = yield* readAfterRevision(run)
+
+    if (workingTree !== undefined) {
+      return revision === undefined ? { ...label, workingTree } : yield* fail(PROVENANCE, "変更後が作業ツリーの時は書けません")
+    }
+
+    return revision === undefined
+      ? yield* fail(`${BASES}.${STATE_BASES.after}.uri`, "変更後のリビジョンが無い時は、作業ツリーのフォルダをuriに書きます")
+      : { ...label, revision }
+  })
+
 const readDiff = (run: JsonObject, artifacts: Artifacts): Read<DiffInfo> =>
   Result.gen(function* () {
     const bases = yield* object(run["originalUriBaseIds"], BASES)
     const pairs = yield* Result.all(artifacts.entries.map((entry, at) => readPair(artifacts, entry, at)))
+    const path = `${BASES}.${STATE_BASES.before}`
+    const json = yield* object(bases[STATE_BASES.before], path)
 
-    const before: DiffBaseline = {
-      ...(yield* readState(bases, STATE_BASES.before)),
-      revision: yield* readRevision(reviewRunOf(run)?.["baseRevision"], `${PROPS}.baseRevision`)
+    if (json["uri"] !== undefined) {
+      return yield* fail(`${path}.uri`, "変更前はコミットかリビジョンなので、フォルダのuriは書けません")
     }
 
-    const after = yield* readState(bases, STATE_BASES.after)
-    const afterRevision = yield* readAfterRevision(run)
+    if (json["uriBaseId"] !== undefined) {
+      return yield* fail(`${path}.uriBaseId`, "uriの無い時は書けません")
+    }
 
-    return { before, after: afterRevision === undefined ? after : { ...after, revision: afterRevision }, pairs: pairs.flat() }
+    const label = yield* readLabel(json, path)
+
+    const before: DiffBaseline = { ...label, revision: yield* readRevision(reviewRunOf(run)?.["baseRevision"], `${PROPS}.baseRevision`) }
+
+    return { before, after: yield* readAfter(bases, run), pairs: pairs.flat() }
   })
 
 const isDiff = (run: JsonObject): boolean =>
@@ -539,7 +570,7 @@ const formatProblem = (log: unknown): ParseResult | undefined => {
 }
 
 export const parseSarif = (text: string): ParseResult => {
-  const log = parseJson(text, "results.sarif")
+  const log = parseJson(text, "結果ファイル")
 
   if (Result.isFailure(log)) {
     return failed(log.failure)
@@ -547,7 +578,7 @@ export const parseSarif = (text: string): ParseResult => {
 
   return (
     formatProblem(log.success) ??
-    Result.match(Result.flatMap(object(log.success, "results.sarif"), readRun), {
+    Result.match(Result.flatMap(object(log.success, "結果ファイル"), readRun), {
       onSuccess: (run): ParseResult => ({ ok: true, run }),
       onFailure: failed
     })

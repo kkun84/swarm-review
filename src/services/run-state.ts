@@ -13,31 +13,31 @@ const STATE_NAMES = { before: "変更前の状態", after: "変更後の状態" 
 
 export const stateName = (side: DiffSide | undefined): string => (side === undefined ? "ワークスペース" : STATE_NAMES[side])
 
-export const readManifest = Effect.fn("readManifest")(function* (runDirectory: string) {
+export const readManifest = Effect.fn("readManifest")(function* (workDirectory: string) {
   const store = yield* FileStore
 
   const bytes = yield* store
-    .read(joinPath(runDirectory, MANIFEST_FILE))
-    .pipe(Effect.catchTag("FileAccessFailed", (error) => Effect.fail(new InvalidManifest({ runDirectory, detail: error.detail }))))
+    .read(joinPath(workDirectory, MANIFEST_FILE))
+    .pipe(Effect.catchTag("FileAccessFailed", (error) => Effect.fail(new InvalidManifest({ workDirectory, detail: error.detail }))))
 
   const parsed = parseManifest(decodeText(bytes))
 
-  return parsed.ok ? parsed.manifest : yield* new InvalidManifest({ runDirectory, detail: parsed.reason })
+  return parsed.ok ? parsed.manifest : yield* new InvalidManifest({ workDirectory, detail: parsed.reason })
 })
 
-export const readSubject = Effect.fn("readSubject")(function* (runDirectory: string, manifest: Manifest) {
+export const readSubject = Effect.fn("readSubject")(function* (workDirectory: string, manifest: Manifest) {
   if (manifest.kind === "paths") {
     return { subject: { kind: "paths", targets: manifest.targets } satisfies Subject, errors: [] }
   }
 
   const store = yield* FileStore
-  const path = joinPath(runDirectory, DIFF_FILE)
+  const path = joinPath(workDirectory, DIFF_FILE)
 
   if (!(yield* store.exists(path))) {
     return { subject: undefined, errors: [`${DIFF_FILE}: ありません。比べる2つの状態と、変更の一覧を書いてください`] }
   }
 
-  const parsed = parseDiffSpec(decodeText(yield* store.read(path)), runDirectory)
+  const parsed = parseDiffSpec(decodeText(yield* store.read(path)), workDirectory)
 
   if (!parsed.ok) {
     return { subject: undefined, errors: parsed.errors.map((error) => `${DIFF_FILE}: ${error}`) }
@@ -58,20 +58,20 @@ const missingChanges = Effect.fn("missingChanges")(function* (spec: DiffSpec) {
   )
 
   const missing = yield* Effect.filter(checks, ({ side, path }) =>
-    Effect.map(store.exists(joinPath(spec[side].path, path)), (exists) => !exists)
+    Effect.map(store.exists(joinPath(spec.folders[side], path)), (exists) => !exists)
   )
 
   return missing.map(({ side, path, at }) => `${DIFF_FILE}: changes[${at}].${side}: ${STATE_NAMES[side]}にありません(${path})`)
 })
 
-export const readAllFindings = Effect.fn("readAllFindings")(function* (runDirectory: string, manifest: Manifest) {
+export const readAllFindings = Effect.fn("readAllFindings")(function* (workDirectory: string, manifest: Manifest) {
   const store = yield* FileStore
   const findings: Array<FindingDraft> = []
   const missing: Array<string> = []
   const errors: Array<string> = []
 
   for (const criterion of manifest.criteria) {
-    const path = joinPath(runDirectory, criterion.findings)
+    const path = joinPath(workDirectory, criterion.findings)
 
     if (!(yield* store.exists(path))) {
       missing.push(criterion.id)

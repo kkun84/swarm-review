@@ -1,7 +1,7 @@
 import { Context, Effect, Layer, Ref } from "effect"
 import { isWorkspacePath } from "../../core/paths.ts"
 import { FileAccessFailed } from "../../services/errors.ts"
-import { Entropy, FileStore, Settings, type DirectoryEntry, type EntryType } from "../../services/ports.ts"
+import { Entropy, FileStore, Settings, TempFolder, type DirectoryEntry, type EntryType } from "../../services/ports.ts"
 import { DEFAULT_HISTORY_FOLDER, type ViewerSettings } from "../../services/settings.ts"
 
 export interface TestOptions {
@@ -23,6 +23,8 @@ export class TestFiles extends Context.Service<
   TestFiles,
   { readonly read: Effect.Effect<ReadonlyMap<string, Uint8Array>>; readonly state: Effect.Effect<TestState> }
 >()("swarm-review/layers/test/TestFiles") {}
+
+const TEMP = "/tmp"
 
 const isUnder = (path: string, folder: string): boolean => folder === "" || path === folder || path.startsWith(`${folder}/`)
 
@@ -57,7 +59,7 @@ const fileStore = (state: Ref.Ref<TestState>, options: TestOptions): typeof File
   const others = options.others ?? []
 
   const guard = (path: string): Effect.Effect<void, FileAccessFailed> => {
-    if (isWorkspacePath(path)) {
+    if (isWorkspacePath(path) || (path !== TEMP && isUnder(path, TEMP))) {
       return (options.failingPaths ?? []).includes(path) ? Effect.fail(new FileAccessFailed({ path, detail: "test" })) : Effect.void
     }
 
@@ -120,7 +122,7 @@ const without = (current: TestState, path: string): TestState => ({
   directories: new Set([...current.directories].filter((directory) => !isUnder(directory, path)))
 })
 
-export const testLayer = (options: TestOptions = {}): Layer.Layer<FileStore | Entropy | Settings | TestFiles> =>
+export const testLayer = (options: TestOptions = {}): Layer.Layer<FileStore | Entropy | TempFolder | Settings | TestFiles> =>
   Layer.unwrap(
     Effect.gen(function* () {
       const state = yield* Ref.make<TestState>({
@@ -130,9 +132,16 @@ export const testLayer = (options: TestOptions = {}): Layer.Layer<FileStore | En
       })
 
       const counter = yield* Ref.make(0)
+      const temps = yield* Ref.make(0)
 
       return Layer.mergeAll(
         Layer.succeed(FileStore, fileStore(state, options)),
+        Layer.succeed(TempFolder, {
+          make: Ref.updateAndGet(temps, (value) => value + 1).pipe(
+            Effect.map((count) => `${TEMP}/swarm-review-${count}`),
+            Effect.tap((path) => Ref.update(state, (current) => ({ ...current, directories: new Set([...current.directories, path]) })))
+          )
+        }),
         Layer.succeed(Entropy, {
           bytes: (count) =>
             Ref.getAndUpdate(counter, (value) => value + count).pipe(

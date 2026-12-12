@@ -100,12 +100,11 @@ describe("localTimeLabel", () => {
 describe("affectsRunList", () => {
   it.each([
     ["", true],
-    ["20261211T081300Z-0001", true],
-    ["20261211T081300Z-0001/results.sarif", true],
-    ["20261211T081300Z-0001/results.sarif.tmp", false],
-    ["20261211T081300Z-0001/.work/findings/a.json", false],
-    ["20261211T081300Z-0001/snapshot/results.sarif", false],
-    ["20261211T081300Z-0001/results.sarif/x", false]
+    ["20261211T081300Z-0001.sarif", true],
+    ["20261211T081300Z-0001.sarif.tmp", false],
+    [".sarif", false],
+    ["20261211T081300Z-0001", false],
+    ["sub/20261211T081300Z-0001.sarif", false]
   ])("%sの変化で一覧を読み直すか: %s", (path, expected) => {
     expect(affectsRunList(path)).toBe(expected)
   })

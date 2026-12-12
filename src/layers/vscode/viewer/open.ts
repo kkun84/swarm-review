@@ -6,14 +6,14 @@ import { snapshotUri } from "./snapshot-uri.ts"
 
 export interface OpenTarget {
   readonly folder: string
-  readonly directory: string
+  readonly file: string
   readonly artifact?: number | undefined
   readonly pair?: number | undefined
   readonly finding?: string | undefined
 }
 
 const uriOf = (target: OpenTarget, artifact: Artifact | undefined, displayPath: string): vscode.Uri =>
-  snapshotUri({ folder: target.folder, directory: target.directory, uri: artifact === undefined ? "" : artifactKey(artifact) }, displayPath)
+  snapshotUri({ folder: target.folder, file: target.file, uri: artifact === undefined ? "" : artifactKey(artifact) }, displayPath)
 
 const select = (editor: vscode.TextEditor, finding: Finding): void => {
   const { range } = findingRange(editor.document, finding)
