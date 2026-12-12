@@ -238,17 +238,15 @@ describe("toSarif", () => {
     const run = toRun({ kind: "paths", successful: false, criteria: ["naming", "perf"], files: ["a.c"], findings: [] })
     const [sarifRun] = toSarif(run).runs
     expect(sarifRun?.tool.driver.rules.map((rule) => rule.help)).toStrictEqual([
-      { text: "# 観点 naming\n\n**太字**の説明\n", markdown: "# 観点 naming\n\n**太字**の説明\n" },
+      {
+        text: "観点 naming",
+        markdown: "`````markdown\n# 観点 naming\n\n**太字**の説明\n\n````c\nif (a) {{ b }}\n````\n\n`````"
+      },
       undefined
     ])
     expect(sarifRun?.invocations[0]?.toolExecutionNotifications).toStrictEqual([
       { level: "error", message: { text: "この観点のレビューを終えていません" }, associatedRule: { id: "naming", index: 0 } }
     ])
-  })
-
-  it("道具の説明のページとして、リポジトリのURLをinformationUriに書く", () => {
-    const run = toRun({ kind: "paths", successful: true, criteria: ["naming"], files: ["a.c"], findings: [] })
-    expect(toSarif(run).runs[0]?.tool.driver.informationUri).toBe("https://github.com/kkun84/swarm-review")
   })
 })
 
@@ -457,8 +455,16 @@ describe("parseSarif の実行の検証", () => {
     })
   })
 
-  it("helpが無ければ空の文字列に、markdownが無ければtextを観点ファイルとして読む", () => {
-    expect([help(DELETE), help({ text: "本文" }), help({ text: "本文", markdown: "**本文**" })]).toStrictEqual(["", "本文", "**本文**"])
+  it("helpが無ければ空の文字列に、markdownが無ければtextを、markdownのコードブロックはその中身を観点ファイルとして読む", () => {
+    expect([
+      help(DELETE),
+      help({ text: "{{本文}}" }),
+      help({ text: "本文", markdown: "**本文**" }),
+      help({ text: "本文", markdown: "```markdown\n# {{本文}}\n```" }),
+      help({ text: "本文", markdown: "```c\n本文\n```" }),
+      help({ text: "本文", markdown: "````markdown\n本文\n```" }),
+      help({ text: "本文", markdown: "```markdown\n本文\n````" })
+    ]).toStrictEqual(["", "{本文}", "**本文**", "# {本文}", "```c\n本文\n```", "````markdown\n本文\n```", "```markdown\n本文\n````"])
   })
 
   it("レビュー対象を、analysisTargetの役割を持つartifactのうち他の対象の中に無いものから並べ替えて読む", () => {
@@ -660,12 +666,37 @@ describe("parseSarif の差分の組", () => {
       reason: "runs[0].artifacts[1].roles: deletedを持つか、added、modified、renamedのうち2つ以上を持っています"
     })
   })
+})
 
-  it("levelとmarkdownが無ければ、warningとtextを使う", () => {
+describe("toSarif の道具と、parseSarif の指摘の文", () => {
+  it("道具の説明のページとして、リポジトリのURLをinformationUriに書く", () => {
+    const run = toRun({ kind: "paths", successful: true, criteria: ["naming"], files: ["a.c"], findings: [] })
+    expect(toSarif(run).runs[0]?.tool.driver.informationUri).toBe("https://github.com/kkun84/swarm-review")
+  })
+
+  it("指摘の文はtextだけに書き、{と}を{{と}}にする", () => {
+    const run = { ...sampleRun, findings: sampleRun.findings.map((original) => ({ ...original, message: "if (a) { b }" })) }
+    expect(toSarif(run).runs[0]?.results[0]?.message).toStrictEqual({ text: "if (a) {{ b }}" })
+  })
+
+  it("levelが無ければwarningにし、指摘の文はmarkdownを使わずtextから読む", () => {
     const withoutLevel = setAt(sarifOf(sampleRun), ["runs", 0, "results", 0, "level"], DELETE)
-    const result = parseSarif(JSON.stringify(setAt(withoutLevel, ["runs", 0, "results", 0, "message"], { text: "本文" })))
+    const message = { text: "{0}の{{a}}は{1}}}", markdown: "**本文**", arguments: ["tmp", "{0}"] }
+    const result = parseSarif(JSON.stringify(setAt(withoutLevel, ["runs", 0, "results", 0, "message"], message)))
     assert(result.ok)
-    expect(result.run.findings[0]).toMatchObject({ level: "warning", message: "本文" })
+    expect(result.run.findings[0]).toMatchObject({ level: "warning", message: "tmpの{a}は{0}}" })
+  })
+
+  it("置き場所に当てる要素の無い指摘の文を拒む", () => {
+    expect([
+      parseEdited(["runs", 0, "results", 0, "message"], { text: "{0}と{1}", arguments: ["a"] }),
+      parseEdited(["runs", 0, "results", 0, "message"], { text: "{12}", arguments: ["a"] }),
+      parseEdited(["runs", 0, "results", 0, "message"], { text: "{0}" })
+    ]).toMatchObject([
+      { ok: false, reason: "runs[0].results[0].message.arguments: {1}に当てる要素がありません" },
+      { ok: false, reason: "runs[0].results[0].message.arguments: {12}に当てる要素がありません" },
+      { ok: false, reason: "runs[0].results[0].message.arguments: {0}に当てる要素がありません" }
+    ])
   })
 })
 
@@ -793,7 +824,7 @@ describe("parseSarif の誤りの場所", () => {
     [[...RESULT, "ruleId"], DELETE],
     [[...RESULT, "message"], DELETE],
     [[...RESULT, "level"], "fatal"],
-    [[...RESULT, "message", "markdown"], 1],
+    [[...RESULT, "message", "arguments"], "a"],
     [[...RESULT, "locations", 0], "x"],
     [[...LOCATION, "artifactLocation"], DELETE],
     [[...LOCATION, "artifactLocation", "uri"], DELETE],

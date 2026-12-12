@@ -24,7 +24,7 @@ export interface RawRun {
 }
 
 const PATHS = ["src/app/main.c", "src/app/util.c", "src/lib/a b.ts", "README.md", "日本語/ファイル.txt", "deep/x/y/z.py"]
-const MESSAGES = ["変数名が役割を表していない。", "**太字**と`code`を含む", "emoji 🙂 と結合文字 é", "改行を\n含む"]
+const MESSAGES = ["変数名が役割を表していない。", "if (a) { b }や{0}、{{を含む", "emoji 🙂 と結合文字 é", "改行を\n含む"]
 
 export const rawRun: fc.Arbitrary<RawRun> = fc.record({
   kind: fc.constantFrom<ReviewKind>("paths", "diff"),
@@ -131,7 +131,7 @@ export const toRun = (raw: RawRun): ReviewRun => {
     criteria: raw.criteria.map((id, at) => ({
       id,
       name: `観点 ${id}`,
-      help: at === 0 ? `# 観点 ${id}\n\n**太字**の説明\n` : "",
+      help: at === 0 ? `# 観点 ${id}\n\n**太字**の説明\n\n${"`".repeat(4)}c\nif (a) { b }\n${"`".repeat(4)}\n` : "",
       completed: raw.successful || at > 0
     })),
     artifacts,

@@ -47,6 +47,10 @@
     "reason": "Effect.fnの名前はトレースのspan名にだけ使われ、呼び出す側から見える振る舞いは変わらない",
     "where": "src/services/history.ts:54:39 \"readSnapshot\" -> \"\""
   },
+  "1rqygeeufzn": {
+    "reason": "{{と}}の一致ではatがundefinedで、Number(undefined)はNaNになり、NaNとの大小比較は常に偽なので、条件をtrueにしても見つかる要素は変わらない",
+    "where": "src/core/parse-run.ts:124:70 at !== undefined -> true"
+  },
   "1rtqjuy3xg5": {
     "reason": "Effect.fnの名前はトレースのspan名にだけ使われ、呼び出す側から見える振る舞いは変わらない",
     "where": "src/services/finish-run.ts:50:36 \"finishRun\" -> \"\""
@@ -63,6 +67,14 @@
     "reason": "Effect.fnの名前はトレースのspan名にだけ使われ、呼び出す側から見える振る舞いは変わらない",
     "where": "src/services/run-state.ts:41:34 \"missingChanges\" -> \"\""
   },
+  "1zg2sxrcakn": {
+    "reason": "ASCIIの文字とクラスだけの正規表現なので、uフラグの有無で一致する範囲は変わらない",
+    "where": "src/core/parse-run.ts:102:21 /\\{\\{|\\}\\}|\\{(\\d+)\\}/gu -> /\\{\\{|\\}\\}|\\{(\\d+)\\}/g"
+  },
+  "1zzttbsvo7e": {
+    "reason": "[\\s\\S]は代用対の片割れにも一致するので、uフラグが無くても文字列の全体に一致し、取り出す中身は変わらない",
+    "where": "src/core/parse-run.ts:106:48 /^(`{3,})markdown\\n(?<body>[\\s\\S]*)\\n\\1$/u -> /^(`{3,})markdown\\n(?<body>[\\s\\S]*)\\n\\1$/"
+  },
   "20e9boprn9j": {
     "reason": "ASCIIの文字とクラスだけの正規表現なので、uフラグの有無で一致する範囲は変わらない",
     "where": "src/core/criteria.ts:4:23 /^ {0,3}(`{3,}|~{3,})[ \\t]*$/u -> /^ {0,3}(`{3,}|~{3,})[ \\t]*$/"
@@ -78,6 +90,10 @@
   "2ak67sup1bi": {
     "reason": "ASCIIの文字とクラスだけの正規表現なので、uフラグの有無で一致する範囲は変わらない",
     "where": "src/core/criteria.ts:3:15 /^ {0,3}(`{3,}|~{3,})/u -> /^ {0,3}(`{3,}|~{3,})/"
+  },
+  "2escn24gew": {
+    "reason": "ASCIIの文字とクラスだけの正規表現なので、uフラグの有無で一致する範囲は変わらない",
+    "where": "src/core/review-run.ts:126:56 /`+/gu -> /`+/g"
   },
   "400x3oj2ou": {
     "reason": "Effect.fnの名前はトレースのspan名にだけ使われ、呼び出す側から見える振る舞いは変わらない",

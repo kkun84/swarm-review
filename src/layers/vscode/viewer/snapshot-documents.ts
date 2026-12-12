@@ -60,7 +60,7 @@ const createThread = (
   const { range, outOfRange } = findingRange(document, finding, lineLengths)
   const criterion = run.criteria.find((candidate) => candidate.id === finding.criterionId)
 
-  const body = new vscode.MarkdownString(
+  const body = new vscode.MarkdownString().appendText(
     outOfRange
       ? `${vscode.l10n.t("(The recorded position is outside this file: line {0})", finding.region.startLine)}\n\n${finding.message}`
       : finding.message

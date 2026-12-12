@@ -120,6 +120,17 @@ export type ReviewRun =
 const SCHEMA_URI = "https://json.schemastore.org/sarif-2.1.0.json"
 const INFORMATION_URI = "https://github.com/kkun84/swarm-review"
 
+const escapeBraces = (text: string): string => text.replaceAll("{", "{{").replaceAll("}", "}}")
+
+const fenced = (markdown: string): string => {
+  const longest = Math.max(0, ...[...markdown.matchAll(/`+/gu)].map(([run]) => run.length))
+  const fence = "`".repeat(Math.max(3, longest + 1))
+
+  return `${fence}markdown\n${markdown}\n${fence}`
+}
+
+const helpJson = (criterion: Criterion) => ({ text: escapeBraces(criterion.name), markdown: escapeBraces(fenced(criterion.help)) })
+
 const locationOf = (side: DiffSide | undefined, path: string) => ({ uri: pathToUri(path), uriBaseId: baseIdOf(side) })
 
 const stateJson = (state: DiffState) => ({
@@ -224,7 +235,7 @@ export const toSarif = (run: ReviewRun) => ({
           rules: run.criteria.map((criterion) => ({
             id: criterion.id,
             name: criterion.name,
-            ...(criterion.help === "" ? {} : { help: { text: criterion.help, markdown: criterion.help } })
+            ...(criterion.help === "" ? {} : { help: helpJson(criterion) })
           }))
         }
       },
@@ -240,7 +251,7 @@ export const toSarif = (run: ReviewRun) => ({
           ruleId: finding.criterionId,
           ruleIndex: run.criteria.findIndex((criterion) => criterion.id === finding.criterionId),
           level: finding.level,
-          message: { text: finding.message, markdown: finding.message },
+          message: { text: escapeBraces(finding.message) },
           locations: [
             {
               physicalLocation: {

@@ -70,7 +70,7 @@
 | `results[].guid`、`ruleId`                                 | 空でない文字列              | 必須               |                        |
 | `results[].level`                                          | `error`、`warning`、`note`  | 任意               | `warning`              |
 | `results[].message.text`                                   | 文字列                      | 必須               |                        |
-| `results[].message.markdown`                               | 文字列                      | 任意               | `text`                 |
+| `results[].message.arguments`                              | 文字列の配列                | 任意               | 空の配列               |
 | `results[].locations[0].physicalLocation.artifactLocation` | `uri`、`uriBaseId`、`index` | 必須               |                        |
 | `results[].locations[0].physicalLocation.region.startLine` | 1以上の整数                 | 必須               |                        |
 | `properties.reviewRun.formatVersion`                       | `1`                         | 必須               |                        |
@@ -81,7 +81,7 @@
 
 `src/app`をレビューし、`security/input`の観点を終えずに保存した実行の例。
 
-```json
+````json
 {
   "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
   "version": "2.1.0",
@@ -97,16 +97,16 @@
               "id": "naming",
               "name": "命名規則",
               "help": {
-                "text": "# 命名規則\n\n変数名は役割を表す。\n",
-                "markdown": "# 命名規則\n\n変数名は役割を表す。\n"
+                "text": "命名規則",
+                "markdown": "```markdown\n# 命名規則\n\n変数名は役割を表す。\n\n```"
               }
             },
             {
               "id": "security/input",
               "name": "入力検証",
               "help": {
-                "text": "# 入力検証\n\n外からの値を検証する。\n",
-                "markdown": "# 入力検証\n\n外からの値を検証する。\n"
+                "text": "入力検証",
+                "markdown": "```markdown\n# 入力検証\n\n外からの値を検証する。\n\n```"
               }
             }
           ]
@@ -146,10 +146,7 @@
           "ruleId": "naming",
           "ruleIndex": 0,
           "level": "warning",
-          "message": {
-            "text": "変数名tmp2は役割が読み取れない。",
-            "markdown": "変数名tmp2は役割が読み取れない。"
-          },
+          "message": { "text": "変数名tmp2は役割が読み取れない。" },
           "locations": [
             {
               "physicalLocation": {
@@ -168,14 +165,14 @@
     }
   ]
 }
-```
+````
 
 ## 各項目
 
 | 項目                                        | 決まり                                                                                                                                                                                                                                                                                                                                                                       |
 | ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `runs`                                      | 要素は1つだけ                                                                                                                                                                                                                                                                                                                                                                |
-| `tool.driver.rules[]`                       | レビュー観点1件につき1要素。`id`は観点フォルダからの相対パスから`.md`を除いたもの。`name`は観点ファイルの最初の見出し。`help`は観点ファイルの中身で、`text`と`markdown`に同じものを入れる                                                                                                                                                                                    |
+| `tool.driver.rules[]`                       | レビュー観点1件につき1要素。`id`は観点フォルダからの相対パスから`.md`を除いたもの。`name`は観点ファイルの最初の見出し。`help.text`は観点の名前。`help.markdown`は観点ファイルの中身を、言語名`markdown`のコードブロックに入れたもの。読み手は、`help.markdown`がこの形なら中身を、そうでなければ`help.markdown`(無ければ`help.text`)を観点ファイルとして読む                 |
 | `invocations[0]`                            | 開始と終了のUTC時刻。全ての観点を終えていなければ`executionSuccessful: false`                                                                                                                                                                                                                                                                                                |
 | `invocations[0].toolExecutionNotifications` | 終えていない観点1件につき1要素。全て終えていれば空の配列。`level`は`error`、`associatedRule.id`はその観点の`id`。読み手は、`level`が`error`で`associatedRule`のある通知の観点だけを、終えていないと読む                                                                                                                                                                      |
 | `columnKind`                                | `utf16CodeUnits`。VS Codeの`Position.character`と同じ単位                                                                                                                                                                                                                                                                                                                    |
@@ -185,12 +182,18 @@
 | `results[].guid`                            | UUID。必須。将来の返信がこの値で指摘を指す。実行の中で重複してはならない(大文字と小文字は区別しない)                                                                                                                                                                                                                                                                         |
 | `results[].ruleId`                          | `tool.driver.rules[]`のどれかの`id`。`ruleIndex`は読み手が使わない                                                                                                                                                                                                                                                                                                           |
 | `results[].level`                           | `error`、`warning`、`note`のどれか。省略時は`warning`                                                                                                                                                                                                                                                                                                                        |
-| `results[].message`                         | `text`は必須。`markdown`があれば読み手はそちらを表示する                                                                                                                                                                                                                                                                                                                     |
+| `results[].message`                         | `text`だけを書く。読み手は`text`だけを読み、`{0}`のような置き場所を`arguments`の要素に置き換える。`markdown`は読まない                                                                                                                                                                                                                                                       |
 | `results[].locations`                       | 要素は1つだけ。`artifactLocation.index`は`artifacts`の添字で、`uri`と`uriBaseId`はその要素と同じ。指す要素には`contents.text`が要る                                                                                                                                                                                                                                          |
 | `region`                                    | 行と列は1始まり。`endColumn`は範囲の最後の文字の次の列。`startColumn`が無ければ行頭から、`endColumn`が無ければ終了行の末尾まで。`endLine`が無ければ`startLine`と同じ                                                                                                                                                                                                         |
 | `properties.reviewRun.formatVersion`        | この形式の版。1                                                                                                                                                                                                                                                                                                                                                              |
 
 SARIFの`region`とVS Codeの`Range`の変換は、行と列からそれぞれ1を引くだけである(`src/core/position.ts`)。
+
+文の書き方は、SARIFの決まりに従う。
+
+- `message.text`と`help.text`は書式の無い文で、Markdownの記号やHTMLのタグを含まない(§3.11.3)。指摘の文は、レビューの担当者が書式の無い文で書く
+- `help.markdown`はGitHub Flavored Markdownで、HTMLを含めない(§3.11.4)。観点ファイルにHTMLがあってもそのまま表示されるよう、観点ファイルの中身はコードブロックに入れる。コードブロックの区切りのバッククォートは、中身にある一番長いバッククォートの並びより1つ長くし、3つ以上にする
+- 文の中の`{`と`}`は`{{`と`}}`と書く(§3.11.5)。読み手は戻して読む
 
 ## 差分のレビュー
 

@@ -99,15 +99,38 @@ export const readRegion = (value: unknown, path: string): Read<Region> =>
     }
   })
 
+const PLACEHOLDER = /\{\{|\}\}|\{(\d+)\}/gu
+
+const unescapeBraces = (text: string): string => text.replaceAll("{{", "{").replaceAll("}}", "}")
+
+const unfenced = (markdown: string): string => /^(`{3,})markdown\n(?<body>[\s\S]*)\n\1$/u.exec(markdown)?.groups?.["body"] ?? markdown
+
 const readHelp = (value: unknown, path: string): Read<string> =>
   value === undefined
     ? Result.succeed("")
     : Result.gen(function* () {
         const json = yield* object(value, path)
         const text = yield* string(json["text"], `${path}.text`)
+        const markdown = yield* optional(json["markdown"], (v) => string(v, `${path}.markdown`))
 
-        return (yield* optional(json["markdown"], (v) => string(v, `${path}.markdown`))) ?? text
+        return markdown === undefined ? unescapeBraces(text) : unfenced(unescapeBraces(markdown))
       })
+
+const readMessage = (value: unknown, path: string): Read<string> =>
+  Result.gen(function* () {
+    const json = yield* object(value, path)
+    const text = yield* string(json["text"], `${path}.text`)
+    const values = (yield* optional(json["arguments"], (v) => arrayOf(v, `${path}.arguments`, string))) ?? []
+    const missing = [...text.matchAll(PLACEHOLDER)].find(([, at]) => at !== undefined && Number(at) >= values.length)
+
+    if (missing !== undefined) {
+      return yield* fail(`${path}.arguments`, `${missing[0]}に当てる要素がありません`)
+    }
+
+    return text.replaceAll(PLACEHOLDER, (match, at: string | undefined) =>
+      at === undefined ? match.slice(1) : (values[Number(at)] ?? match)
+    )
+  })
 
 const readRule = (value: unknown, path: string): Read<Omit<Criterion, "completed">> =>
   Result.gen(function* () {
@@ -311,14 +334,13 @@ const readFinding = (value: unknown, path: string, artifacts: Artifacts, criteri
       return yield* fail(`${path}.locations`, `差分のレビューでは、指摘は変更後のファイル(${STATE_BASES.after})にだけ付けます`)
     }
 
-    const message = yield* object(json["message"], `${path}.message`)
-    const text = yield* string(message["text"], `${path}.message.text`)
+    const message = yield* readMessage(json["message"], `${path}.message`)
 
     return {
       guid,
       criterionId,
       level: (yield* optional(json["level"], (v) => oneOf(v, ["error", "warning", "note"], `${path}.level`))) ?? "warning",
-      message: (yield* optional(message["markdown"], (v) => string(v, `${path}.message.markdown`))) ?? text,
+      message,
       artifactIndex,
       region
     }
