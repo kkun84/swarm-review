@@ -14,7 +14,7 @@ export interface DiffSpec {
 
 export type DiffSpecResult = { readonly ok: true; readonly spec: DiffSpec } | { readonly ok: false; readonly errors: ReadonlyArray<string> }
 
-export const readState = (value: unknown, path: string): Read<DiffState> =>
+const readState = (value: unknown, path: string): Read<DiffState> =>
   Result.gen(function* () {
     const json = yield* object(value, path)
     const text = yield* string(json["path"], `${path}.path`)
@@ -40,7 +40,7 @@ const filePath = (value: unknown, path: string): Read<string | null> =>
           : fail(path, `状態のフォルダの中のファイルを相対パスで書いてください(${text})`)
       })
 
-export const readStatusPair = <A>(
+const readStatusPair = <A>(
   value: unknown,
   path: string,
   readSide: (side: unknown, sidePath: string, name: DiffSide) => Read<A | null>,

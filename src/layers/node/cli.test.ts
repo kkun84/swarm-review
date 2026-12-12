@@ -86,9 +86,9 @@ describe("main", () => {
     expect(await cli("finish", started.runDirectory)).toMatchObject({ exitCode: 0, output: { ok: true, findings: 1 } })
     const parsed = parseSarif(await readFile(join(root, started.runDirectory, "results.sarif"), "utf8"))
     assert(parsed.ok)
-    expect(parsed.run.artifacts.map((artifact) => [artifact.uri, artifact.contents])).toStrictEqual([
-      ["snapshot/after/a.c", "int a;\n"],
-      ["snapshot/before/a.c", "int b;\n"]
+    expect(parsed.run.artifacts.map((artifact) => [artifact.side, artifact.path, artifact.contents])).toStrictEqual([
+      ["after", "a.c", "int a;\n"],
+      ["before", "a.c", "int b;\n"]
     ])
   })
 })

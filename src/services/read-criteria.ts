@@ -1,6 +1,6 @@
 import { Effect } from "effect"
 import { conflictingCriteria, criterionId, criterionName, findingsFileName, isCriteriaFile } from "../core/criteria.ts"
-import { FINDINGS_DIR, type ManifestCriterion } from "../core/manifest.ts"
+import { CRITERIA_DIR, FINDINGS_DIR, type ManifestCriterion } from "../core/manifest.ts"
 import { joinPath } from "../core/paths.ts"
 import { decodeText } from "../core/text.ts"
 import { InvalidCriteria, NoCriteria } from "./errors.ts"
@@ -31,7 +31,7 @@ export const readCriteria = Effect.fn("readCriteria")(function* (folder: string,
       criterion: {
         id,
         name: criterionName(decodeText(bytes), id),
-        snapshot: joinPath("criteria", path),
+        snapshot: joinPath(CRITERIA_DIR, path),
         findings: joinPath(FINDINGS_DIR, findingsFileName(id))
       } satisfies ManifestCriterion
     }

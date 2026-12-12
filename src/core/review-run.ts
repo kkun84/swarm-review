@@ -1,3 +1,5 @@
+import { folderUri, pathToUri } from "./paths.ts"
+
 export const FORMAT_VERSION = 1
 
 export const RESULTS_FILE = "results.sarif"
@@ -18,13 +20,13 @@ export interface Region {
 export interface Criterion {
   readonly id: string
   readonly name: string
-  readonly snapshot: string
+  readonly help: string
   readonly completed: boolean
 }
 
 export interface Artifact {
-  readonly uri: string
-  readonly originalPath: string
+  readonly side: DiffSide | undefined
+  readonly path: string
   readonly contents: string
 }
 
@@ -78,8 +80,15 @@ const SNAPSHOT_DIR = "snapshot"
 export const snapshotPath = (side: DiffSide | undefined, path: string): string =>
   side === undefined ? `${SNAPSHOT_DIR}/${path}` : `${SNAPSHOT_DIR}/${side}/${path}`
 
-export const sideOfUri = (uri: string): DiffSide | undefined =>
-  uri.startsWith(`${SNAPSHOT_DIR}/before/`) ? "before" : uri.startsWith(`${SNAPSHOT_DIR}/after/`) ? "after" : undefined
+export const artifactKey = (artifact: Artifact): string => snapshotPath(artifact.side, artifact.path)
+
+export const SOURCE_ROOT = "%SRCROOT%"
+
+export const STATE_BASES = { before: "BEFORE", after: "AFTER" } as const
+
+const baseIdOf = (side: DiffSide | undefined): string => (side === undefined ? SOURCE_ROOT : STATE_BASES[side])
+
+const UNFINISHED_MESSAGE = "この観点のレビューを終えていません"
 
 interface RunRecord {
   readonly tool: { readonly name: string; readonly version: string }
@@ -97,12 +106,76 @@ export type ReviewRun =
 
 const SCHEMA_URI = "https://json.schemastore.org/sarif-2.1.0.json"
 
-const stateJson = (state: DiffState) => ({ path: state.path, label: state.label })
+const locationOf = (side: DiffSide | undefined, path: string) => ({ uri: pathToUri(path), uriBaseId: baseIdOf(side) })
 
-const kindJson = (run: ReviewRun) =>
-  run.kind === "diff"
-    ? { kind: run.kind, before: stateJson(run.diff.before), after: stateJson(run.diff.after), pairs: run.diff.pairs }
-    : { kind: run.kind, targets: run.targets }
+const stateJson = (state: DiffState) => ({
+  uri: folderUri(state.path),
+  uriBaseId: SOURCE_ROOT,
+  ...(state.label === undefined ? {} : { description: { text: state.label } })
+})
+
+const CHANGE_ROLES = { added: "added", copied: "added", modified: "modified", renamed: "renamed", deleted: "deleted" } as const
+
+const changeRole = (pair: DiffPair | undefined) => (pair === undefined ? ("unmodified" as const) : CHANGE_ROLES[pair.status])
+
+const pairOf = (run: ReviewRun, artifact: Artifact, at: number): DiffPair | undefined => {
+  if (run.kind !== "diff" || artifact.side !== "after") return undefined
+
+  const owner = pairWithAfter(run.diff.pairs, at)
+
+  return owner === undefined ? undefined : run.diff.pairs[owner]
+}
+
+const previousOf = (run: ReviewRun, artifact: Artifact, pair: DiffPair | undefined) => {
+  const before = pair?.before ?? null
+  const source = before === null ? undefined : run.artifacts[before]
+
+  if (before === null || source === undefined || source.path === artifact.path) {
+    return {}
+  }
+
+  return { properties: { reviewRun: { previous: { ...locationOf(source.side, source.path), index: before } } } }
+}
+
+const isTarget = (run: ReviewRun, artifact: Artifact): boolean => run.kind === "paths" && run.targets.includes(artifact.path)
+
+const artifactJson = (run: ReviewRun, artifact: Artifact, at: number) => {
+  const pair = pairOf(run, artifact, at)
+
+  const roles = [
+    ...(isTarget(run, artifact) ? ["analysisTarget" as const] : []),
+    ...(run.findings.some((finding) => finding.artifactIndex === at) ? ["resultFile" as const] : []),
+    ...(artifact.side === "after" ? [changeRole(pair)] : [])
+  ]
+
+  return {
+    location: locationOf(artifact.side, artifact.path),
+    ...(roles.length === 0 ? {} : { roles }),
+    contents: { text: artifact.contents },
+    ...previousOf(run, artifact, pair)
+  }
+}
+
+const targetArtifacts = (run: ReviewRun) =>
+  run.kind === "paths"
+    ? run.targets
+        .filter((target) => !run.artifacts.some((artifact) => artifact.path === target))
+        .map((target) => ({ location: locationOf(undefined, target), roles: ["analysisTarget" as const] }))
+    : []
+
+const unfinished = (run: ReviewRun) =>
+  run.criteria.flatMap((criterion, at) =>
+    criterion.completed
+      ? []
+      : [{ level: "error" as const, message: { text: UNFINISHED_MESSAGE }, associatedRule: { id: criterion.id, index: at } }]
+  )
+
+const invocationJson = (run: ReviewRun) => ({
+  executionSuccessful: run.successful,
+  startTimeUtc: run.startTime,
+  endTimeUtc: run.endTime,
+  toolExecutionNotifications: unfinished(run)
+})
 
 export const toSarif = (run: ReviewRun) => ({
   $schema: SCHEMA_URI,
@@ -116,34 +189,39 @@ export const toSarif = (run: ReviewRun) => ({
           rules: run.criteria.map((criterion) => ({
             id: criterion.id,
             name: criterion.name,
-            properties: { reviewRun: { criteriaSnapshot: criterion.snapshot, completed: criterion.completed } }
+            ...(criterion.help === "" ? {} : { help: { text: criterion.help, markdown: criterion.help } })
           }))
         }
       },
-      invocations: [{ executionSuccessful: run.successful, startTimeUtc: run.startTime, endTimeUtc: run.endTime }],
+      invocations: [invocationJson(run)],
+      ...(run.kind === "diff"
+        ? { originalUriBaseIds: { [STATE_BASES.before]: stateJson(run.diff.before), [STATE_BASES.after]: stateJson(run.diff.after) } }
+        : {}),
       columnKind: "utf16CodeUnits" as const,
-      artifacts: run.artifacts.map((artifact) => ({
-        location: { uri: artifact.uri },
-        roles: ["analysisTarget" as const],
-        contents: { text: artifact.contents },
-        properties: { reviewRun: { originalPath: artifact.originalPath } }
-      })),
-      results: run.findings.map((finding) => ({
-        guid: finding.guid,
-        ruleId: finding.criterionId,
-        ruleIndex: run.criteria.findIndex((criterion) => criterion.id === finding.criterionId),
-        level: finding.level,
-        message: { text: finding.message, markdown: finding.message },
-        locations: [
-          {
-            physicalLocation: {
-              artifactLocation: { uri: run.artifacts[finding.artifactIndex]?.uri, index: finding.artifactIndex },
-              region: finding.region
+      artifacts: [...run.artifacts.map((artifact, at) => artifactJson(run, artifact, at)), ...targetArtifacts(run)],
+      results: run.findings.map((finding) => {
+        const artifact = run.artifacts[finding.artifactIndex]
+
+        return {
+          guid: finding.guid,
+          ruleId: finding.criterionId,
+          ruleIndex: run.criteria.findIndex((criterion) => criterion.id === finding.criterionId),
+          level: finding.level,
+          message: { text: finding.message, markdown: finding.message },
+          locations: [
+            {
+              physicalLocation: {
+                artifactLocation: {
+                  ...(artifact === undefined ? {} : locationOf(artifact.side, artifact.path)),
+                  index: finding.artifactIndex
+                },
+                region: finding.region
+              }
             }
-          }
-        ]
-      })),
-      properties: { reviewRun: { formatVersion: FORMAT_VERSION, ...kindJson(run) } }
+          ]
+        }
+      }),
+      properties: { reviewRun: { formatVersion: FORMAT_VERSION } }
     }
   ]
 })

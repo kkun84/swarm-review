@@ -16,19 +16,20 @@ import {
   type JsonObject,
   type Read
 } from "./json-reader.ts"
-import { readState, readStatusPair } from "./diff-spec.ts"
-import { isSafeRelativePath } from "./paths.ts"
+import { isWorkspacePath } from "./paths.ts"
 import {
+  diffPair,
   FORMAT_VERSION,
-  sideOfUri,
+  SOURCE_ROOT,
+  STATE_BASES,
   type Artifact,
   type Criterion,
   type DiffInfo,
   type DiffPair,
   type DiffSide,
+  type DiffState,
   type Finding,
   type Region,
-  type ReviewKind,
   type ReviewRun
 } from "./review-run.ts"
 
@@ -36,23 +37,38 @@ export type ParseResult =
   | { readonly ok: true; readonly run: ReviewRun }
   | { readonly ok: false; readonly reason: string; readonly newerFormat: boolean }
 
-const KINDS: ReadonlyArray<ReviewKind> = ["paths", "diff"]
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu
+const UNSAFE = /[\\?#:]/u
 const RUN = "runs[0]"
 const PROPS = `${RUN}.properties.reviewRun`
+const BASES = `${RUN}.originalUriBaseIds`
+const CHANGE_ROLES = ["added", "modified", "renamed"] as const
 
-const reviewRunProperties = (value: unknown, path: string): Read<JsonObject> =>
-  Result.gen(function* () {
-    const json = yield* object(value, path)
-    const props = yield* object(json["properties"], `${path}.properties`)
+type ChangeRole = (typeof CHANGE_ROLES)[number]
 
-    return yield* object(props["reviewRun"], `${path}.properties.reviewRun`)
+const decodeSegment = (segment: string): string | undefined =>
+  Result.getOrUndefined(Result.try({ try: () => decodeURIComponent(segment), catch: (error) => error }))
+
+const uriToPath = (uri: string): string | undefined => {
+  if (uri === "./") return ""
+
+  if (UNSAFE.test(uri)) return undefined
+
+  const segments = uri
+    .split("/")
+    .map((segment) => (segment === "" || segment === "." || segment === ".." ? undefined : decodeSegment(segment)))
+
+  return segments.every((segment) => segment !== undefined && !segment.includes("/") && !segment.includes("\\"))
+    ? segments.join("/")
+    : undefined
+}
+
+const relativeUri = (value: unknown, path: string): Read<{ readonly uri: string; readonly path: string }> =>
+  Result.flatMap(nonEmptyString(value, path), (uri) => {
+    const decoded = uriToPath(uri)
+
+    return decoded === undefined ? fail(path, `相対パスを表すURIではありません(${uri})`) : Result.succeed({ uri, path: decoded })
   })
-
-const relativeUri = (value: unknown, path: string): Read<string> =>
-  Result.flatMap(nonEmptyString(value, path), (uri) =>
-    isSafeRelativePath(uri) ? Result.succeed(uri) : fail(path, `実行ディレクトリの中を指す相対パスではありません(${uri})`)
-  )
 
 export const readRegion = (value: unknown, path: string): Read<Region> =>
   Result.gen(function* () {
@@ -79,18 +95,63 @@ export const readRegion = (value: unknown, path: string): Read<Region> =>
     }
   })
 
-const readCriterion = (value: unknown, path: string): Read<Criterion> =>
+const readHelp = (value: unknown, path: string): Read<string> =>
+  value === undefined
+    ? Result.succeed("")
+    : Result.gen(function* () {
+        const json = yield* object(value, path)
+        const text = yield* string(json["text"], `${path}.text`)
+
+        return (yield* optional(json["markdown"], (v) => string(v, `${path}.markdown`))) ?? text
+      })
+
+const readRule = (value: unknown, path: string): Read<Omit<Criterion, "completed">> =>
   Result.gen(function* () {
     const json = yield* object(value, path)
-    const props = yield* reviewRunProperties(json, path)
     const id = yield* nonEmptyString(json["id"], `${path}.id`)
 
     return {
       id,
       name: (yield* optional(json["name"], (v) => string(v, `${path}.name`))) ?? id,
-      snapshot: yield* relativeUri(props["criteriaSnapshot"], `${path}.properties.reviewRun.criteriaSnapshot`),
-      completed: (yield* optional(props["completed"], (v) => boolean(v, `${path}.properties.reviewRun.completed`))) ?? true
+      help: yield* readHelp(json["help"], `${path}.help`)
     }
+  })
+
+const unfinishedRule = (value: unknown, path: string): Read<string | null> =>
+  Result.gen(function* () {
+    const json = yield* object(value, path)
+
+    if (json["level"] !== "error" || json["associatedRule"] === undefined) {
+      return null
+    }
+
+    const rule = yield* object(json["associatedRule"], `${path}.associatedRule`)
+
+    return yield* nonEmptyString(rule["id"], `${path}.associatedRule.id`)
+  })
+
+const NOTIFICATIONS = `${RUN}.invocations[0].toolExecutionNotifications`
+
+const readUnfinished = (value: unknown): Read<ReadonlyArray<string | null>> =>
+  value === undefined ? Result.succeed([]) : arrayOf(value, NOTIFICATIONS, unfinishedRule)
+
+const readCriteria = (driver: JsonObject, invocation: JsonObject): Read<ReadonlyArray<Criterion>> =>
+  Result.gen(function* () {
+    const rules = yield* unique(
+      yield* arrayOf(driver["rules"], `${RUN}.tool.driver.rules`, readRule),
+      (rule) => rule.id,
+      (at) => `${RUN}.tool.driver.rules[${at}].id`,
+      "id"
+    )
+
+    const unfinished = yield* readUnfinished(invocation["toolExecutionNotifications"])
+    const [unknown] = unfinished.flatMap((id, at) => (id === null || rules.some((rule) => rule.id === id) ? [] : [{ id, at }]))
+
+    if (unknown !== undefined) {
+      return yield* fail(`${NOTIFICATIONS}[${unknown.at}].associatedRule.id`, `tool.driver.rulesにありません(${unknown.id})`)
+    }
+
+    return rules.map(({ id, name, help }) => ({ id, name, help, completed: !unfinished.includes(id) }))
   })
 
 const unique = <A>(
@@ -106,28 +167,110 @@ const unique = <A>(
   return value === undefined ? Result.succeed(items) : fail(path(duplicate), `${what}が重複しています(${value})`)
 }
 
-const readArtifact = (value: unknown, path: string): Read<Artifact> =>
+interface Location {
+  readonly uri: string
+  readonly path: string
+  readonly base: string
+}
+
+interface Entry {
+  readonly location: Location
+  readonly side: DiffSide | undefined
+  readonly roles: ReadonlyArray<string>
+  readonly contents: string | undefined
+  readonly previous: unknown
+}
+
+const sideOf = (base: string, diff: boolean): DiffSide | undefined | null => {
+  if (!diff) return base === SOURCE_ROOT ? undefined : null
+
+  return base === STATE_BASES.before ? "before" : base === STATE_BASES.after ? "after" : null
+}
+
+const readLocationOf = (value: unknown, path: string): Read<Location> =>
   Result.gen(function* () {
     const json = yield* object(value, path)
-    const props = yield* reviewRunProperties(json, path)
-    const location = yield* object(json["location"], `${path}.location`)
-    const contents = yield* object(json["contents"], `${path}.contents`)
+    const { uri, path: decoded } = yield* relativeUri(json["uri"], `${path}.uri`)
 
-    return {
-      uri: yield* relativeUri(location["uri"], `${path}.location.uri`),
-      originalPath: yield* nonEmptyString(props["originalPath"], `${path}.properties.reviewRun.originalPath`),
-      contents: yield* string(contents["text"], `${path}.contents.text`)
+    return { uri, path: decoded, base: yield* nonEmptyString(json["uriBaseId"], `${path}.uriBaseId`) }
+  })
+
+const readEntry = (value: unknown, path: string, diff: boolean): Read<Entry> =>
+  Result.gen(function* () {
+    const json = yield* object(value, path)
+    const location = yield* readLocationOf(json["location"], `${path}.location`)
+    const side = sideOf(location.base, diff)
+
+    if (side === null) {
+      const expected = diff ? `${STATE_BASES.before}か${STATE_BASES.after}` : SOURCE_ROOT
+
+      return yield* fail(`${path}.location.uriBaseId`, `${expected}ではありません(${location.base})`)
     }
+
+    const roles = (yield* optional(json["roles"], (v) => arrayOf(v, `${path}.roles`, string))) ?? []
+    const contents = yield* optional(json["contents"], (v) => object(v, `${path}.contents`))
+    const text = contents === undefined ? undefined : yield* string(contents["text"], `${path}.contents.text`)
+
+    if (text !== undefined && location.path === "") {
+      return yield* fail(`${path}.location.uri`, "ファイルを指していません")
+    }
+
+    const props = isObject(json["properties"]) ? json["properties"]["reviewRun"] : undefined
+
+    return { location, side, roles, contents: text, previous: isObject(props) ? props["previous"] : undefined }
   })
 
-const artifactAt = (artifacts: ReadonlyArray<Artifact>, value: unknown, path: string): Read<readonly [number, Artifact]> =>
-  Result.flatMap(index(value, path), (at) => {
-    const artifact = artifacts[at]
+interface Artifacts {
+  readonly entries: ReadonlyArray<Entry>
+  readonly artifacts: ReadonlyArray<Artifact>
+  readonly internal: ReadonlyArray<number | undefined>
+}
 
-    return artifact === undefined ? fail(path, "artifactsの範囲の外です") : Result.succeed([at, artifact] as const)
+const readArtifacts = (value: unknown, diff: boolean): Read<Artifacts> =>
+  Result.gen(function* () {
+    const entries = yield* unique(
+      yield* arrayOf(value, `${RUN}.artifacts`, (entry, path) => readEntry(entry, path, diff)),
+      (entry) => `${entry.location.base}:${entry.location.path}`,
+      (at) => `${RUN}.artifacts[${at}].location`,
+      "場所"
+    )
+
+    const kept = entries.flatMap((entry, at) => (entry.contents === undefined ? [] : [at]))
+    const internal = entries.map((_, at) => (kept.includes(at) ? kept.indexOf(at) : undefined))
+
+    const artifacts = entries.flatMap((entry) =>
+      entry.contents === undefined ? [] : [{ side: entry.side, path: entry.location.path, contents: entry.contents }]
+    )
+
+    return { entries, artifacts, internal }
   })
 
-const readLocation = (value: unknown, path: string, artifacts: ReadonlyArray<Artifact>) =>
+const artifactAt = (artifacts: Artifacts, value: unknown, path: string): Read<readonly [number, Entry]> =>
+  Result.flatMap(object(value, path), (json) =>
+    Result.gen(function* () {
+      const at = yield* index(json["index"], `${path}.index`)
+      const entry = artifacts.entries[at]
+      const internal = artifacts.internal[at]
+
+      if (entry === undefined) {
+        return yield* fail(`${path}.index`, "artifactsの範囲の外です")
+      }
+
+      if (internal === undefined) {
+        return yield* fail(`${path}.index`, `artifacts[${at}]にcontents.textがありません`)
+      }
+
+      const location = yield* readLocationOf(json, path)
+
+      if (location.uri !== entry.location.uri || location.base !== entry.location.base) {
+        return yield* fail(path, `artifacts[${at}]とuriかuriBaseIdが違います`)
+      }
+
+      return [internal, entry] as const
+    })
+  )
+
+const readLocation = (value: unknown, path: string, artifacts: Artifacts) =>
   Result.gen(function* () {
     const locations = yield* array(value, path)
     const [location, ...rest] = locations
@@ -138,18 +281,12 @@ const readLocation = (value: unknown, path: string, artifacts: ReadonlyArray<Art
 
     const physicalPath = `${path}[0].physicalLocation`
     const physical = yield* object((yield* object(location, `${path}[0]`))["physicalLocation"], physicalPath)
-    const artifactLocation = yield* object(physical["artifactLocation"], `${physicalPath}.artifactLocation`)
-    const [artifactIndex, artifact] = yield* artifactAt(artifacts, artifactLocation["index"], `${physicalPath}.artifactLocation.index`)
-    const uri = yield* relativeUri(artifactLocation["uri"], `${physicalPath}.artifactLocation.uri`)
+    const [artifactIndex, entry] = yield* artifactAt(artifacts, physical["artifactLocation"], `${physicalPath}.artifactLocation`)
 
-    if (uri !== artifact.uri) {
-      return yield* fail(`${physicalPath}.artifactLocation.uri`, `artifacts[${artifactIndex}]のuriと一致しません`)
-    }
-
-    return { artifactIndex, region: yield* readRegion(physical["region"], `${physicalPath}.region`) }
+    return { artifactIndex, side: entry.side, region: yield* readRegion(physical["region"], `${physicalPath}.region`) }
   })
 
-const readFinding = (value: unknown, path: string, artifacts: ReadonlyArray<Artifact>, criteria: ReadonlyArray<Criterion>): Read<Finding> =>
+const readFinding = (value: unknown, path: string, artifacts: Artifacts, criteria: ReadonlyArray<Criterion>): Read<Finding> =>
   Result.gen(function* () {
     const json = yield* object(value, path)
     const guid = yield* nonEmptyString(json["guid"], `${path}.guid`)
@@ -164,7 +301,12 @@ const readFinding = (value: unknown, path: string, artifacts: ReadonlyArray<Arti
       return yield* fail(`${path}.ruleId`, `tool.driver.rulesにありません(${criterionId})`)
     }
 
-    const { artifactIndex, region } = yield* readLocation(json["locations"], `${path}.locations`, artifacts)
+    const { artifactIndex, side, region } = yield* readLocation(json["locations"], `${path}.locations`, artifacts)
+
+    if (side === "before") {
+      return yield* fail(`${path}.locations`, `差分のレビューでは、指摘は変更後のファイル(${STATE_BASES.after})にだけ付けます`)
+    }
+
     const message = yield* object(json["message"], `${path}.message`)
     const text = yield* string(message["text"], `${path}.message.text`)
 
@@ -178,37 +320,92 @@ const readFinding = (value: unknown, path: string, artifacts: ReadonlyArray<Arti
     }
   })
 
-const side = (value: unknown, path: string, artifacts: ReadonlyArray<Artifact>, name: DiffSide): Read<number | null> =>
-  value === null
+const readState = (bases: JsonObject, name: string): Read<DiffState> =>
+  Result.gen(function* () {
+    const path = `${BASES}.${name}`
+    const json = yield* object(bases[name], path)
+    const uri = yield* nonEmptyString(json["uri"], `${path}.uri`)
+    const folder = uri.endsWith("/") ? uriToPath(uri === "./" ? uri : uri.slice(0, -1)) : undefined
+
+    if (folder === undefined || !isWorkspacePath(folder)) {
+      return yield* fail(`${path}.uri`, `/で終わるワークスペースの中のフォルダの相対パスではありません(${uri})`)
+    }
+
+    if (json["uriBaseId"] !== SOURCE_ROOT) {
+      return yield* fail(`${path}.uriBaseId`, `${SOURCE_ROOT}ではありません`)
+    }
+
+    const description = yield* optional(json["description"], (v) => object(v, `${path}.description`))
+    const label = description === undefined ? undefined : yield* string(description["text"], `${path}.description.text`)
+
+    return label === undefined ? { path: folder } : { path: folder, label }
+  })
+
+const beforeOf = (artifacts: Artifacts, entry: Entry, path: string): Read<number | null> =>
+  entry.previous === undefined
     ? Result.succeed(null)
-    : Result.flatMap(artifactAt(artifacts, value, path), ([at, artifact]) =>
-        sideOfUri(artifact.uri) === name ? Result.succeed(at) : fail(path, `artifacts[${at}]のuriがsnapshot/${name}/で始まりません`)
+    : Result.flatMap(artifactAt(artifacts, entry.previous, `${path}.properties.reviewRun.previous`), ([at, source]) =>
+        source.side === "before" ? Result.succeed(at) : fail(`${path}.properties.reviewRun.previous`, "変更前のファイルを指していません")
       )
 
-const readPair = (value: unknown, path: string, artifacts: ReadonlyArray<Artifact>): Read<DiffPair> =>
-  readStatusPair(
-    value,
-    path,
-    (item, itemPath, name) => side(item, itemPath, artifacts, name),
-    (status) => `statusが${status}なのにbeforeとafterの有無が合いません`
-  )
+const samePathBefore = (artifacts: Artifacts, entry: Entry, role: ChangeRole, path: string): Read<number> => {
+  const at = artifacts.entries.findIndex((candidate) => candidate.side === "before" && candidate.location.path === entry.location.path)
+  const internal = artifacts.internal[at]
 
-const readDiff = (props: JsonObject, artifacts: ReadonlyArray<Artifact>): Read<DiffInfo> =>
+  return internal === undefined
+    ? fail(`${path}.roles`, `${role}なのに、previousも、変更前の同じパスのファイルもありません(${entry.location.path})`)
+    : Result.succeed(internal)
+}
+
+const readPair = (artifacts: Artifacts, entry: Entry, at: number): Read<ReadonlyArray<DiffPair>> =>
   Result.gen(function* () {
-    const pairs = yield* arrayOf(props["pairs"], `${PROPS}.pairs`, (pair, path) => readPair(pair, path, artifacts))
-    const afters = pairs.flatMap((pair) => (pair.after === null ? [] : [pair.after]))
-    const twice = afters.find((at, position) => afters.indexOf(at) !== position)
+    const path = `${RUN}.artifacts[${at}]`
+    const after = artifacts.internal[at]
+    const roles = CHANGE_ROLES.filter((role) => entry.roles.includes(role))
+    const [role, ...others] = roles
 
-    if (twice !== undefined) {
-      return yield* fail(`${PROPS}.pairs`, `変更後のartifacts[${twice}]が、2つ以上の組にあります`)
+    if (entry.side !== "after" || after === undefined) {
+      return []
     }
+
+    if (entry.roles.includes("deleted") || others.length > 0) {
+      return yield* fail(`${path}.roles`, "deletedを持つか、added、modified、renamedのうち2つ以上を持っています")
+    }
+
+    const before = yield* beforeOf(artifacts, entry, path)
+
+    if (role === undefined) {
+      return before === null ? [] : yield* fail(`${path}.properties.reviewRun.previous`, "変更の役割(roles)が無いファイルには書けません")
+    }
+
+    const status = statusOf(role, before)
+    const pair = diffPair(status, status === "added" ? null : (before ?? (yield* samePathBefore(artifacts, entry, role, path))), after)
+
+    return pair === undefined ? [] : [pair]
+  })
+
+const statusOf = (role: ChangeRole, before: number | null) => (role === "added" ? (before === null ? "added" : "copied") : role)
+
+const readDiff = (run: JsonObject, artifacts: Artifacts): Read<DiffInfo> =>
+  Result.gen(function* () {
+    const bases = yield* object(run["originalUriBaseIds"], BASES)
+    const pairs = yield* Result.all(artifacts.entries.map((entry, at) => readPair(artifacts, entry, at)))
 
     return {
-      before: yield* readState(props["before"], `${PROPS}.before`),
-      after: yield* readState(props["after"], `${PROPS}.after`),
-      pairs
+      before: yield* readState(bases, STATE_BASES.before),
+      after: yield* readState(bases, STATE_BASES.after),
+      pairs: pairs.flat()
     }
   })
+
+const isDiff = (run: JsonObject): boolean =>
+  isObject(run["originalUriBaseIds"]) && run["originalUriBaseIds"][STATE_BASES.before] !== undefined
+
+const readTargets = (artifacts: Artifacts): ReadonlyArray<string> =>
+  artifacts.entries
+    .filter((entry) => entry.roles.includes("analysisTarget"))
+    .map((entry) => entry.location.path)
+    .toSorted()
 
 const readRun = (log: JsonObject): Read<ReviewRun> =>
   Result.gen(function* () {
@@ -228,24 +425,11 @@ const readRun = (log: JsonObject): Read<ReviewRun> =>
       return yield* fail(`${RUN}.columnKind`, "utf16CodeUnitsではありません")
     }
 
-    const props = yield* reviewRunProperties(run, RUN)
-    const kind = yield* oneOf(props["kind"], KINDS, `${PROPS}.kind`)
+    const diff = isDiff(run)
     const driver = yield* object((yield* object(run["tool"], `${RUN}.tool`))["driver"], `${RUN}.tool.driver`)
     const invocation = yield* object((yield* array(run["invocations"], `${RUN}.invocations`))[0], `${RUN}.invocations[0]`)
-
-    const artifacts = yield* unique(
-      yield* arrayOf(run["artifacts"], `${RUN}.artifacts`, readArtifact),
-      (artifact) => artifact.uri,
-      (at) => `${RUN}.artifacts[${at}].location.uri`,
-      "uri"
-    )
-
-    const criteria = yield* unique(
-      yield* arrayOf(driver["rules"], `${RUN}.tool.driver.rules`, readCriterion),
-      (criterion) => criterion.id,
-      (at) => `${RUN}.tool.driver.rules[${at}].id`,
-      "id"
-    )
+    const artifacts = yield* readArtifacts(run["artifacts"], diff)
+    const criteria = yield* readCriteria(driver, invocation)
 
     const findings = yield* unique(
       yield* arrayOf(run["results"], `${RUN}.results`, (result, path) => readFinding(result, path, artifacts, criteria)),
@@ -253,24 +437,6 @@ const readRun = (log: JsonObject): Read<ReviewRun> =>
       (at) => `${RUN}.results[${at}].guid`,
       "guid"
     )
-
-    if (kind === "diff") {
-      const outside = artifacts.findIndex((artifact) => sideOfUri(artifact.uri) === undefined)
-
-      if (outside !== -1) {
-        return yield* fail(
-          `${RUN}.artifacts[${outside}].location.uri`,
-          "差分のレビューでは、snapshot/before/かsnapshot/after/で始めてください"
-        )
-      }
-
-      const afters = new Set(artifacts.flatMap((artifact, at) => (sideOfUri(artifact.uri) === "after" ? [at] : [])))
-      const onBefore = findings.findIndex((finding) => !afters.has(finding.artifactIndex))
-
-      if (onBefore !== -1) {
-        return yield* fail(`${RUN}.results[${onBefore}]`, "差分のレビューでは、指摘は変更後のファイル(snapshot/after/)にだけ付けます")
-      }
-    }
 
     const record = {
       tool: {
@@ -281,13 +447,13 @@ const readRun = (log: JsonObject): Read<ReviewRun> =>
       endTime: yield* nonEmptyString(invocation["endTimeUtc"], `${RUN}.invocations[0].endTimeUtc`),
       successful: yield* boolean(invocation["executionSuccessful"], `${RUN}.invocations[0].executionSuccessful`),
       criteria,
-      artifacts,
+      artifacts: artifacts.artifacts,
       findings
     }
 
-    return kind === "diff"
-      ? { ...record, kind, diff: yield* readDiff(props, artifacts) }
-      : { ...record, kind, targets: yield* arrayOf(props["targets"], `${PROPS}.targets`, string) }
+    return diff
+      ? { ...record, kind: "diff" as const, diff: yield* readDiff(run, artifacts) }
+      : { ...record, kind: "paths" as const, targets: readTargets(artifacts) }
   })
 
 const formatVersionOf = (log: unknown): unknown => {

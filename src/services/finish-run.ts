@@ -77,9 +77,15 @@ export const finishRun = Effect.fn("finishRun")(function* (options: FinishOption
     entropy.bytes(16).pipe(Effect.map((bytes) => Object.assign({ guid: uuidFromBytes(bytes) }, finding)))
   )
 
+  const help = new Map(
+    yield* Effect.forEach(manifest.criteria, (criterion) =>
+      store.read(joinPath(runDirectory, criterion.snapshot)).pipe(Effect.map((bytes) => [criterion.id, decodeText(bytes)] as const))
+    )
+  )
+
   const endTime = DateTime.formatIso(yield* DateTime.now)
   const snapshots = loaded.flatMap((item) => item.snapshots)
-  const run = assemble({ manifest, subject, plan, snapshots, findings: withGuids, endTime, missing })
+  const run = assemble({ manifest, subject, plan, snapshots, findings: withGuids, help, endTime, missing })
 
   const temporary = joinPath(runDirectory, `${RESULTS_FILE}.tmp`)
   yield* store.write(temporary, new TextEncoder().encode(renderSarif(run)))

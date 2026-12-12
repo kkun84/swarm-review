@@ -143,6 +143,26 @@ const finding = (file: number) => ({
 })
 
 const LOCATION: ReadonlyArray<Key> = ["runs", 0, "results", 0, "locations", 0, "physicalLocation"]
+const RESULT: ReadonlyArray<Key> = ["runs", 0, "results", 0]
+const RULE: ReadonlyArray<Key> = ["runs", 0, "tool", "driver", "rules", 0]
+const ARTIFACT: ReadonlyArray<Key> = ["runs", 0, "artifacts", 0]
+const REVIEW_RUN: ReadonlyArray<Key> = ["runs", 0, "properties", "reviewRun"]
+
+const DIFF_LOCATION = (index: number, uriBaseId = "AFTER", uri = "a.c") => ({ uri, uriBaseId, index })
+
+const modifiedDiff = toRun({ kind: "diff", successful: true, criteria: ["naming"], files: ["a.c"], statuses: ["modified"], findings: [] })
+
+const renamedDiff = toRun({ kind: "diff", successful: true, criteria: ["naming"], files: ["a.c"], statuses: ["renamed"], findings: [] })
+
+const edited = (run: Parameters<typeof renderSarif>[0], path: ReadonlyArray<Key>, replacement: unknown) =>
+  parseSarif(JSON.stringify(setAt(sarifOf(run), path, replacement)))
+
+const help = (replacement: unknown) => {
+  const parsed = parseEdited([...RULE, "help"], replacement)
+  assert(parsed.ok)
+
+  return parsed.run.criteria[0]?.help
+}
 
 describe("toSarif", () => {
   it("SARIF 2.1.0の型に合う", () => {
@@ -150,18 +170,78 @@ describe("toSarif", () => {
     expect(log.version).toBe("2.1.0")
   })
 
-  it("指摘に観点の添字を、ファイルにレビュー対象の役割を書く", () => {
+  it("指摘に観点の添字を書き、レビュー対象をanalysisTargetの役割のartifactにする", () => {
     const run = toRun({
       kind: "paths",
       successful: true,
       criteria: ["naming", "perf"],
-      files: ["a.c"],
-      findings: [{ ...finding(0), criterion: 1 }]
+      files: ["a.c", "b.c"],
+      findings: [{ ...finding(1), criterion: 1 }]
     })
 
     const [sarifRun] = toSarif(run).runs
     expect(sarifRun?.results.map((result) => [result.ruleId, result.ruleIndex])).toStrictEqual([["perf", 1]])
-    expect(sarifRun?.artifacts.map((artifact) => artifact.roles)).toStrictEqual([["analysisTarget"]])
+    expect(sarifRun?.artifacts.map((artifact) => [artifact.location.uri, artifact.location.uriBaseId, artifact.roles])).toStrictEqual([
+      ["a.c", "%SRCROOT%", ["analysisTarget"]],
+      ["b.c", "%SRCROOT%", ["resultFile"]],
+      ["src", "%SRCROOT%", ["analysisTarget"]]
+    ])
+  })
+
+  it("パスは区切りごとにパーセントエンコードしてuriにする", () => {
+    const run = toRun({
+      kind: "paths",
+      successful: true,
+      criteria: ["naming"],
+      files: ["src/lib/a b.ts", "日本語/ファイル.txt"],
+      findings: []
+    })
+
+    expect(toSarif(run).runs[0]?.artifacts.map((artifact) => artifact.location.uri)).toStrictEqual([
+      "src/lib/a%20b.ts",
+      "%E6%97%A5%E6%9C%AC%E8%AA%9E/%E3%83%95%E3%82%A1%E3%82%A4%E3%83%AB.txt",
+      "src"
+    ])
+  })
+
+  it("差分の状態をoriginalUriBaseIdsに、変更の種類をrolesに、元の名前をpreviousに書く", () => {
+    const diff = toRun({
+      kind: "diff",
+      successful: true,
+      criteria: ["naming"],
+      files: ["a.c", "b.c", "c.c"],
+      statuses: ["renamed", "modified", "unchanged"],
+      findings: []
+    })
+
+    const [sarifRun] = toSarif(diff).runs
+    expect(sarifRun?.originalUriBaseIds).toStrictEqual({
+      BEFORE: { uri: "v1/", uriBaseId: "%SRCROOT%" },
+      AFTER: { uri: "v2/", uriBaseId: "%SRCROOT%", description: { text: "作業ツリー" } }
+    })
+    expect(sarifRun?.artifacts.map((artifact) => [artifact.location.uriBaseId, artifact.location.uri, artifact.roles])).toStrictEqual([
+      ["BEFORE", "old/a.c", undefined],
+      ["AFTER", "a.c", ["renamed"]],
+      ["BEFORE", "b.c", undefined],
+      ["AFTER", "b.c", ["modified"]],
+      ["AFTER", "c.c", ["unmodified"]]
+    ])
+    expect(sarifRun?.artifacts.map((artifact) => Object.hasOwn(artifact, "properties"))).toStrictEqual([false, true, false, false, false])
+    expect(sarifRun?.artifacts[1]).toMatchObject({
+      properties: { reviewRun: { previous: { uri: "old/a.c", uriBaseId: "BEFORE", index: 0 } } }
+    })
+  })
+
+  it("観点ファイルをhelpに、終えていない観点をerrorの通知に書く", () => {
+    const run = toRun({ kind: "paths", successful: false, criteria: ["naming", "perf"], files: ["a.c"], findings: [] })
+    const [sarifRun] = toSarif(run).runs
+    expect(sarifRun?.tool.driver.rules.map((rule) => rule.help)).toStrictEqual([
+      { text: "# 観点 naming\n\n**太字**の説明\n", markdown: "# 観点 naming\n\n**太字**の説明\n" },
+      undefined
+    ])
+    expect(sarifRun?.invocations[0]?.toolExecutionNotifications).toStrictEqual([
+      { level: "error", message: { text: "この観点のレビューを終えていません" }, associatedRule: { id: "naming", index: 0 } }
+    ])
   })
 })
 
@@ -209,30 +289,58 @@ describe("parseSarif", () => {
 
 describe("parseSarif の指摘の検証", () => {
   it("artifactsの範囲の外を指す指摘を拒む", () => {
-    expect(parseEdited([...LOCATION, "artifactLocation"], { uri: "snapshot/src/app/main.c", index: 9 })).toMatchObject({
+    expect(parseEdited([...LOCATION, "artifactLocation"], { uri: "src/app/main.c", uriBaseId: "%SRCROOT%", index: 9 })).toMatchObject({
       ok: false,
       reason: "runs[0].results[0].locations[0].physicalLocation.artifactLocation.index: artifactsの範囲の外です"
     })
   })
 
-  it("artifactsとuriが一致しない指摘を拒む", () => {
-    expect(parseEdited([...LOCATION, "artifactLocation"], { uri: "snapshot/src/app/clean.c", index: 0 })).toMatchObject({
+  it("artifactsとuriかuriBaseIdが違う指摘を拒む", () => {
+    expect([
+      parseEdited([...LOCATION, "artifactLocation"], { uri: "src/app/clean.c", uriBaseId: "%SRCROOT%", index: 0 }),
+      parseEdited([...LOCATION, "artifactLocation"], { uri: "src/app/main.c", uriBaseId: "SRC", index: 0 })
+    ]).toMatchObject([
+      { ok: false, reason: "runs[0].results[0].locations[0].physicalLocation.artifactLocation: artifacts[0]とuriかuriBaseIdが違います" },
+      { ok: false, reason: "runs[0].results[0].locations[0].physicalLocation.artifactLocation: artifacts[0]とuriかuriBaseIdが違います" }
+    ])
+  })
+
+  it("中身の無いartifactを指す指摘を拒む", () => {
+    expect(parseEdited([...LOCATION, "artifactLocation"], { uri: "src", uriBaseId: "%SRCROOT%", index: 2 })).toMatchObject({
       ok: false,
-      reason: "runs[0].results[0].locations[0].physicalLocation.artifactLocation.uri: artifacts[0]のuriと一致しません"
+      reason: "runs[0].results[0].locations[0].physicalLocation.artifactLocation.index: artifacts[2]にcontents.textがありません"
     })
   })
 
-  it.each(["../outside.c", "/abs/main.c", "file:///main.c", "snapshot\\main.c", "snapshot/./main.c"])(
-    "実行ディレクトリの外を指しうるuri(%s)を拒む",
-    (uri) => {
-      expect(parseEdited(["runs", 0, "artifacts", 1, "location"], { uri })).toStrictEqual({
-        ok: false,
-        reason: `runs[0].artifacts[1].location.uri: 実行ディレクトリの中を指す相対パスではありません(${uri})`,
-        newerFormat: false
-      })
-    }
-  )
+  it.each([
+    "../outside.c",
+    "/abs/main.c",
+    "file:///main.c",
+    "src\\main.c",
+    "src/./main.c",
+    "src//main.c",
+    "a%2Fb.c",
+    "a%E3.c",
+    "a.c?x",
+    "a.c#x",
+    "src/a:b.c"
+  ])("ワークスペースの外を指しうるuri(%s)を拒む", (uri) => {
+    expect(parseEdited(["runs", 0, "artifacts", 1, "location", "uri"], uri)).toStrictEqual({
+      ok: false,
+      reason: `runs[0].artifacts[1].location.uri: 相対パスを表すURIではありません(${uri})`,
+      newerFormat: false
+    })
+  })
 
+  it("uriはパーセントエンコードを戻して読み、:を含むファイル名も読む", () => {
+    const run = toRun({ kind: "paths", successful: true, criteria: ["naming"], files: ["a b:c.ts"], findings: [] })
+    const parsed = parseSarif(renderSarif(run))
+    assert(parsed.ok)
+    expect(parsed.run.artifacts.map((artifact) => artifact.path)).toStrictEqual(["a b:c.ts"])
+  })
+})
+
+describe("parseSarif の指摘の位置と中身の検証", () => {
   it("開始が終了より後ろの範囲を拒む", () => {
     expect(parseEdited([...LOCATION, "region"], { startLine: 5, endLine: 4 })).toMatchObject({
       ok: false,
@@ -282,7 +390,10 @@ describe("parseSarif の指摘の検証", () => {
   })
 
   it("locationsが1つでない指摘を拒む", () => {
-    const location = { physicalLocation: { artifactLocation: { uri: "snapshot/src/app/main.c", index: 0 }, region: { startLine: 1 } } }
+    const location = {
+      physicalLocation: { artifactLocation: { uri: "src/app/main.c", uriBaseId: "%SRCROOT%", index: 0 }, region: { startLine: 1 } }
+    }
+
     expect(parseEdited(["runs", 0, "results", 0, "locations"], [location, location])).toMatchObject({
       ok: false,
       reason: "runs[0].results[0].locations: 要素が1つではありません"
@@ -305,41 +416,101 @@ describe("parseSarif の実行の検証", () => {
     })
   })
 
-  it("観点のcompletedが無ければ完了として読む", () => {
-    const log = setAt(sarifOf(sampleRun), ["runs", 0, "tool", "driver", "rules", 0, "properties", "reviewRun", "completed"], DELETE)
-    const result = parseSarif(JSON.stringify(log))
-    assert(result.ok)
-    expect(result.run.criteria[0]?.completed).toBe(true)
+  it("errorの通知が付いた観点だけを、終えていないと読む", () => {
+    const run = toRun({ kind: "paths", successful: false, criteria: ["naming", "perf"], files: ["a.c"], findings: [] })
+    const NOTIFICATION: ReadonlyArray<Key> = ["runs", 0, "invocations", 0, "toolExecutionNotifications", 0]
+
+    const completed = (path: ReadonlyArray<Key>, replacement: unknown) => {
+      const parsed = edited(run, path, replacement)
+      assert(parsed.ok)
+
+      return parsed.run.criteria.map((criterion) => criterion.completed)
+    }
+
+    expect([
+      completed([...NOTIFICATION, "level"], "error"),
+      completed([...NOTIFICATION, "level"], "warning"),
+      completed([...NOTIFICATION, "level"], "none"),
+      completed([...NOTIFICATION, "level"], DELETE),
+      completed([...NOTIFICATION, "associatedRule"], DELETE)
+    ]).toStrictEqual([
+      [false, true],
+      [true, true],
+      [true, true],
+      [true, true],
+      [true, true]
+    ])
   })
 
-  it("uriの重複したartifactsと、idの重複したrulesを拒む", () => {
-    expect(parseEdited(["runs", 0, "artifacts", 1, "location", "uri"], "snapshot/src/app/main.c")).toMatchObject({
+  it("rulesに無い観点を指す通知を拒む", () => {
+    const run = toRun({ kind: "paths", successful: false, criteria: ["naming"], files: ["a.c"], findings: [] })
+    expect(edited(run, ["runs", 0, "invocations", 0, "toolExecutionNotifications", 0, "associatedRule", "id"], "other")).toMatchObject({
       ok: false,
-      reason: "runs[0].artifacts[1].location.uri: uriが重複しています(snapshot/src/app/main.c)"
+      reason: "runs[0].invocations[0].toolExecutionNotifications[0].associatedRule.id: tool.driver.rulesにありません(other)"
     })
+  })
 
-    const rules = [
-      { id: "naming", properties: { reviewRun: { criteriaSnapshot: "criteria/a.md" } } },
-      { id: "naming", properties: { reviewRun: { criteriaSnapshot: "criteria/b.md" } } }
-    ]
+  it("helpが無ければ空の文字列に、markdownが無ければtextを観点ファイルとして読む", () => {
+    expect([help(DELETE), help({ text: "本文" }), help({ text: "本文", markdown: "**本文**" })]).toStrictEqual(["", "本文", "**本文**"])
+  })
 
-    expect(parseEdited(["runs", 0, "tool", "driver", "rules"], rules)).toMatchObject({
+  it("レビュー対象を、analysisTargetの役割を持つartifactから並べ替えて読む", () => {
+    const parsed = parseEdited(["runs", 0, "artifacts", 1, "roles"], ["analysisTarget"])
+    assert(parsed.ok)
+    assert(parsed.run.kind === "paths")
+    expect(parsed.run.targets).toStrictEqual(["src", "src/app/clean.c", "src/app/main.c"])
+  })
+
+  it("同じ場所を指すartifactsと、idの重複したrulesを拒む", () => {
+    expect([
+      parseEdited(["runs", 0, "artifacts", 1, "location", "uri"], "src/app/main.c"),
+      parseEdited(["runs", 0, "artifacts", 1, "location", "uri"], "src/app/m%61in.c")
+    ]).toMatchObject([
+      { ok: false, reason: "runs[0].artifacts[1].location: 場所が重複しています(%SRCROOT%:src/app/main.c)" },
+      { ok: false, reason: "runs[0].artifacts[1].location: 場所が重複しています(%SRCROOT%:src/app/main.c)" }
+    ])
+
+    expect(parseEdited(["runs", 0, "tool", "driver", "rules"], [{ id: "naming" }, { id: "naming" }])).toMatchObject({
       ok: false,
       reason: "runs[0].tool.driver.rules[1].id: idが重複しています(naming)"
     })
   })
-})
 
-describe("parseSarif の差分の検証", () => {
-  it("差分で、変更前の側にsnapshot/before/でないartifactを指す対を拒む", () => {
-    const diff = toRun({ kind: "diff", successful: true, criteria: ["naming"], files: ["a.c"], statuses: ["modified"], findings: [] })
-    const log = setAt(sarifOf(diff), ["runs", 0, "properties", "reviewRun", "pairs", 0], { status: "modified", before: 1, after: 0 })
-    expect(parseSarif(JSON.stringify(log))).toMatchObject({
+  it("パスのレビューで、uriBaseIdが%SRCROOT%でないartifactを拒む", () => {
+    expect(parseEdited(["runs", 0, "artifacts", 0, "location", "uriBaseId"], "AFTER")).toMatchObject({
       ok: false,
-      reason: "runs[0].properties.reviewRun.pairs[0].before: artifacts[1]のuriがsnapshot/before/で始まりません"
+      reason: "runs[0].artifacts[0].location.uriBaseId: %SRCROOT%ではありません(AFTER)"
     })
   })
 
+  it("ワークスペースそのものを指すartifactに中身があれば拒む", () => {
+    expect(parseEdited(["runs", 0, "artifacts", 0, "location", "uri"], "./")).toMatchObject({
+      ok: false,
+      reason: "runs[0].artifacts[0].location.uri: ファイルを指していません"
+    })
+  })
+})
+
+describe("parseSarif の通知とoriginalUriBaseIdsの検証", () => {
+  it.each([
+    [["associatedRule"], "naming", "runs[0].invocations[0].toolExecutionNotifications[0].associatedRule: オブジェクトではありません"],
+    [["associatedRule", "id"], "", "runs[0].invocations[0].toolExecutionNotifications[0].associatedRule.id: 空の文字列です"]
+  ] as const)("errorの通知の%sが壊れていれば拒む", (keys, replacement, reason) => {
+    const run = toRun({ kind: "paths", successful: false, criteria: ["naming"], files: ["a.c"], findings: [] })
+    expect(edited(run, ["runs", 0, "invocations", 0, "toolExecutionNotifications", 0, ...keys], replacement)).toMatchObject({
+      ok: false,
+      reason
+    })
+  })
+
+  it("BEFOREの無いoriginalUriBaseIdsは、パスのレビューとして読む", () => {
+    const parsed = parseEdited(["runs", 0, "originalUriBaseIds"], { SRC: { uri: "file:///work/" } })
+    assert(parsed.ok)
+    expect(parsed.run.kind).toBe("paths")
+  })
+})
+
+describe("parseSarif の差分の検証", () => {
   it("差分で、どの組にも無いファイルへの指摘を読む", () => {
     const diff = toRun({
       kind: "diff",
@@ -355,9 +526,7 @@ describe("parseSarif の差分の検証", () => {
     assert(parsed.run.kind === "diff")
     expect([parsed.run.diff.pairs.length, parsed.run.findings[0]?.artifactIndex]).toStrictEqual([1, 1])
   })
-})
 
-describe("parseSarif の差分の指摘", () => {
   it("差分で、変更前のファイルを指す指摘を拒む", () => {
     const diff = toRun({
       kind: "diff",
@@ -368,47 +537,43 @@ describe("parseSarif の差分の指摘", () => {
       findings: [finding(0)]
     })
 
-    const log = setAt(sarifOf(diff), ["runs", 0, "results", 0, "locations", 0, "physicalLocation", "artifactLocation"], {
-      uri: "snapshot/before/a.c",
-      index: 0
-    })
-
-    expect(parseSarif(JSON.stringify(log))).toMatchObject({
+    expect(edited(diff, [...LOCATION, "artifactLocation"], DIFF_LOCATION(0, "BEFORE"))).toMatchObject({
       ok: false,
-      reason: "runs[0].results[0]: 差分のレビューでは、指摘は変更後のファイル(snapshot/after/)にだけ付けます"
+      reason: "runs[0].results[0].locations: 差分のレビューでは、指摘は変更後のファイル(AFTER)にだけ付けます"
     })
   })
 
-  it("差分で、snapshot/before/とsnapshot/after/の外のartifactを拒む", () => {
-    const plain = toRun({ kind: "diff", successful: true, criteria: ["naming"], files: ["a.c"], findings: [] })
-    expect(parseSarif(JSON.stringify(setAt(sarifOf(plain), ["runs", 0, "artifacts", 0, "location", "uri"], "snapshot/a.c")))).toMatchObject(
-      {
-        ok: false,
-        reason: "runs[0].artifacts[0].location.uri: 差分のレビューでは、snapshot/before/かsnapshot/after/で始めてください"
-      }
-    )
+  it("差分で、uriBaseIdがBEFOREとAFTERのどちらでもないartifactを拒む", () => {
+    expect(edited(modifiedDiff, ["runs", 0, "artifacts", 0, "location", "uriBaseId"], "%SRCROOT%")).toMatchObject({
+      ok: false,
+      reason: "runs[0].artifacts[0].location.uriBaseId: BEFOREかAFTERではありません(%SRCROOT%)"
+    })
   })
 
-  it("差分で、同じ変更後のファイルを2つの組が指せば拒み、同じ変更前のファイルは共有を許す", () => {
-    const diff = toRun({ kind: "diff", successful: true, criteria: ["naming"], files: ["a.c"], statuses: ["modified"], findings: [] })
+  it("差分で、削除したファイルは組にせず、変更前のファイルとして読む", () => {
+    const diff = toRun({
+      kind: "diff",
+      successful: true,
+      criteria: ["naming"],
+      files: ["a.c", "b.c"],
+      statuses: ["added", "deleted"],
+      findings: []
+    })
 
-    const pairs = (value: unknown) =>
-      parseSarif(JSON.stringify(setAt(sarifOf(diff), ["runs", 0, "properties", "reviewRun", "pairs"], value)))
-
-    expect(
-      pairs([
-        { status: "modified", before: 0, after: 1 },
-        { status: "added", before: null, after: 1 }
-      ])
-    ).toMatchObject({ ok: false, reason: "runs[0].properties.reviewRun.pairs: 変更後のartifacts[1]が、2つ以上の組にあります" })
-    expect(
-      pairs([
-        { status: "modified", before: 0, after: 1 },
-        { status: "deleted", before: 0, after: null }
-      ])
-    ).toMatchObject({ ok: true })
+    const parsed = parseSarif(renderSarif(diff))
+    assert(parsed.ok)
+    assert(parsed.run.kind === "diff")
+    expect([parsed.run.diff.pairs, parsed.run.artifacts.map((artifact) => [artifact.side, artifact.path])]).toStrictEqual([
+      [{ status: "added", before: null, after: 0 }],
+      [
+        ["after", "a.c"],
+        ["before", "b.c"]
+      ]
+    ])
   })
+})
 
+describe("parseSarif の差分の組", () => {
   it("差分で、名前を変えた組とコピーした組と、状態のラベルを読む", () => {
     const diff = toRun({
       kind: "diff",
@@ -430,50 +595,55 @@ describe("parseSarif の差分の指摘", () => {
         { status: "copied", before: 2, after: 3 }
       ]
     })
-    expect(parsed.run.artifacts.map((artifact) => artifact.originalPath)).toStrictEqual(["old/a.c", "a.c", "old/b.c", "b.c"])
-  })
-})
-
-describe("parseSarif の差分の組", () => {
-  it("差分で、snapshot/before/が途中に現れるだけのartifactを拒む", () => {
-    const plain = toRun({ kind: "diff", successful: true, criteria: ["naming"], files: ["a.c"], findings: [] })
-    const log = setAt(sarifOf(plain), ["runs", 0, "artifacts", 0, "location", "uri"], "other/snapshot/after/a.c")
-    expect(parseSarif(JSON.stringify(log))).toMatchObject({
-      ok: false,
-      reason: "runs[0].artifacts[0].location.uri: 差分のレビューでは、snapshot/before/かsnapshot/after/で始めてください"
-    })
-  })
-
-  it("差分で、追加と削除の対を読み、変更後の側の有無が合わなければ拒む", () => {
-    const diff = toRun({
-      kind: "diff",
-      successful: true,
-      criteria: ["naming"],
-      files: ["a.c", "b.c"],
-      statuses: ["added", "deleted"],
-      findings: []
-    })
-
-    const parsed = parseSarif(renderSarif(diff))
-    assert(parsed.ok)
-    assert(parsed.run.kind === "diff")
-    expect(parsed.run.diff.pairs.map((pair) => [pair.status, pair.before === null, pair.after === null])).toStrictEqual([
-      ["added", true, false],
-      ["deleted", false, true]
+    expect(parsed.run.artifacts.map((artifact) => [artifact.side, artifact.path])).toStrictEqual([
+      ["before", "old/a.c"],
+      ["after", "a.c"],
+      ["before", "old/b.c"],
+      ["after", "b.c"]
     ])
-    const log = setAt(sarifOf(diff), ["runs", 0, "properties", "reviewRun", "pairs", 1, "status"], "modified")
-    expect(parseSarif(JSON.stringify(log))).toMatchObject({
+  })
+
+  it("差分で、変更の種類を2つ以上持つartifactを拒む", () => {
+    expect(edited(modifiedDiff, ["runs", 0, "artifacts", 1, "roles"], ["modified", "added"])).toMatchObject({
       ok: false,
-      reason: "runs[0].properties.reviewRun.pairs[1]: statusがmodifiedなのにbeforeとafterの有無が合いません"
+      reason: "runs[0].artifacts[1].roles: deletedを持つか、added、modified、renamedのうち2つ以上を持っています"
     })
   })
 
-  it("差分の対応で、statusと側の有無が合わなければ拒む", () => {
-    const diff = toRun({ kind: "diff", successful: true, criteria: ["naming"], files: ["README.md"], findings: [] })
-    const log = setAt(sarifOf(diff), ["runs", 0, "properties", "reviewRun", "pairs", 0, "status"], "modified")
-    expect(parseSarif(JSON.stringify(log))).toMatchObject({
+  it("差分で、previousが無く、変更前に同じパスのファイルも無い変更を拒む", () => {
+    const added = toRun({ kind: "diff", successful: true, criteria: ["naming"], files: ["a.c"], statuses: ["added"], findings: [] })
+    expect(edited(added, ["runs", 0, "artifacts", 0, "roles"], ["modified"])).toMatchObject({
       ok: false,
-      reason: "runs[0].properties.reviewRun.pairs[0]: statusがmodifiedなのにbeforeとafterの有無が合いません"
+      reason: "runs[0].artifacts[0].roles: modifiedなのに、previousも、変更前の同じパスのファイルもありません(a.c)"
+    })
+  })
+
+  it("差分で、変更後のファイルを指すpreviousと、変更の種類の無いartifactのpreviousを拒む", () => {
+    const PREVIOUS: ReadonlyArray<Key> = ["runs", 0, "artifacts", 1, "properties", "reviewRun", "previous"]
+    expect([
+      edited(renamedDiff, PREVIOUS, DIFF_LOCATION(1)),
+      edited(renamedDiff, ["runs", 0, "artifacts", 1, "roles"], ["unmodified"])
+    ]).toMatchObject([
+      { ok: false, reason: "runs[0].artifacts[1].properties.reviewRun.previous: 変更前のファイルを指していません" },
+      { ok: false, reason: "runs[0].artifacts[1].properties.reviewRun.previous: 変更の役割(roles)が無いファイルには書けません" }
+    ])
+  })
+
+  it("差分の状態のフォルダが/で終わらないか、%SRCROOT%の外にあれば拒む", () => {
+    expect([
+      edited(renamedDiff, ["runs", 0, "originalUriBaseIds", "BEFORE", "uri"], "v1"),
+      edited(renamedDiff, ["runs", 0, "originalUriBaseIds", "BEFORE", "uriBaseId"], "AFTER")
+    ]).toMatchObject([
+      { ok: false, reason: "runs[0].originalUriBaseIds.BEFORE.uri: /で終わるワークスペースの中のフォルダの相対パスではありません(v1)" },
+      { ok: false, reason: "runs[0].originalUriBaseIds.BEFORE.uriBaseId: %SRCROOT%ではありません" }
+    ])
+  })
+
+  it("差分で、deletedの付いた変更後のファイルを拒み、変更前のファイルのrolesは組に使わない", () => {
+    expect(edited(modifiedDiff, ["runs", 0, "artifacts", 0, "roles"], ["modified"])).toStrictEqual(parseSarif(renderSarif(modifiedDiff)))
+    expect(edited(modifiedDiff, ["runs", 0, "artifacts", 1, "roles"], ["deleted"])).toMatchObject({
+      ok: false,
+      reason: "runs[0].artifacts[1].roles: deletedを持つか、added、modified、renamedのうち2つ以上を持っています"
     })
   })
 
@@ -488,15 +658,8 @@ describe("parseSarif の差分の組", () => {
 const jsonPath = (path: ReadonlyArray<Key>): string =>
   path.map((key, at) => (typeof key === "number" ? `[${key}]` : at === 0 ? key : `.${key}`)).join("")
 
-const RESULT: ReadonlyArray<Key> = ["runs", 0, "results", 0]
-const RULE: ReadonlyArray<Key> = ["runs", 0, "tool", "driver", "rules", 0]
-const ARTIFACT: ReadonlyArray<Key> = ["runs", 0, "artifacts", 0]
-const REVIEW_RUN: ReadonlyArray<Key> = ["runs", 0, "properties", "reviewRun"]
-
 describe("parseSarif の誤りの場所", () => {
   const broken: ReadonlyArray<readonly [ReadonlyArray<Key>, unknown]> = [
-    [[...REVIEW_RUN, "kind"], "patch"],
-    [[...REVIEW_RUN, "targets"], "src"],
     [["runs", 0, "tool"], DELETE],
     [["runs", 0, "tool", "driver"], DELETE],
     [["runs", 0, "tool", "driver", "name"], DELETE],
@@ -504,27 +667,30 @@ describe("parseSarif の誤りの場所", () => {
     [["runs", 0, "tool", "driver", "rules"], "naming"],
     [[...RULE, "id"], DELETE],
     [[...RULE, "name"], 1],
-    [[...RULE, "properties"], DELETE],
-    [[...RULE, "properties", "reviewRun"], DELETE],
-    [[...RULE, "properties", "reviewRun", "criteriaSnapshot"], DELETE],
-    [[...RULE, "properties", "reviewRun", "completed"], "yes"],
+    [[...RULE, "help"], "観点"],
+    [[...RULE, "help", "text"], DELETE],
+    [[...RULE, "help", "markdown"], 1],
     [["runs", 0, "invocations"], DELETE],
     [["runs", 0, "invocations", 0], DELETE],
     [["runs", 0, "invocations", 0, "startTimeUtc"], DELETE],
     [["runs", 0, "invocations", 0, "endTimeUtc"], DELETE],
     [["runs", 0, "invocations", 0, "executionSuccessful"], "yes"],
+    [["runs", 0, "invocations", 0, "toolExecutionNotifications"], "naming"],
     [[...ARTIFACT, "location"], DELETE],
-    [[...ARTIFACT, "properties", "reviewRun", "originalPath"], DELETE],
-    [[...ARTIFACT, "contents"], DELETE],
+    [[...ARTIFACT, "location", "uri"], DELETE],
+    [[...ARTIFACT, "location", "uriBaseId"], DELETE],
+    [[...ARTIFACT, "roles"], "analysisTarget"],
+    [[...ARTIFACT, "contents"], "text"],
     [[...ARTIFACT, "contents", "text"], 1],
     [[...RESULT, "ruleId"], DELETE],
     [[...RESULT, "message"], DELETE],
     [[...RESULT, "level"], "fatal"],
     [[...RESULT, "message", "markdown"], 1],
-    [[...ARTIFACT, "properties"], DELETE],
     [[...RESULT, "locations", 0], "x"],
     [[...LOCATION, "artifactLocation"], DELETE],
     [[...LOCATION, "artifactLocation", "uri"], DELETE],
+    [[...LOCATION, "artifactLocation", "uriBaseId"], DELETE],
+    [[...LOCATION, "artifactLocation", "index"], "0"],
     [[...LOCATION, "region", "startColumn"], "5"],
     [[...LOCATION, "region", "endLine"], "42"],
     [[...LOCATION, "region", "endColumn"], "9"],
@@ -541,22 +707,28 @@ describe("parseSarif の誤りの場所", () => {
     }
   )
 
-  const diff = toRun({ kind: "diff", successful: true, criteria: ["naming"], files: ["a.c"], statuses: ["modified"], findings: [] })
+  const BASES: ReadonlyArray<Key> = ["runs", 0, "originalUriBaseIds"]
 
   const brokenDiff: ReadonlyArray<readonly [ReadonlyArray<Key>, unknown]> = [
-    [[...REVIEW_RUN, "before"], DELETE],
-    [[...REVIEW_RUN, "before", "path"], 1],
-    [[...REVIEW_RUN, "before", "label"], 1],
-    [[...REVIEW_RUN, "after"], DELETE],
-    [[...REVIEW_RUN, "after", "path"], DELETE],
-    [[...REVIEW_RUN, "pairs", 0, "status"], "moved"],
-    [[...REVIEW_RUN, "pairs", 0, "after"], 9]
+    [[...BASES, "BEFORE"], "v1/"],
+    [[...BASES, "AFTER"], DELETE],
+    [[...BASES, "BEFORE", "uri"], 1],
+    [[...BASES, "BEFORE", "uri"], "v1"],
+    [[...BASES, "BEFORE", "uri"], "../v1/"],
+    [[...BASES, "BEFORE", "uriBaseId"], DELETE],
+    [[...BASES, "AFTER", "description"], "作業ツリー"],
+    [[...BASES, "AFTER", "description", "text"], 1],
+    [
+      ["runs", 0, "artifacts", 1, "roles"],
+      ["modified", "renamed"]
+    ],
+    [["runs", 0, "artifacts", 1, "properties", "reviewRun", "previous", "index"], 9]
   ]
 
   it.each(brokenDiff.map(([path, replacement]) => [jsonPath(path), path, replacement] as const))(
     "差分の%sが壊れていれば、その場所を理由の先頭に書く",
     (name, path, replacement) => {
-      const parsed = parseSarif(JSON.stringify(setAt(sarifOf(diff), path, replacement)))
+      const parsed = edited(renamedDiff, path, replacement)
       assert(!parsed.ok)
       expect(parsed.reason.slice(0, name.length + 2)).toBe(`${name}: `)
     }

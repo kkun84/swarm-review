@@ -47,18 +47,18 @@ describe("beginRun", () => {
         startTime: "2026-12-11T08:13:00.000Z",
         tool: { name: "swarm-review", version: "0.1.0" },
         criteria: [
-          { id: "naming", name: "命名規則", snapshot: "criteria/naming.md", findings: ".work/findings/naming.json" },
+          { id: "naming", name: "命名規則", snapshot: ".work/criteria/naming.md", findings: ".work/findings/naming.json" },
           {
             id: "security/input",
             name: "入力検証",
-            snapshot: "criteria/security/input.md",
+            snapshot: ".work/criteria/security/input.md",
             findings: ".work/findings/security__input.json"
           }
         ],
         kind: "paths",
         targets: ["src"]
       })
-      expect(text(files, `${RUN}/criteria/security/input.md`)).toBe("# 入力検証\n")
+      expect(text(files, `${RUN}/.work/criteria/security/input.md`)).toBe("# 入力検証\n")
       expect(text(files, `${RUN}/.work/manifest.json`)).toContain('"runId": "20261211T081300Z-0001"')
       expect([...files.keys()].some((path) => path.startsWith(`${RUN}/snapshot`))).toBe(false)
       expect((yield* (yield* TestFiles).state).directories.has(`${RUN}/.work/findings`)).toBe(true)

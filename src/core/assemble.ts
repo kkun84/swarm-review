@@ -92,11 +92,13 @@ export const planSnapshots = (subject: Subject, drafts: ReadonlyArray<FindingDra
           ]
     }),
     findingAt: findingSnapshots.map((snapshot) => indexOf.get(snapshot) ?? 0),
-    pairs: changeSnapshots.flatMap((change) => {
-      const pair = diffPair(change.status, position(change.before), position(change.after))
+    pairs: changeSnapshots
+      .flatMap((change) => {
+        const pair = diffPair(change.status, position(change.before), position(change.after))
 
-      return pair === undefined ? [] : [pair]
-    })
+        return pair === undefined ? [] : [pair]
+      })
+      .toSorted((a, b) => (a.after ?? 0) - (b.after ?? 0))
   }
 }
 
@@ -106,11 +108,12 @@ export interface AssembleInput {
   readonly plan: SnapshotPlan
   readonly snapshots: ReadonlyArray<LoadedSnapshot>
   readonly findings: ReadonlyArray<FindingDraft & { readonly guid: string }>
+  readonly help: ReadonlyMap<string, string>
   readonly endTime: string
   readonly missing: ReadonlyArray<string>
 }
 
-export const assemble = ({ manifest, subject, plan, snapshots, findings, endTime, missing }: AssembleInput): ReviewRun => {
+export const assemble = ({ manifest, subject, plan, snapshots, findings, help, endTime, missing }: AssembleInput): ReviewRun => {
   const assembled: ReadonlyArray<Finding> = findings.map((finding, at) => ({
     guid: finding.guid,
     criterionId: finding.criterionId,
@@ -125,12 +128,12 @@ export const assemble = ({ manifest, subject, plan, snapshots, findings, endTime
     startTime: manifest.startTime,
     endTime,
     successful: missing.length === 0,
-    criteria: manifest.criteria.map(({ id, name, snapshot }) => ({ id, name, snapshot, completed: !missing.includes(id) })),
-    artifacts: snapshots.map((snapshot) => ({ uri: snapshot.snapshot, originalPath: snapshot.location.path, contents: snapshot.text })),
+    criteria: manifest.criteria.map(({ id, name }) => ({ id, name, help: help.get(id) ?? "", completed: !missing.includes(id) })),
+    artifacts: snapshots.map((snapshot) => ({ side: snapshot.location.side, path: snapshot.location.path, contents: snapshot.text })),
     findings: assembled
   }
 
   return subject.kind === "diff"
     ? { ...record, kind: "diff", diff: { before: subject.spec.before, after: subject.spec.after, pairs: plan.pairs } }
-    : { ...record, kind: "paths", targets: subject.targets }
+    : { ...record, kind: "paths", targets: [...new Set(subject.targets)].toSorted() }
 }

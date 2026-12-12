@@ -1,5 +1,5 @@
 import * as vscode from "vscode"
-import { snapshotPath, type Artifact, type Finding, type ReviewRun } from "../../../core/review-run.ts"
+import { artifactKey, snapshotPath, type Artifact, type Finding, type ReviewRun } from "../../../core/review-run.ts"
 import { localTimeLabel } from "../../../core/run-view.ts"
 import { findingRange } from "./snapshot-documents.ts"
 import { snapshotUri } from "./snapshot-uri.ts"
@@ -13,7 +13,7 @@ export interface OpenTarget {
 }
 
 const uriOf = (target: OpenTarget, artifact: Artifact | undefined, displayPath: string): vscode.Uri =>
-  snapshotUri({ folder: target.folder, directory: target.directory, uri: artifact === undefined ? "" : artifact.uri }, displayPath)
+  snapshotUri({ folder: target.folder, directory: target.directory, uri: artifact === undefined ? "" : artifactKey(artifact) }, displayPath)
 
 const select = (editor: vscode.TextEditor, finding: Finding): void => {
   const { range } = findingRange(editor.document, finding)
@@ -31,7 +31,7 @@ const openArtifact = async (run: ReviewRun, target: OpenTarget, at: number): Pro
     return false
   }
 
-  const editor = await vscode.window.showTextDocument(uriOf(target, artifact, artifact.uri), { preview: true })
+  const editor = await vscode.window.showTextDocument(uriOf(target, artifact, artifactKey(artifact)), { preview: true })
   const finding = findingOf(run, target.finding)
 
   if (finding !== undefined) {
@@ -44,12 +44,12 @@ const openArtifact = async (run: ReviewRun, target: OpenTarget, at: number): Pro
 const artifactAt = (run: ReviewRun, index: number | null): Artifact | undefined => (index === null ? undefined : run.artifacts[index])
 
 const pairUris = (target: OpenTarget, before: Artifact | undefined, after: Artifact | undefined) => {
-  const path = after?.originalPath ?? before?.originalPath ?? ""
+  const path = after?.path ?? before?.path ?? ""
 
   return {
     path,
-    beforeUri: uriOf(target, before, before?.uri ?? snapshotPath("before", path)),
-    afterUri: uriOf(target, after, after?.uri ?? snapshotPath("after", path))
+    beforeUri: uriOf(target, before, before === undefined ? snapshotPath("before", path) : artifactKey(before)),
+    afterUri: uriOf(target, after, after === undefined ? snapshotPath("after", path) : artifactKey(after))
   }
 }
 

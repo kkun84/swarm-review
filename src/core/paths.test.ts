@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest"
-import { baseName, isDirectChild, isSafeRelativePath, isWorkspacePath, joinPath, normalizePath } from "./paths.ts"
+import { baseName, folderUri, isDirectChild, isSafeRelativePath, isWorkspacePath, joinPath, normalizePath } from "./paths.ts"
 
 describe("paths", () => {
+  it.each([
+    ["", "./"],
+    ["a b/日本", "a%20b/%E6%97%A5%E6%9C%AC/"]
+  ])("フォルダ%sをuriにする", (path, uri) => {
+    expect(folderUri(path)).toBe(uri)
+  })
+
   it.each(["a", "a/b.c", "日本語/ファイル 1.txt", "a..b/c", "a/b:c"])("%sは安全", (path) => {
     expect(isSafeRelativePath(path)).toBe(true)
   })

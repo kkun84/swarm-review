@@ -1,8 +1,4 @@
 {
-  "13lg4zp3p8f": {
-    "reason": "Effect.forEachの結果を使っていないので、discardの有無で振る舞いは変わらない",
-    "where": "src/services/finish-run.ts:73:115 true -> false"
-  },
   "14i5e9g2ru4": {
     "reason": "指摘のartifactIndexは読み手が範囲を検査済みなので、artifacts[at]は必ずあり、空の文字列の既定値には届かない。型を満たすためだけの既定値",
     "where": "src/core/run-view.ts:28:64 \"\" -> \"Stryker was here!\""
@@ -15,17 +11,21 @@
     "reason": "ASCIIの文字とクラスだけの正規表現なので、uフラグの有無で一致する範囲は変わらない",
     "where": "src/core/paths.ts:21:17 /\\/{2,}/gu -> /\\/{2,}/g"
   },
+  "17bvvl25x8n": {
+    "reason": "finishはmanifestの全ての観点のコピーを読んでhelpに入れるので、どの観点にも説明があり、空の文字列の既定値は使われない",
+    "where": "src/core/assemble.ts:131:90 \"\" -> \"Stryker was here!\""
+  },
+  "18riy4ve3sp": {
+    "reason": "ASCIIの文字とクラスだけの正規表現なので、uフラグの有無で一致する範囲は変わらない",
+    "where": "src/core/parse-run.ts:41:16 /[\\\\?#:]/u -> /[\\\\?#:]/"
+  },
+  "1bob779l6t4": {
+    "reason": "Effect.fnの名前はトレースのspan名にだけ使われ、呼び出す側から見える振る舞いは変わらない",
+    "where": "src/services/read-criteria.ts:10:39 \"readCriteria\" -> \"\""
+  },
   "1cbgxby3pr5": {
     "reason": "runIdTimeは読んだ時刻からIDを作り直して先頭16文字を比べるので、正規表現の検査を弱めても受け付ける値は変わらない",
     "where": "src/core/run-id.ts:8:16 /^(\\d{4})(\\d{2})(\\d{2})T(\\d{2})(\\d{2})(\\d{2})Z-[0-9a-f]{4}$… -> /(\\d{4})(\\d{2})(\\d{2})T(\\d{2})(\\d{2})(\\d{2})Z-[0-9a-f]{4}$/u"
-  },
-  "1dek97moo2i": {
-    "reason": "Effect.forEachの結果を使っていないので、discardの有無で振る舞いは変わらない",
-    "where": "src/services/begin-run.ts:147:131 { discard: true } -> {}"
-  },
-  "1gyqmjtuhpa": {
-    "reason": "Effect.forEachの結果を使っていないので、discardの有無で振る舞いは変わらない",
-    "where": "src/services/finish-run.ts:76:117 true -> false"
   },
   "1hcoke818i6": {
     "reason": "組は少なくとも片側を持ち、parseSarifが添字の範囲を確かめるので、どちらのパスも無いことは無く、既定値は使われない",
@@ -34,18 +34,6 @@
   "1int4fxmwe8": {
     "reason": "ASCIIの文字とクラスだけの正規表現なので、uフラグの有無で一致する範囲は変わらない",
     "where": "src/core/criteria.ts:31:58 /\\.md$/iu -> /\\.md$/i"
-  },
-  "1lflrwdei5y": {
-    "reason": "Effect.forEachの結果を使っていないので、discardの有無で振る舞いは変わらない",
-    "where": "src/services/finish-run.ts:76:106 { discard: true } -> {}"
-  },
-  "1lpavc268wa": {
-    "reason": "parseSarifがartifactIndexの範囲を確かめるので、artifactが無いことは無く、既定値は使われない",
-    "where": "src/core/run-view.ts:31:55 \"\" -> \"Stryker was here!\""
-  },
-  "1mb3kukq4gz": {
-    "reason": "Effect.forEachの結果を使っていないので、discardの有無で振る舞いは変わらない",
-    "where": "src/services/begin-run.ts:144:125 { discard: true } -> {}"
   },
   "1n2sm98r0r6": {
     "reason": "Effect.fnの名前はトレースのspan名にだけ使われ、呼び出す側から見える振る舞いは変わらない",
@@ -59,13 +47,17 @@
     "reason": "Effect.fnの名前はトレースのspan名にだけ使われ、呼び出す側から見える振る舞いは変わらない",
     "where": "src/services/history.ts:54:39 \"readSnapshot\" -> \"\""
   },
+  "1rtqjuy3xg5": {
+    "reason": "Effect.fnの名前はトレースのspan名にだけ使われ、呼び出す側から見える振る舞いは変わらない",
+    "where": "src/services/finish-run.ts:50:36 \"finishRun\" -> \"\""
+  },
   "1s6hn7tfo10": {
     "reason": "runIdTimeは読んだ時刻からIDを作り直して先頭16文字を比べるので、正規表現の検査を弱めても受け付ける値は変わらない",
     "where": "src/core/run-id.ts:8:16 /^(\\d{4})(\\d{2})(\\d{2})T(\\d{2})(\\d{2})(\\d{2})Z-[0-9a-f]{4}$… -> /^(\\d{4})(\\d{2})(\\d{2})T(\\d{2})(\\d{2})(\\d{2})Z-[0-9a-f]{4}/u"
   },
-  "1ss9dwde5pp": {
-    "reason": "ASCIIの文字とクラスだけの正規表現なので、uフラグの有無で一致する範囲は変わらない",
-    "where": "src/core/paths.ts:19:34 /^[A-Za-z][A-Za-z0-9+.-]*:/u -> /^[A-Za-z][A-Za-z0-9+.-]*:/"
+  "1von7vif37u": {
+    "reason": "知らない役割は読み飛ばすので、rolesが無い時の既定の配列に何が入っていても振る舞いは変わらない",
+    "where": "src/core/parse-run.ts:209:99 [] -> [\"Stryker was here!\"]"
   },
   "1xj0nihswl1": {
     "reason": "Effect.fnの名前はトレースのspan名にだけ使われ、呼び出す側から見える振る舞いは変わらない",
@@ -79,21 +71,13 @@
     "reason": "ASCIIの文字とクラスだけの正規表現なので、uフラグの有無で一致する範囲は変わらない",
     "where": "src/core/criteria.ts:15:33 /\\r?\\n/u -> /\\r?\\n/"
   },
-  "259ingkstc2": {
-    "reason": "ASCIIの文字とクラスだけの正規表現なので、uフラグの有無で一致する範囲は変わらない",
-    "where": "src/core/parse-run.ts:241:58 /^snapshot\\/(?:before|after)\\//u -> /^snapshot\\/(?:before|after)\\//"
-  },
-  "294de2c3tet": {
-    "reason": "Effect.forEachの結果を使っていないので、discardの有無で振る舞いは変わらない",
-    "where": "src/services/finish-run.ts:73:104 { discard: true } -> {}"
+  "27l9rtimefy": {
+    "reason": "削除の組は変更後のファイルを持たないので、変更後のファイルの役割を引く時にdeletedの値は使われない",
+    "where": "src/core/review-run.ts:117:108 \"deleted\" -> \"\""
   },
   "2ak67sup1bi": {
     "reason": "ASCIIの文字とクラスだけの正規表現なので、uフラグの有無で一致する範囲は変わらない",
     "where": "src/core/criteria.ts:3:15 /^ {0,3}(`{3,}|~{3,})/u -> /^ {0,3}(`{3,}|~{3,})/"
-  },
-  "2cyyxcjvf1l": {
-    "reason": "Effect.forEachの結果を使っていないので、discardの有無で振る舞いは変わらない",
-    "where": "src/services/begin-run.ts:148:14 true -> false"
   },
   "400x3oj2ou": {
     "reason": "Effect.fnの名前はトレースのspan名にだけ使われ、呼び出す側から見える振る舞いは変わらない",
@@ -110,10 +94,6 @@
   "8dz2lhee2h": {
     "reason": "Effect.forEachの結果を使っていないので、discardの有無で振る舞いは変わらない",
     "where": "src/services/begin-run.ts:74:125 { discard: true } -> {}"
-  },
-  "bvmafz870t": {
-    "reason": "Effect.forEachの結果を使っていないので、discardの有無で振る舞いは変わらない",
-    "where": "src/services/begin-run.ts:145:14 true -> false"
   },
   "d73t9syka3": {
     "reason": "results.sarifと比べるのは要素が1つの時だけなので、joinの区切りは結果を変えない",
@@ -154,6 +134,10 @@
   "s6fwrrc6px": {
     "reason": "walkの結果はreadCriteriaで観点ファイル(.md)だけに絞られるので、.mdで終わらない値が混ざっても観点は変わらない",
     "where": "src/services/walk.ts:16:111 [] -> [\"Stryker was here!\"]"
+  },
+  "sajbg04n50": {
+    "reason": "beforeがnullならsourceもundefinedになり、次の条件で同じ分岐に入るので、振る舞いは変わらない",
+    "where": "src/core/review-run.ts:133:7 before === null -> false"
   },
   "xxzd4fsw3j": {
     "reason": "ASCIIの文字とクラスだけの正規表現なので、uフラグの有無で一致する範囲は変わらない",
