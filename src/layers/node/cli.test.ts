@@ -1,6 +1,6 @@
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
-import { dirname, join, relative } from "node:path"
+import { dirname, join } from "node:path"
 import { afterEach, assert, beforeEach, describe, expect, it } from "vitest"
 import { isObject } from "../../core/json-reader.ts"
 import { parseSarif } from "../../core/parse-run.ts"
@@ -69,60 +69,40 @@ describe("main", () => {
     expect(parsed.ok).toBe(true)
   })
 
-  it("差分では、作業ディレクトリの外に取り出した状態と比べられる", async () => {
-    const outside = await mkdtemp(join(tmpdir(), "swarm-review-before-"))
-    try {
-      await writeFile(join(outside, "a.c"), "int b;\n")
-      const started = await begun("--criteria", "rc", "--diff")
-      expect(started.output).toMatchObject({
-        ok: true,
-        kind: "diff",
-        workDirectory: `${started.runDirectory}/.work`,
-        diffFile: `${started.runDirectory}/.work/diff.json`
+  it("差分では、作業用のフォルダに取り出した状態と比べられる", async () => {
+    const started = await begun("--criteria", "rc", "--diff")
+    expect(started.output).toMatchObject({
+      ok: true,
+      kind: "diff",
+      workDirectory: `${started.runDirectory}/.work`,
+      diffFile: `${started.runDirectory}/.work/diff.json`
+    })
+    await write({
+      [`${started.runDirectory}/.work/before/a.c`]: "int b;\n",
+      [`${started.runDirectory}/.work/diff.json`]: JSON.stringify({
+        before: { path: `${started.runDirectory}/.work/before`, label: "main" },
+        after: { path: "src", label: "作業ツリー" },
+        changes: [{ status: "modified", before: "a.c", after: "a.c" }]
+      }),
+      [`${started.runDirectory}/.work/findings/naming.json`]: JSON.stringify({
+        criterion: "naming",
+        findings: [{ file: "a.c", side: "before", startLine: 1, message: "m" }]
       })
-      await write({
-        [`${started.runDirectory}/.work/diff.json`]: JSON.stringify({
-          before: { path: relative(root, outside), label: "main" },
-          after: { path: "src", label: "作業ツリー" },
-          changes: [{ status: "modified", before: "a.c", after: "a.c" }]
-        }),
-        [`${started.runDirectory}/.work/findings/naming.json`]: JSON.stringify({
-          criterion: "naming",
-          findings: [{ file: "a.c", side: "before", startLine: 1, message: "m" }]
-        })
-      })
-      expect(await cli("finish", started.runDirectory)).toMatchObject({ exitCode: 0, output: { ok: true, findings: 1 } })
-      expect(await readFile(join(root, started.runDirectory, "snapshot/before/a.c"), "utf8")).toBe("int b;\n")
-      expect(await readFile(join(root, started.runDirectory, "snapshot/after/a.c"), "utf8")).toBe("int a;\n")
-    } finally {
-      await rm(outside, { recursive: true, force: true })
-    }
+    })
+    expect(await cli("finish", started.runDirectory)).toMatchObject({ exitCode: 0, output: { ok: true, findings: 1 } })
+    expect(await readFile(join(root, started.runDirectory, "snapshot/before/a.c"), "utf8")).toBe("int b;\n")
+    expect(await readFile(join(root, started.runDirectory, "snapshot/after/a.c"), "utf8")).toBe("int a;\n")
   })
 })
 
-describe("main のワークスペースの外", () => {
-  it("ワークスペースの外のファイルを相対パスでレビューし、外のファイルにも指摘を付けられる", async () => {
-    const outside = await mkdtemp(join(tmpdir(), "swarm-review-lib-"))
-    try {
-      await writeFile(join(outside, "lib.c"), "int lib;\n")
-      const started = await begun("--criteria", "rc", outside)
-      const target = relative(root, outside).replaceAll("\\", "/")
-      expect(started.output).toMatchObject({ ok: true, kind: "paths", targets: [target] })
-      await writeFile(
-        join(root, started.runDirectory, ".work/findings/naming.json"),
-        JSON.stringify({ criterion: "naming", findings: [{ file: `${target}/lib.c`, startLine: 1, message: "m" }] })
-      )
-      expect(await cli("finish", started.runDirectory)).toMatchObject({ exitCode: 0, output: { ok: true, findings: 1 } })
-      const parsed = parseSarif(await readFile(join(root, started.runDirectory, "results.sarif"), "utf8"))
-      assert(parsed.ok)
-      const [artifact] = parsed.run.artifacts
-      assert(artifact !== undefined)
-      expect(artifact.originalPath).toBe(`${target}/lib.c`)
-      expect(artifact.uri).toBe(`snapshot/${target.replaceAll("..", "@parent")}/lib.c`)
-      expect(await readFile(join(root, started.runDirectory, artifact.uri), "utf8")).toBe("int lib;\n")
-    } finally {
-      await rm(outside, { recursive: true, force: true })
-    }
+describe("main の絶対パス", () => {
+  it("beginはワークスペースの中の絶対パスを相対パスに直し、外の絶対パスは拒む", async () => {
+    const started = await begun("--criteria", "rc", join(root, "src"))
+    expect(started.output).toMatchObject({ ok: true, kind: "paths", targets: ["src"] })
+    const outside = await cli("begin", "--criteria", "rc", tmpdir())
+    expect(outside.exitCode).toBe(1)
+    assert(isObject(outside.output))
+    expect(String(outside.output["error"])).toContain("ワークスペースの中を相対パスで指定してください")
   })
 
   it("finishは実行ディレクトリを絶対パスでも受け取り、フォルダへの指摘を場所とともに挙げる", async () => {

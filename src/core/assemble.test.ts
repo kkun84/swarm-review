@@ -158,7 +158,7 @@ describe("planSnapshots", () => {
     const subject: Subject = {
       kind: "diff",
       spec: {
-        before: { path: "../base" },
+        before: { path: "base" },
         after: { path: "" },
         changes: [
           { status: "renamed", before: "old.c", after: "new.c" },
@@ -169,7 +169,7 @@ describe("planSnapshots", () => {
     const plan = planSnapshots(subject, [draft({ side: "after", path: "new.c" }), draft({ side: "before", path: "old.c" }, "findings[1]")])
     expect(plan.needs.map((need) => [need.file, need.snapshot, need.sources])).toStrictEqual([
       ["new.c", "snapshot/after/new.c", ["findings[0]", ".work/diff.json: changes[0]"]],
-      ["../base/old.c", "snapshot/before/old.c", ["findings[1]", ".work/diff.json: changes[0]"]]
+      ["base/old.c", "snapshot/before/old.c", ["findings[1]", ".work/diff.json: changes[0]"]]
     ])
     expect(plan.pairs).toStrictEqual([{ status: "renamed", before: 1, after: 0 }])
   })

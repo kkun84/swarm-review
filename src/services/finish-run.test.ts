@@ -17,10 +17,10 @@ const workspace: TestOptions["files"] = {
   "src/app/clean.c": "int ok;\n",
   "src/app/logo.png": new Uint8Array([0x89, 0x50, 0, 1]),
   "lib/util.c": "int util;\n",
-  "../base/mod.c": "old\n",
-  "../base/del.c": "gone\n",
-  "../base/old-name.c": "renamed\n",
-  "../base/same.c": "same\n",
+  "base/mod.c": "old\n",
+  "base/del.c": "gone\n",
+  "base/old-name.c": "renamed\n",
+  "base/same.c": "same\n",
   "v2/mod.c": "new\n",
   "v2/add.c": "added\n",
   "v2/new-name.c": "renamed!\n",
@@ -29,7 +29,7 @@ const workspace: TestOptions["files"] = {
 }
 
 const DIFF_SPEC = {
-  before: { path: "../base", label: "main (a1b2c3d)" },
+  before: { path: "base", label: "main (a1b2c3d)" },
   after: { path: "v2" },
   changes: [
     { status: "added", after: "add.c" },
@@ -259,7 +259,7 @@ describe("finishRun の差分", () => {
       expect(parsed.ok && parsed.run).toMatchObject({
         kind: "diff",
         diff: {
-          before: { path: "../base", label: "main (a1b2c3d)" },
+          before: { path: "base", label: "main (a1b2c3d)" },
           after: { path: "v2" },
           pairs: [{ status: "renamed", before: 1, after: 0 }]
         },

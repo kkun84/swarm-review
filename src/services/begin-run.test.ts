@@ -14,7 +14,7 @@ const workspace: TestOptions["files"] = {
   "review-criteria/notes.txt": "観点ではない",
   "src/app/main.c": "int tmp2;\n",
   "src/app/clean.c": "int ok;\n",
-  "../elsewhere/lib/a.c": "int a;\n"
+  "lib/a.c": "int a;\n"
 }
 
 const options = (overrides: Partial<BeginOptions>): BeginOptions => ({
@@ -66,12 +66,12 @@ describe("beginRun", () => {
     }).pipe(Effect.provide(testLayer({ files: workspace })))
   )
 
-  it.effect("ファイルとフォルダを混ぜて指定でき、同じものは1つにまとめる。ワークスペースの外も指定できる", () =>
+  it.effect("ファイルとフォルダを混ぜて指定でき、同じものは1つにまとめる", () =>
     Effect.gen(function* () {
       const result = yield* beginRun(
-        options({ subject: { kind: "paths", targets: ["src/app/main.c", "./src/app/main.c", "src", ".", "src/../../elsewhere/lib"] } })
+        options({ subject: { kind: "paths", targets: ["src/app/main.c", "./src/app/main.c", "src", ".", "lib/"] } })
       )
-      expect(result.manifest).toMatchObject({ kind: "paths", targets: ["src/app/main.c", "src", "", "../elsewhere/lib"] })
+      expect(result.manifest).toMatchObject({ kind: "paths", targets: ["src/app/main.c", "src", "", "lib"] })
     }).pipe(Effect.provide(testLayer({ files: workspace })))
   )
 
@@ -162,13 +162,13 @@ describe("beginRun の観点とパスの検証", () => {
       const cases = [
         options({ subject: { kind: "paths", targets: [] } }),
         options({ subject: { kind: "paths", targets: ["src", "nope", "nope.c"] } }),
-        options({ subject: { kind: "paths", targets: ["src", "/abs/x", "C:/y"] } })
+        options({ subject: { kind: "paths", targets: ["src", "/abs/x", "../y"] } })
       ]
       const details = yield* Effect.forEach(cases, (input) => Effect.exit(beginRun(input)).pipe(Effect.map(failureOf)))
       expect(details).toMatchObject([
         { _tag: "InvalidTarget", detail: "レビューするファイルかフォルダを1つ以上指定してください" },
         { _tag: "InvalidTarget", detail: "見つかりません: nope, nope.c" },
-        { _tag: "InvalidTarget", detail: "ワークスペースからの相対パスで指定してください: /abs/x, C:/y" }
+        { _tag: "InvalidTarget", detail: "ワークスペースの中を相対パスで指定してください: /abs/x, ../y" }
       ])
     }).pipe(Effect.provide(testLayer({ files: workspace })))
   )

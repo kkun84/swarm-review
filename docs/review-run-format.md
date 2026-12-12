@@ -23,7 +23,6 @@
 - `results.sarif`の無いディレクトリは、未完成の実行として扱う。書き手は`results.sarif.tmp`に書いてから`results.sarif`に名前を変える
 - 読み手は、実行ディレクトリの中の知らないファイルとディレクトリを無視する。Swarm Reviewのスキルは、レビュー中の作業状態を`.work/`に置き、完成時に消す
 - スナップショットは、指摘の付いたテキストファイルだけを置く。差分のレビューで、変更したファイルに指摘があれば、その変更の変更前と変更後の両方を置く
-- 元のパスはどれも相対パスで、`..`から始まってワークスペースの外を指すことがある。スナップショットの`<パス>`では、`..`の区間を`@parent`に置き換える
 - パスは百分率符号化(`%20`など)をしない。ファイル名をそのまま`/`でつなぐ。SARIFの`uri`はURI参照だが、この形式では読み手も書き手も文字列のまま比べる
 - 読み手は、履歴ルートの直下のディレクトリを全て実行として扱う。履歴ルートに他のディレクトリを置かない
 - 履歴ルートはバージョン管理に入れない(SVNは`svn:ignore`、gitは`.gitignore`)。人に渡す時は、実行ディレクトリを丸ごと渡す
@@ -121,7 +120,7 @@
 | `artifacts[]`                                        | スナップショットを置いたファイル。1要素が1つのスナップショット                                                                                                                        |
 | `artifacts[].location.uri`                           | `results.sarif`のあるディレクトリからの相対パス。区切りは`/`。絶対パス、スキーム付きのURI、`..`、`.`、空の区間、`\`を含むものは読み手が拒む                                           |
 | `artifacts[].encoding`                               | スナップショットの文字コード。`TextDecoder`が知っている名前(例: `utf-8`、`shift_jis`)。省略時はUTF-8。知らない名前なら読み手が拒む。UTF-16はNULを含むので、書き手がバイナリとして外す |
-| `artifacts[].properties.reviewRun.originalPath`      | 元のファイルのパス。パスのレビューではワークスペースからの相対パス、差分のレビューではその側の状態のフォルダからの相対パス。`..`から始まることがある                                  |
+| `artifacts[].properties.reviewRun.originalPath`      | 元のファイルのパス。パスのレビューではワークスペースからの相対パス、差分のレビューではその側の状態のフォルダからの相対パス                                                            |
 | `results[].guid`                                     | UUID。必須。将来の返信がこの値で指摘を指す。実行の中で重複してはならない(大文字と小文字は区別しない)                                                                                  |
 | `results[].ruleId`                                   | `tool.driver.rules[]`のどれかの`id`。`ruleIndex`は読み手が使わない                                                                                                                    |
 | `results[].level`                                    | `error`、`warning`、`note`のどれか。省略時は`warning`                                                                                                                                 |
@@ -139,7 +138,7 @@ SARIFの`region`とVS Codeの`Range`の変換は、行と列からそれぞれ1�
   "reviewRun": {
     "formatVersion": 1,
     "kind": "diff",
-    "before": { "path": "../swarm-review-main", "label": "main (a1b2c3d)" },
+    "before": { "path": ".review-history/20261211T081300Z-3fa9/.work/before", "label": "main (a1b2c3d)" },
     "after": { "path": "", "label": "作業ツリー" },
     "pairs": [
       { "status": "modified", "before": 0, "after": 1 },

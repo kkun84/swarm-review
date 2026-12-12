@@ -3,7 +3,7 @@ import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/p
 import { dirname, join } from "node:path"
 import { Effect, Layer } from "effect"
 import { FileAccessFailed } from "../../services/errors.ts"
-import { accessAnyFile, accessFile, moveFile } from "../../services/file-access.ts"
+import { accessFile, moveFile } from "../../services/file-access.ts"
 import { Entropy, FileStore, type EntryType } from "../../services/ports.ts"
 
 const isMissing = (error: unknown): boolean => typeof error === "object" && error !== null && "code" in error && error.code === "ENOENT"
@@ -15,11 +15,9 @@ export const nodeFileStoreLayer = (root: string): Layer.Layer<FileStore | Entrop
   const resolve = (path: string): string => join(root, ...path.split("/"))
   const attempt = <A>(path: string, run: (absolute: string) => Promise<A>): Effect.Effect<A, FileAccessFailed> =>
     accessFile(path, () => run(resolve(path)))
-  const look = <A>(path: string, run: (absolute: string) => Promise<A>): Effect.Effect<A, FileAccessFailed> =>
-    accessAnyFile(path, () => run(resolve(path)))
   return Layer.mergeAll(
     Layer.succeed(FileStore, {
-      read: (path) => look(path, (absolute) => readFile(absolute)),
+      read: (path) => attempt(path, (absolute) => readFile(absolute)),
       write: (path, data) =>
         attempt(path, async (absolute) => {
           await mkdir(dirname(absolute), { recursive: true })
@@ -38,7 +36,7 @@ export const nodeFileStoreLayer = (root: string): Layer.Layer<FileStore | Entrop
           }
         }),
       exists: (path) =>
-        look(path, (absolute) =>
+        attempt(path, (absolute) =>
           stat(absolute).then(
             () => true,
             (error: unknown) => {
