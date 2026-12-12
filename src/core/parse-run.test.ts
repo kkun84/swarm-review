@@ -515,6 +515,8 @@ describe("parseSarif の誤りの場所", () => {
     [["runs", 0, "invocations", 0, "executionSuccessful"], "yes"],
     [[...ARTIFACT, "location"], DELETE],
     [[...ARTIFACT, "properties", "reviewRun", "originalPath"], DELETE],
+    [[...ARTIFACT, "contents"], DELETE],
+    [[...ARTIFACT, "contents", "text"], 1],
     [[...RESULT, "ruleId"], DELETE],
     [[...RESULT, "message"], DELETE],
     [[...RESULT, "level"], "fatal"],

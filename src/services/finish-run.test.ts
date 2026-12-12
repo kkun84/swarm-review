@@ -25,8 +25,7 @@ const workspace: TestOptions["files"] = {
   "v2/mod.c": "new\n",
   "v2/add.c": "added\n",
   "v2/new-name.c": "renamed!\n",
-  "v2/same.c": "same\n",
-  "sjis/a.c": new Uint8Array([0x82, 0xa0, 0x0a])
+  "v2/same.c": "same\n"
 }
 
 interface FindingsFile {
@@ -97,11 +96,8 @@ const PATHS: BeginSubject = { kind: "paths", targets: ["src"] }
 const DIFF: BeginSubject = { kind: "diff" }
 const NO_INPUT = { criterion: "security/input", findings: [] }
 
-const snapshotsOf = (files: ReadonlyMap<string, Uint8Array>): ReadonlyArray<string> =>
-  [...files.keys()].flatMap((path) => (path.startsWith(`${RUN}/snapshot/`) ? [path.slice(`${RUN}/`.length)] : [])).toSorted()
-
 describe("finishRun", () => {
-  it.effect("指摘をSARIFにまとめ、指摘の付いたファイルのスナップショットを取り、作業状態を消す", () =>
+  it.effect("指摘をSARIFにまとめ、指摘の付いたファイルの中身を入れ、作業状態を消す", () =>
     Effect.gen(function* () {
       const { finished, files } = yield* review(PATHS, {
         ".work/findings/naming.json": {
@@ -118,11 +114,8 @@ describe("finishRun", () => {
       expect([...files.keys()].filter((path) => path.startsWith(RUN)).toSorted()).toStrictEqual([
         `${RUN}/criteria/naming.md`,
         `${RUN}/criteria/security/input.md`,
-        `${RUN}/results.sarif`,
-        `${RUN}/snapshot/lib/util.c`,
-        `${RUN}/snapshot/src/app/main.c`
+        `${RUN}/results.sarif`
       ])
-      expect(text(files, `${RUN}/snapshot/src/app/main.c`)).toBe("int tmp2;\n")
       const parsed = parseSarif(text(files, `${RUN}/results.sarif`) ?? "")
       expect(parsed.ok && parsed.run).toMatchObject({
         kind: "paths",
@@ -131,8 +124,8 @@ describe("finishRun", () => {
         startTime: "2026-12-11T08:13:00.000Z",
         endTime: "2026-12-11T08:21:00.000Z",
         artifacts: [
-          { uri: "snapshot/lib/util.c", originalPath: "lib/util.c" },
-          { uri: "snapshot/src/app/main.c", originalPath: "src/app/main.c" }
+          { uri: "snapshot/lib/util.c", originalPath: "lib/util.c", contents: "int util;\n" },
+          { uri: "snapshot/src/app/main.c", originalPath: "src/app/main.c", contents: "int tmp2;\n" }
         ],
         findings: [
           {
@@ -233,23 +226,8 @@ describe("finishRun の指摘ファイルの検証", () => {
   )
 })
 
-describe("finishRun のUTF-8でないファイル", () => {
-  it.effect("UTF-8でないファイルへの指摘も、中身をそのままスナップショットに写す", () =>
-    Effect.gen(function* () {
-      const work = {
-        ".work/findings/naming.json": { criterion: "naming", findings: [{ file: "sjis/a.c", startLine: 1, message: "m" }] },
-        ".work/findings/security__input.json": NO_INPUT
-      }
-
-      const { finished, files } = yield* review(PATHS, work)
-      expect(Exit.isSuccess(finished)).toBe(true)
-      expect(files.get(`${RUN}/snapshot/sjis/a.c`)).toStrictEqual(new Uint8Array([0x82, 0xa0, 0x0a]))
-    }).pipe(Effect.provide(testLayer({ files: workspace })))
-  )
-})
-
 describe("finishRun の差分", () => {
-  it.effect("指摘の付いた変更は両側のスナップショットを取り、変更していないファイルは変更後だけ取る", () =>
+  it.effect("指摘の付いた変更は両側の中身を入れ、変更していないファイルは変更後だけ入れる", () =>
     Effect.gen(function* () {
       const { finished, files } = yield* review(DIFF, {
         ".work/diff.json": DIFF_SPEC,
@@ -264,8 +242,6 @@ describe("finishRun の差分", () => {
       })
 
       expect(Exit.isSuccess(finished)).toBe(true)
-      expect(snapshotsOf(files)).toStrictEqual(["snapshot/after/new-name.c", "snapshot/after/same.c", "snapshot/before/old-name.c"])
-      expect(text(files, `${RUN}/snapshot/before/old-name.c`)).toBe("renamed\n")
       const parsed = parseSarif(text(files, `${RUN}/results.sarif`) ?? "")
       expect(parsed.ok && parsed.run).toMatchObject({
         kind: "diff",
@@ -274,6 +250,11 @@ describe("finishRun の差分", () => {
           after: { path: "v2" },
           pairs: [{ status: "renamed", before: 2, after: 0 }]
         },
+        artifacts: [
+          { uri: "snapshot/after/new-name.c", contents: "renamed!\n" },
+          { uri: "snapshot/after/same.c", contents: "same\n" },
+          { uri: "snapshot/before/old-name.c", contents: "renamed\n" }
+        ],
         findings: [{ artifactIndex: 0 }, { artifactIndex: 1 }]
       })
     }).pipe(Effect.provide(testLayer({ files: workspace })))

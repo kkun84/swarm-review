@@ -111,10 +111,12 @@ const readArtifact = (value: unknown, path: string): Read<Artifact> =>
     const json = yield* object(value, path)
     const props = yield* reviewRunProperties(json, path)
     const location = yield* object(json["location"], `${path}.location`)
+    const contents = yield* object(json["contents"], `${path}.contents`)
 
     return {
       uri: yield* relativeUri(location["uri"], `${path}.location.uri`),
-      originalPath: yield* nonEmptyString(props["originalPath"], `${path}.properties.reviewRun.originalPath`)
+      originalPath: yield* nonEmptyString(props["originalPath"], `${path}.properties.reviewRun.originalPath`),
+      contents: yield* string(contents["text"], `${path}.contents.text`)
     }
   })
 

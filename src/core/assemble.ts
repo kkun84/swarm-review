@@ -16,6 +16,10 @@ export interface SnapshotNeed {
   readonly sources: ReadonlyArray<string>
 }
 
+export interface LoadedSnapshot extends SnapshotNeed {
+  readonly text: string
+}
+
 export interface SnapshotPlan {
   readonly needs: ReadonlyArray<SnapshotNeed>
   readonly findingAt: ReadonlyArray<number>
@@ -100,12 +104,13 @@ export interface AssembleInput {
   readonly manifest: Manifest
   readonly subject: Subject
   readonly plan: SnapshotPlan
+  readonly snapshots: ReadonlyArray<LoadedSnapshot>
   readonly findings: ReadonlyArray<FindingDraft & { readonly guid: string }>
   readonly endTime: string
   readonly missing: ReadonlyArray<string>
 }
 
-export const assemble = ({ manifest, subject, plan, findings, endTime, missing }: AssembleInput): ReviewRun => {
+export const assemble = ({ manifest, subject, plan, snapshots, findings, endTime, missing }: AssembleInput): ReviewRun => {
   const assembled: ReadonlyArray<Finding> = findings.map((finding, at) => ({
     guid: finding.guid,
     criterionId: finding.criterionId,
@@ -121,7 +126,7 @@ export const assemble = ({ manifest, subject, plan, findings, endTime, missing }
     endTime,
     successful: missing.length === 0,
     criteria: manifest.criteria.map(({ id, name, snapshot }) => ({ id, name, snapshot, completed: !missing.includes(id) })),
-    artifacts: plan.needs.map((need) => ({ uri: need.snapshot, originalPath: need.location.path })),
+    artifacts: snapshots.map((snapshot) => ({ uri: snapshot.snapshot, originalPath: snapshot.location.path, contents: snapshot.text })),
     findings: assembled
   }
 

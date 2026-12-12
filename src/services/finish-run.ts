@@ -1,10 +1,10 @@
 import { DateTime, Effect } from "effect"
-import { assemble, planSnapshots, type SnapshotNeed } from "../core/assemble.ts"
+import { assemble, planSnapshots, type LoadedSnapshot, type SnapshotNeed } from "../core/assemble.ts"
 import { WORK_DIR } from "../core/manifest.ts"
 import { joinPath, normalizePath } from "../core/paths.ts"
 import { renderSarif, RESULTS_FILE } from "../core/review-run.ts"
 import { uuidFromBytes } from "../core/run-id.ts"
-import { isBinary } from "../core/text.ts"
+import { decodeText, isBinary } from "../core/text.ts"
 import { InvalidFindings, MissingFindings, type FinishError } from "./errors.ts"
 import { Entropy, FileStore } from "./ports.ts"
 import { readAllFindings, readManifest, readSubject, stateName } from "./run-state.ts"
@@ -22,14 +22,14 @@ export interface FinishResult {
 }
 
 interface Loaded {
-  readonly texts: ReadonlyArray<{ readonly snapshot: string; readonly bytes: Uint8Array }>
+  readonly snapshots: ReadonlyArray<LoadedSnapshot>
   readonly problems: ReadonlyArray<string>
 }
 
 const loadNeed = Effect.fn("loadNeed")(function* (need: SnapshotNeed) {
   const store = yield* FileStore
   const where = `${stateName(need.location.side)}の${need.location.path}`
-  const problemAt = (text: string): Loaded => ({ texts: [], problems: need.sources.map((source) => `${source}: ${text}`) })
+  const problemAt = (text: string): Loaded => ({ snapshots: [], problems: need.sources.map((source) => `${source}: ${text}`) })
 
   if (!(yield* store.exists(need.file))) {
     return problemAt(`${where}がありません(${need.file})`)
@@ -39,7 +39,7 @@ const loadNeed = Effect.fn("loadNeed")(function* (need: SnapshotNeed) {
     Effect.map((bytes): Loaded =>
       isBinary(bytes)
         ? problemAt(`${where}はバイナリなので、スナップショットを取れません`)
-        : { texts: [{ snapshot: need.snapshot, bytes }], problems: [] }
+        : { snapshots: [{ ...need, text: decodeText(bytes) }], problems: [] }
     ),
     Effect.catchTag("FileAccessFailed", (error) =>
       Effect.succeed(problemAt(`${where}をファイルとして読めません(${need.file}): ${error.detail}`))
@@ -71,18 +71,16 @@ export const finishRun = Effect.fn("finishRun")(function* (options: FinishOption
     return yield* new InvalidFindings({ errors: problems, missing: [] })
   }
 
-  const texts = loaded.flatMap((item) => item.texts)
-
   const entropy = yield* Entropy
 
   const withGuids = yield* Effect.forEach(findings, (finding) =>
-    entropy.bytes(16).pipe(Effect.map((bytes) => ({ ...finding, guid: uuidFromBytes(bytes) })))
+    entropy.bytes(16).pipe(Effect.map((bytes) => Object.assign({ guid: uuidFromBytes(bytes) }, finding)))
   )
 
   const endTime = DateTime.formatIso(yield* DateTime.now)
-  const run = assemble({ manifest, subject, plan, findings: withGuids, endTime, missing })
+  const snapshots = loaded.flatMap((item) => item.snapshots)
+  const run = assemble({ manifest, subject, plan, snapshots, findings: withGuids, endTime, missing })
 
-  yield* Effect.forEach(texts, (item) => store.write(joinPath(runDirectory, item.snapshot), item.bytes), { discard: true })
   const temporary = joinPath(runDirectory, `${RESULTS_FILE}.tmp`)
   yield* store.write(temporary, new TextEncoder().encode(renderSarif(run)))
   yield* store.rename(temporary, joinPath(runDirectory, RESULTS_FILE))
