@@ -103,7 +103,8 @@ const unique = <A>(
 ): Read<ReadonlyArray<A>> => {
   const keys = items.map((item) => key(item))
   const duplicate = keys.findIndex((value, at) => keys.indexOf(value) !== at)
-  return duplicate === -1 ? Result.succeed(items) : fail(path(duplicate), `${what}が重複しています(${keys[duplicate] ?? ""})`)
+  const value = keys[duplicate]
+  return value === undefined ? Result.succeed(items) : fail(path(duplicate), `${what}が重複しています(${value})`)
 }
 
 const readArtifact = (value: unknown, path: string): Read<Artifact> =>

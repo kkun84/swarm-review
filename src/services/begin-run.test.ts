@@ -17,6 +17,8 @@ const workspace: TestOptions["files"] = {
   "src/app/logo.png": new Uint8Array([0x89, 0x50, 0, 1]),
   "src/node_modules/x/index.js": "skip",
   "src/.git/HEAD": "skip",
+  "src/.svn/entries.c": "skip",
+  "src/.hg/store.c": "skip",
   "v1/same.c": "same\n",
   "v1/mod.c": "old\n",
   "v1/del.c": "gone\n",
@@ -34,6 +36,8 @@ const options = (overrides: Partial<BeginOptions>): BeginOptions => ({
   tool: { name: "swarm-review", version: "0.1.0" },
   ...overrides
 })
+
+const fieldOf = (value: unknown, key: string): string => (isObject(value) ? String(value[key]) : "")
 
 const text = (files: ReadonlyMap<string, Uint8Array>, path: string): string | undefined => {
   const bytes = files.get(path)
@@ -250,6 +254,19 @@ describe("beginRun の観点とパスの検証", () => {
     }).pipe(Effect.provide(testLayer({ files: workspace })))
   )
 
+  it.effect("ワークスペースの外を指したオプションの名前と、観点の無いフォルダを、失敗に入れる", () =>
+    Effect.gen(function* () {
+      const failures = yield* Effect.forEach(
+        [options({ historyFolder: "../history" }), options({ criteriaFolder: "/criteria" }), options({ criteriaFolder: "src" })],
+        (input) => Effect.exit(beginRun(input)).pipe(Effect.map(failureOf))
+      )
+      expect(failures.map((failure) => fieldOf(failure, "_tag"))).toStrictEqual(["InvalidTarget", "InvalidTarget", "NoCriteria"])
+      expect(fieldOf(failures[0], "detail")).toContain("--history")
+      expect(fieldOf(failures[1], "detail")).toContain("--criteria")
+      expect(fieldOf(failures[2], "folder")).toBe("src")
+    }).pipe(Effect.provide(testLayer({ files: workspace })))
+  )
+
   it.effect("無いフォルダや無いファイルは、空のフォルダとして扱わずに名前を挙げて拒む", () =>
     Effect.gen(function* () {
       const cases = [
@@ -264,6 +281,24 @@ describe("beginRun の観点とパスの検証", () => {
         { _tag: "InvalidTarget", detail: "nope.cがありません" }
       ])
     }).pipe(Effect.provide(testLayer({ files: workspace })))
+  )
+})
+
+const runOf = (attempt: number): string =>
+  `.review-history/20261211T081300Z-${(2 * attempt * 256 + 2 * attempt + 1).toString(16).padStart(4, "0")}`
+
+const occupied = (count: number): TestOptions["files"] =>
+  Object.fromEntries(Array.from({ length: count }, (_, attempt) => [`${runOf(attempt)}/results.sarif`, "{}"]))
+
+describe("beginRun の実行IDの作り直し", () => {
+  it.effect("実行IDは16回まで作り直し、16回とも埋まっていればあきらめる", () =>
+    Effect.gen(function* () {
+      yield* TestClock.setTime(START)
+      const lastTry = yield* beginRun(options({})).pipe(Effect.provide(testLayer({ files: { ...workspace, ...occupied(15) } })))
+      expect(lastTry.runDirectory).toBe(runOf(15))
+      const failed = yield* Effect.exit(beginRun(options({})).pipe(Effect.provide(testLayer({ files: { ...workspace, ...occupied(16) } }))))
+      expect(failureOf(failed)).toMatchObject({ _tag: "FileAccessFailed", detail: "新しい実行ディレクトリの名前を決められませんでした" })
+    })
   )
 })
 

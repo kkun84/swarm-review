@@ -110,6 +110,9 @@ describe("manifest の誤りの場所", () => {
     ["diff.after", withDiff({ after: "" })],
     ["diff.pairs[0].path", withDiff({ pairs: [{ path: "", status: "deleted" }] })],
     ["diff.pairs[0].status", withDiff({ pairs: [{ path: "a.c", status: "renamed" }] })],
+    ["runId", { ...written, runId: "" }],
+    ["startTime", { ...written, startTime: "" }],
+    ["targets", { ...written, targets: "src" }],
     ["tool.name", { ...written, tool: { name: "", version: "0.1.0" } }],
     ["tool.version", { ...written, tool: { name: "swarm-review", version: 1 } }]
   ])("%sが壊れていれば、その場所を理由の先頭に書く", (path, broken) => {

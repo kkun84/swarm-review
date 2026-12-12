@@ -52,10 +52,10 @@ describe("listRuns", () => {
       Effect.provide(
         testLayer({
           files: {
-            ".review-history/20261208T090000Z-0001/.work/manifest.json": "{}",
-            ".review-history/20261209T090000Z-0002/.work/manifest.json": "{}",
             ".review-history/20261210T090000Z-0003/.work/manifest.json": "{}",
-            ".review-history/20261211T090000Z-0004/.work/manifest.json": "{}"
+            ".review-history/20261208T090000Z-0001/.work/manifest.json": "{}",
+            ".review-history/20261211T090000Z-0004/.work/manifest.json": "{}",
+            ".review-history/20261209T090000Z-0002/.work/manifest.json": "{}"
           }
         })
       )

@@ -1,6 +1,6 @@
 import { differs, pass } from "@tanstack/oracles"
 import * as fc from "fast-check"
-import { assert, describe, expect, it } from "vitest"
+import { describe, expect, it } from "vitest"
 import { observeOutcome, oracleProperty } from "../layers/test/oracles.ts"
 import { buildTree, type TreeNode } from "./file-tree.ts"
 
@@ -93,9 +93,17 @@ describe("buildTree", () => {
       { path: "src/a.c", value: 2 },
       { path: "lib/x.c", value: 3 }
     ])
-    expect(tree.map((node) => node.name)).toStrictEqual(["lib", "src", "z.md"])
-    const src = tree[1]
-    assert(src?.kind === "folder")
-    expect(src.children.map((node) => node.name)).toStrictEqual(["a.c", "b.c"])
+    expect(tree).toStrictEqual([
+      { kind: "folder", name: "lib", children: [{ kind: "file", name: "x.c", path: "lib/x.c", value: 3 }] },
+      {
+        kind: "folder",
+        name: "src",
+        children: [
+          { kind: "file", name: "a.c", path: "src/a.c", value: 2 },
+          { kind: "file", name: "b.c", path: "src/b.c", value: 1 }
+        ]
+      },
+      { kind: "file", name: "z.md", path: "z.md", value: 0 }
+    ])
   })
 })

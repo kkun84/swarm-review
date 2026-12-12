@@ -1,4 +1,4 @@
-import { Effect } from "effect"
+import { Array as Arr, Effect, Order } from "effect"
 import { parseSarif } from "../core/parse-run.ts"
 import { isDirectChild, isSafeRelativePath, joinPath } from "../core/paths.ts"
 import { RESULTS_FILE, type ReviewRun } from "../core/review-run.ts"
@@ -11,7 +11,7 @@ export type RunEntry =
   | { readonly status: "incomplete"; readonly id: string; readonly directory: string }
   | { readonly status: "invalid"; readonly id: string; readonly directory: string; readonly reason: string; readonly newerFormat: boolean }
 
-const byId = (left: RunEntry, right: RunEntry): number => (left.id < right.id ? 1 : left.id > right.id ? -1 : 0)
+const newestFirst: Order.Order<RunEntry> = Order.flip(Order.mapInput(Order.String, (entry: RunEntry) => entry.id))
 
 const loadEntry = Effect.fn("loadEntry")(function* (directory: string, id: string) {
   const store = yield* FileStore
@@ -44,7 +44,7 @@ export const listRuns = Effect.fn("listRuns")(function* () {
       )
     }
   )
-  return runs.toSorted(byId)
+  return Arr.sort(runs, newestFirst)
 })
 
 const runDirectory = Effect.fn("runDirectory")(function* (directory: string) {
