@@ -167,7 +167,8 @@ describe("finishRun の指摘ファイルの検証", () => {
         errors: [
           ".work/findings/naming.json: findings[0]: ワークスペースのnope.cがありません(nope.c)",
           ".work/findings/naming.json: findings[1]: ワークスペースのsrc/app/logo.pngはバイナリなので、スナップショットを取れません"
-        ]
+        ],
+        missing: []
       })
     }).pipe(Effect.provide(testLayer({ files: workspace })))
   )
