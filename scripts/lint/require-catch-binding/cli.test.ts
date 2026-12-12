@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest"
 import { useTempDir } from "../shared/temp-dir.ts"
 import { isInScope, run } from "./cli.ts"
 
-const dir = useTempDir("lint-no-swallowed-catch-")
+const dir = useTempDir("lint-require-catch-binding-")
 const repo = resolve(import.meta.dirname, "../../..")
 
 describe("run", () => {
@@ -15,7 +15,7 @@ describe("run", () => {
 
   it("リポジトリに違反が無い", () => {
     expect(run([resolve(repo, "src"), resolve(repo, "scripts"), resolve(repo, "e2e")])).toStrictEqual({
-      output: "no-swallowed-catch: no violations found\n",
+      output: "require-catch-binding: no violations found\n",
       exitCode: 0
     })
   })

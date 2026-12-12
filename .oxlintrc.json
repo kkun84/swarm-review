@@ -46,7 +46,6 @@
     ],
     "typescript/no-explicit-any": "error",
     "no-empty": "error",
-    "no-new-func": "error",
     "typescript/no-empty-function": "error",
     "complexity": [
       "error",
@@ -281,6 +280,51 @@
             "object": "JSON",
             "property": "parse",
             "message": "外から入るJSONは、使う前に解析して型の付いた値にする。coreとservicesでは、json-reader.tsのparseJsonと読み取り関数で読む。layersとentrypointsでは、EffectのSchema.fromJsonStringでdecodeする"
+          },
+          {
+            "object": "Effect",
+            "property": "catch",
+            "message": "型付きのエラーを握りつぶさない。エラーはそのまま返し、別のエラーや値に移す時はcatchTagで種類を名指しする。利用者への通知に変えるのはsrc/entrypoints/shared/commands.tsだけ"
+          },
+          {
+            "object": "Effect",
+            "property": "catchDefect",
+            "message": "型付きのエラーを握りつぶさない。エラーはそのまま返し、別のエラーや値に移す時はcatchTagで種類を名指しする。利用者への通知に変えるのはsrc/entrypoints/shared/commands.tsだけ"
+          },
+          {
+            "object": "Effect",
+            "property": "ignore",
+            "message": "型付きのエラーを握りつぶさない。エラーはそのまま返し、別のエラーや値に移す時はcatchTagで種類を名指しする。利用者への通知に変えるのはsrc/entrypoints/shared/commands.tsだけ"
+          },
+          {
+            "object": "Effect",
+            "property": "ignoreCause",
+            "message": "型付きのエラーを握りつぶさない。エラーはそのまま返し、別のエラーや値に移す時はcatchTagで種類を名指しする。利用者への通知に変えるのはsrc/entrypoints/shared/commands.tsだけ"
+          },
+          {
+            "object": "Effect",
+            "property": "orElseSucceed",
+            "message": "型付きのエラーを握りつぶさない。エラーはそのまま返し、別のエラーや値に移す時はcatchTagで種類を名指しする。利用者への通知に変えるのはsrc/entrypoints/shared/commands.tsだけ"
+          },
+          {
+            "object": "Effect",
+            "property": "orDie",
+            "message": "型付きのエラーを握りつぶさない。エラーはそのまま返し、別のエラーや値に移す時はcatchTagで種類を名指しする。利用者への通知に変えるのはsrc/entrypoints/shared/commands.tsだけ"
+          },
+          {
+            "object": "Effect",
+            "property": "option",
+            "message": "型付きのエラーを握りつぶさない。エラーはそのまま返し、別のエラーや値に移す時はcatchTagで種類を名指しする。利用者への通知に変えるのはsrc/entrypoints/shared/commands.tsだけ"
+          },
+          {
+            "object": "Effect",
+            "property": "result",
+            "message": "型付きのエラーを握りつぶさない。エラーはそのまま返し、別のエラーや値に移す時はcatchTagで種類を名指しする。利用者への通知に変えるのはsrc/entrypoints/shared/commands.tsだけ"
+          },
+          {
+            "object": "Effect",
+            "property": "exit",
+            "message": "型付きのエラーを握りつぶさない。エラーはそのまま返し、別のエラーや値に移す時はcatchTagで種類を名指しする。利用者への通知に変えるのはsrc/entrypoints/shared/commands.tsだけ"
           }
         ]
       }
@@ -380,7 +424,7 @@
       }
     },
     {
-      "files": ["*.config.ts", "e2e/global-setup.ts"],
+      "files": ["vitest.config.ts", "playwright.config.ts", "e2e/global-setup.ts"],
       "rules": {
         "import/no-default-export": "off"
       }

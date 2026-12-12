@@ -314,6 +314,29 @@
       ],
       "message": "core may depend only on the external package `effect`: move code that needs another package to services/ or layers/.",
       "severity": "error"
+    },
+    {
+      "id": "ARCH-NETWORK-001",
+      "kind": "banned-import",
+      "files": ["src/**"],
+      "specifiers": [
+        "dgram",
+        "dns",
+        "http",
+        "http2",
+        "https",
+        "net",
+        "tls",
+        "node:dgram",
+        "node:dns",
+        "node:http",
+        "node:http2",
+        "node:https",
+        "node:net",
+        "node:tls"
+      ],
+      "message": "this extension does not talk to the network: do not import Node.js networking modules. Review the design and record the reason in docs/lint-history.md before allowing one.",
+      "severity": "error"
     }
   ]
 }
