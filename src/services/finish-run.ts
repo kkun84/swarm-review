@@ -33,14 +33,20 @@ const loadNeed = Effect.fn("loadNeed")(function* (need: SnapshotNeed, encoding: 
   if (!(yield* store.exists(need.file))) {
     return { _tag: "Problem", problem: `${where}がありません(${need.file})` } satisfies Loaded
   }
-  const bytes = yield* store.read(need.file)
-  return Result.match(textEncoding(bytes, encoding), {
-    onSuccess: (found): Loaded => ({ _tag: "Text", bytes, encoding: found }),
-    onFailure: (problem): Loaded =>
-      problem === "binary"
-        ? { _tag: "Problem", problem: `${where}はバイナリなので、指摘を付けられません` }
-        : { _tag: "Undecodable", path: need.file }
-  })
+  return yield* store.read(need.file).pipe(
+    Effect.map((bytes) =>
+      Result.match(textEncoding(bytes, encoding), {
+        onSuccess: (found): Loaded => ({ _tag: "Text", bytes, encoding: found }),
+        onFailure: (problem): Loaded =>
+          problem === "binary"
+            ? { _tag: "Problem", problem: `${where}はバイナリなので、スナップショットを取れません` }
+            : { _tag: "Undecodable", path: need.file }
+      })
+    ),
+    Effect.catchTag("FileAccessFailed", (error) =>
+      Effect.succeed<Loaded>({ _tag: "Problem", problem: `${where}をファイルとして読めません(${need.file}): ${error.detail}` })
+    )
+  )
 })
 
 const problemsOf = (needs: ReadonlyArray<SnapshotNeed>, loaded: ReadonlyArray<Loaded>): ReadonlyArray<string> =>

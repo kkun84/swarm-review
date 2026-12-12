@@ -66,10 +66,12 @@ const children = (entry: CompleteEntry, nodes: ReadonlyArray<TreeNode<FileValue>
 
 const kindLabel = (run: ReviewRun): string => ({ paths: vscode.l10n.t("Files"), diff: vscode.l10n.t("Diff") })[run.kind]
 
-const stateLabel = (state: DiffState): string => state.label ?? (state.path === "" ? "." : state.path)
+const pathLabel = (path: string): string => (path === "" ? "." : path)
+
+const stateLabel = (state: DiffState): string => state.label ?? pathLabel(state.path)
 
 const subjectLabel = (run: ReviewRun): string =>
-  run.kind === "diff" ? `${stateLabel(run.diff.before)} → ${stateLabel(run.diff.after)}` : run.targets.join(", ")
+  run.kind === "diff" ? `${stateLabel(run.diff.before)} → ${stateLabel(run.diff.after)}` : run.targets.map(pathLabel).join(", ")
 
 const sideLabel = (side: DiffSide): string => ({ before: vscode.l10n.t("Before"), after: vscode.l10n.t("After") })[side]
 

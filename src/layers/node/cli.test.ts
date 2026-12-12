@@ -99,6 +99,20 @@ describe("main", () => {
     }
   })
 
+  it("finishは実行ディレクトリを絶対パスでも受け取り、フォルダへの指摘を場所とともに挙げる", async () => {
+    const started = await begun("--criteria", "rc", "src")
+    const findings = join(root, started.runDirectory, ".work/findings/naming.json")
+    await writeFile(findings, JSON.stringify({ criterion: "naming", findings: [{ file: "src", startLine: 1, message: "m" }] }))
+    const rejected = await cli("finish", join(root, started.runDirectory))
+    expect(rejected.exitCode).toBe(1)
+    assert(isObject(rejected.output))
+    expect(String(rejected.output["error"])).toContain(
+      ".work/findings/naming.json: findings[0]: ワークスペースのsrcをファイルとして読めません"
+    )
+    await writeFile(findings, JSON.stringify({ criterion: "naming", findings: [{ file: "src/a.c", startLine: 1, message: "m" }] }))
+    expect(await cli("finish", join(root, started.runDirectory))).toMatchObject({ exitCode: 0, output: { ok: true, findings: 1 } })
+  })
+
   it("無い実行ディレクトリのfinishは、終了コード1で理由を返す", async () => {
     const finished = await cli("finish", "../elsewhere")
     expect(finished).toMatchObject({ exitCode: 1, output: { ok: false } })

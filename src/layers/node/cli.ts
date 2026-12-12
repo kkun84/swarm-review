@@ -1,3 +1,4 @@
+import { isAbsolute, relative } from "node:path"
 import { parseArgs } from "node:util"
 import { Cause, Effect, Exit, Match, Option } from "effect"
 import { DIFF_FILE, WORK_DIR } from "../../core/manifest.ts"
@@ -35,7 +36,7 @@ const explain = Match.type<BeginError | FinishError>().pipe(
       `${error.runDirectory}の作業状態を読めません。beginが出力したrunDirectoryを指定してください: ${error.detail}`,
     InvalidFindings: (error) =>
       [
-        "指摘ファイルに誤りがあります。直してからもう一度finishを実行してください:",
+        "指摘ファイルか変更の一覧に誤りがあります。直してからもう一度finishを実行してください:",
         ...error.errors,
         ...(error.missing.length === 0 ? [] : [`指摘ファイルが無い観点もあります: ${error.missing.join(", ")}`])
       ].join("\n"),
@@ -108,11 +109,12 @@ const begin = ({ values, positionals }: Parsed, layer: ReturnType<typeof nodeFil
   }))
 }
 
-const finish = ({ values, positionals }: Parsed, layer: ReturnType<typeof nodeFileStoreLayer>): Promise<CliResult> => {
-  const [runDirectory, ...extra] = positionals
-  if (runDirectory === undefined || extra.length > 0) {
+const finish = ({ values, positionals }: Parsed, layer: ReturnType<typeof nodeFileStoreLayer>, cwd: string): Promise<CliResult> => {
+  const [given, ...extra] = positionals
+  if (given === undefined || extra.length > 0) {
     return usage("finishには実行ディレクトリを1つだけ指定してください")
   }
+  const runDirectory = isAbsolute(given) ? relative(cwd, given) : given
   const options = { runDirectory, partial: values.partial, ...(values.encoding === undefined ? {} : { encoding: values.encoding }) }
   return run(finishRun(options).pipe(Effect.provide(layer)), (result) => ({ ok: true, ...result }))
 }
@@ -129,5 +131,5 @@ export const main = (argv: ReadonlyArray<string>, cwd: string, version: string):
   if (command === "begin") {
     return begin(parsed, layer, version)
   }
-  return command === "finish" ? finish(parsed, layer) : usage(`知らないコマンドです: ${command ?? "(なし)"}`)
+  return command === "finish" ? finish(parsed, layer, cwd) : usage(`知らないコマンドです: ${command ?? "(なし)"}`)
 }
