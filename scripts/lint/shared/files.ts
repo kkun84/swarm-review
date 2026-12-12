@@ -49,10 +49,13 @@ export const listFiles = (paths: ReadonlyArray<string>, root: string): ReadonlyA
   return out
 }
 
-export const report = (name: string, lines: ReadonlyArray<string>): { readonly output: string; readonly exitCode: number } =>
+export const report = (name: string, lines: ReadonlyArray<string>, remedy = ""): { readonly output: string; readonly exitCode: number } =>
   lines.length === 0
     ? { output: `${name}: no violations found\n`, exitCode: 0 }
-    : { output: `${lines.join("\n")}\n${name}: ${lines.length} violation(s) found\n`, exitCode: 1 }
+    : {
+        output: `${lines.join("\n")}\n${name}: ${lines.length} violation(s) found\n${remedy === "" ? "" : `${remedy}\n`}`,
+        exitCode: 1
+      }
 
 export const runAsCli = (run: (args: ReadonlyArray<string>) => { readonly output: string; readonly exitCode: number }): void => {
   const { output, exitCode } = run(process.argv.slice(2))
@@ -71,7 +74,8 @@ export const lintFiles = (
   args: ReadonlyArray<string>,
   root: string,
   accepts: (file: string) => boolean,
-  inspect: (file: string, content: string) => ReadonlyArray<LocatedFinding>
+  inspect: (file: string, content: string) => ReadonlyArray<LocatedFinding>,
+  remedy = ""
 ): { readonly output: string; readonly exitCode: number } => {
   const files = listFiles(
     args.filter((arg) => !arg.startsWith("--")),
@@ -81,5 +85,5 @@ export const lintFiles = (
     const display = relative(root, file) || file
     return inspect(file, readFileSync(file, "utf8")).map((finding) => `${display}:${finding.line}:${finding.column}: ${finding.message}`)
   })
-  return report(name, lines)
+  return report(name, lines, remedy)
 }

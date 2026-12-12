@@ -11,7 +11,7 @@ Swarm Reviewの構成と、その構成にした理由を書く。[vscode-ext-te
 - 拡張機能は、スキルの配布と、結果のビューアーを受け持つ。ビューアーはレビュー時点のスナップショットを表示するので、元のファイルを編集しても指摘の位置がずれない
 - desktop版とweb版の両方で動く形を標準にする。web版をやめる時は、入口とビルドを1つ消すだけで済むようにする
 - テストからモックライブラリを無くす。VS Codeとの境界はEffectの層で差し替える
-- 規約は文書だけでなく、lint、型、fallowの境界検査で機械的に守らせる
+- 規約は、文書に書く前に、型、lint、fallowの境界検査、テストで機械的に守らせる。文書に書いた規約は守られないものとして扱う
 
 ## ディレクトリ
 
@@ -47,12 +47,7 @@ l10n/            実行時の文言の翻訳
 entrypoints ──▶ layers ──▶ services ──▶ core
 ```
 
-- `core`は`effect`だけに依存する。`vscode`、Node.jsの組み込みモジュール、時刻と乱数の取得を使わない。時刻は引数で受け取る
-- `services`は`core`と`effect`だけに依存する。`vscode`もNode.jsの組み込みモジュールも使わない
-- `layers/vscode`、`layers/test`はNode.jsの組み込みモジュールを使わない。web版だけの実装が要るようになったら`layers/web`に置く。今は無い
-- Node.jsの組み込みモジュールを使ってよいのは`layers/node`、`scripts`、`e2e`だけにする
-- `entrypoints/node`と`entrypoints/web`は互いに依存しない。`entrypoints/web`は`layers/node`に依存しない
-- `entrypoints/cli`は、`layers/node`、`services`、`core`だけに依存する
+`core`と`services`は`vscode`にもNode.jsの組み込みモジュールにも依存させず、desktop版、web版、スキルの書き出しスクリプトで同じ実装を使う。Node.jsの組み込みモジュールは`layers/node`、`scripts`、`e2e`でだけ使う。web版だけの実装が要るようになったら`layers/web`に置く。今は無い。どの層がどこに依存してよいかの一覧は、`.fallowrc.json`の`boundaries`にある
 
 ## EffectとVS Codeのつなぎ方
 
@@ -143,9 +138,9 @@ rolldownを直接呼ぶ`scripts/build.ts`で、拡張機能の2つのバンド�
 
 - `@tanstack/oracles`は2026-12-03に公開されたearly preview(0.0.1)で、APIが変わりうる。採用は利用者の判断である。pnpmの供給網対策で、公開から7日経った0.0.1に固定している
 - 入力の生成器は、縮約の時に値から元を辿れるもの(`fc.record`と候補からの選択)で組む。`resolve`で、整合の取れた値(`ReviewRun`など)に組み立てる
-- ドライバーは、本番の関数が例外を投げたら、その文を観察として記録する(`layers/test/oracles.ts`)。例外で止まる変異も、法則の比較で見分けるため
-- 各法則には、わざと間違えた答えを法則が拒むことを確かめる`calibrations`を付ける
-- `pnpm oracle:gaps`が、本番のコードを変異させ、法則が見分けられない変異(gap)を数える。mutatorと同じく指標で、gapがあっても失敗にしない。CIはgapの数をジョブの概要に書く
+- ドライバーは、本番の関数を`layers/test/oracles.ts`の`observeOutcome`で呼び、例外を投げたらその文を観察として記録する。例外で止まる変異も、法則の比較で見分けるため
+- 各法則には、わざと間違えた答えを法則が拒むことを確かめる`calibrations`を付ける。`layers/test/oracles.ts`の`oracleProperty`が2つ目の引数として必須にし、`@tanstack/oracles`の`oracleProperty`を直接使うことはoxlintが禁じる
+- `pnpm oracle:gaps`が、本番のコードを変異させ、法則が見分けられない変異(gap)を数える。mutatorと同じく指標で、gapがあっても失敗にしない。CIはgapの数をジョブの概要に書く。gapを減らす時は、変異した行を直すのではなく、見えていない法則を足す
 
 ### ミューテーションテスト
 
@@ -156,6 +151,7 @@ rolldownを直接呼ぶ`scripts/build.ts`で、拡張機能の2つのバンド�
 - 差分の外でアサーションを弱めた変更は、差分の実行では見つからない。mutatorは、前に検出していたテストを消した場合だけを差分の実行でも確かめる。それ以外は、定期実行のスコアの低下で気付く
 - `src/services/ports.ts`は対象から外す。サービスの識別子の文字列だけで、空にしても観測できない
 - 等価ミュータントは、理由を付けて`mutator.accepted.json`に記録する
+- 検出できなかったミュータントの見直し方は、`node_modules/@mizchi/mutator/skills/mutation-test-loop/SKILL.md`にある
 
 ### E2Eの決まり
 
@@ -185,6 +181,8 @@ VS Codeの実行ファイルは、環境変数`VSCODE_EXECUTABLE`があればそ
 - oxfmtで整形する
 - fallowで、層の境界、禁止した呼び出し、未使用のコード、循環参照、重複を検査する
 - rumdlでMarkdownを検査する
+- oxlintの`no-restricted-properties`で、`core`と`services`の`Date.now`、`Math.random`と、型付きのエラーを握りつぶすEffectの関数を禁じる
+- 文書の例とCIの設定は、`scripts`のテストで実装と突き合わせる
 - 自作のlintを4つ持つ
   - `ja-space`は、和文と英数字の間の半角空白を検出し、直す
   - `no-suppress`は、lintや型検査、ミューテーションテストを黙らせるコメントを禁止する
@@ -204,7 +202,7 @@ VS Codeの実行ファイルは、環境変数`VSCODE_EXECUTABLE`があればそ
 
 - LinuxとWindowsで、lint、型検査、テスト、ビルド、E2Eを動かす。有名な拡張の多くがこの2つを使っている。WindowsではNixが動かないので、Node.jsとpnpmを直接入れる。版は`.node-version`と`package.json`の`packageManager`から読む。`engines.node`は`^24.22.1`の範囲にする。完全に固定すると、Node.jsを自前で用意するDependabotがインストールで止まるため。Linuxでは`scripts/check-env.ts`が、Nixの入れたNode.jsとpnpmがこの2つと一致することを検査する。こうして、版を書く場所を`flake.lock`、`.node-version`、`package.json`に限り、食い違えばCIで落とす
 - PRでは、Linuxで変更した行のミューテーションテストを動かし、結果をジョブの概要に書く。全件のミューテーションテストとTanStack Oraclesのgapは、時間がかかるので`mutation.yml`で1日1回動かす
-- CIは、手元の`pnpm check`がまとめて動かす検査を、1つずつのステップに分けて動かす。どの検査で落ちたかが一覧で分かる。`pnpm check`に検査を足したら、`ci.yml`にも同じステップを足す
+- CIは、手元の`pnpm check`がまとめて動かす検査を、1つずつのステップに分けて動かす。どの検査で落ちたかが一覧で分かる。`scripts/ci-steps.test.ts`が、`pnpm check`の検査がLinuxとWindowsのジョブに全部あることを確かめる
 - CodeQLと、プルリクエストで増える依存関係のレビューを動かす。既に入っている依存の`pnpm audit`は、週1回の定期実行で動かす。プルリクエストで動かすと、修正版の無い勧告が出たときに無関係な変更まで落ちる
 - Actionsは、タグではなくコミットのハッシュで固定する。リポジトリの設定（`.github/settings/`）でもハッシュでの固定を必須にする
 - 依存関係の更新はDependabotに任せる。npm、GitHub Actions、Nixのいずれも、公開から7日経つまで更新しない。Renovateは使わない。Dependabotは設定ファイルだけで動き、GitHubのアプリを入れる必要がないため

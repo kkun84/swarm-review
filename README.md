@@ -65,8 +65,7 @@ pnpm package         # .vsixを作る
 
 - 全件は時間がかかるので、毎回は動かしません。手元とPRでは`pnpm mutation:diff`（`mutator --since origin/main --include-test-changes`）で、変えた行と、変えたテストが届くコードだけを動かします
 - 全件は`.github/workflows/mutation.yml`が1日1回動かし、スコアをジョブの概要に書きます。手動でも動かせます
-- 検出できなかったミュータントは、テストが足りないのか、コードが要らないのかを考えます。数字を満たすためだけのテストは書きません。手順は`node_modules/@mizchi/mutator/skills/mutation-test-loop/SKILL.md`にあります
-- どんな入力でも振る舞いが変わらない等価ミュータントだけを、`pnpm exec mutator accept <key> --reason <理由>`で`mutator.accepted.json`に記録します。キーは`pnpm exec mutator --reporter agent`の`gaps[].key`にあります
+- 検出できなかったミュータントの扱いは、[AGENTS.md](AGENTS.md)の完了の条件と[docs/design.md](docs/design.md)のミューテーションテストの節にあります
 
 ### やめるとき
 
