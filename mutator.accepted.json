@@ -47,6 +47,10 @@
     "reason": "runIdTimeは読んだ時刻からIDを作り直して先頭16文字を比べるので、正規表現の検査を弱めても受け付ける値は変わらない",
     "where": "src/core/run-id.ts:8:16 /^(\\d{4})(\\d{2})(\\d{2})T(\\d{2})(\\d{2})(\\d{2})Z-[0-9a-f]{4}$… -> /^(\\d{4})(\\d{2})(\\d{2})T(\\d{2})(\\d{2})(\\d{2})Z-[0-9a-f]{4}/u"
   },
+  "1ss9dwde5pp": {
+    "reason": "ASCIIの文字とクラスだけの正規表現なので、uフラグの有無で一致する範囲は変わらない",
+    "where": "src/core/paths.ts:19:34 /^[A-Za-z][A-Za-z0-9+.-]*:/u -> /^[A-Za-z][A-Za-z0-9+.-]*:/"
+  },
   "1xj0nihswl1": {
     "reason": "Effect.fnの名前はトレースのspan名にだけ使われ、呼び出す側から見える振る舞いは変わらない",
     "where": "src/services/run-state.ts:41:34 \"missingChanges\" -> \"\""

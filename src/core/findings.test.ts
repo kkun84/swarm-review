@@ -68,6 +68,7 @@ describe("parseFindings の誤り", () => {
     expect(
       parse(paths, [
         { file: "C:/outside.c", startLine: 1, message: "m" },
+        { file: "src/..", startLine: 1, message: "m" },
         { file: "src/a.c", startLine: 0, message: "m" },
         { file: "src/a.c", startLine: 1, message: "" },
         { file: "src/a.c", startLine: 1, message: "m", level: "fatal" },
@@ -79,12 +80,13 @@ describe("parseFindings の誤り", () => {
       ok: false,
       errors: [
         "findings[0].file: ファイルを相対パスで書いてください(C:/outside.c)",
-        "findings[1].startLine: 1以上の整数ではありません",
-        "findings[2].message: 空の文字列です",
-        "findings[3].level: error、warning、noteのどれでもありません",
-        "findings[4]: オブジェクトではありません",
-        "findings[5].file: 文字列ではありません",
-        "findings[6].side: 差分のレビューでだけ書けます"
+        "findings[1].file: ファイルを相対パスで書いてください(src/..)",
+        "findings[2].startLine: 1以上の整数ではありません",
+        "findings[3].message: 空の文字列です",
+        "findings[4].level: error、warning、noteのどれでもありません",
+        "findings[5]: オブジェクトではありません",
+        "findings[6].file: 文字列ではありません",
+        "findings[7].side: 差分のレビューでだけ書けます"
       ]
     })
   })

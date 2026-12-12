@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { baseName, isDirectChild, isSafeRelativePath, isWorkspacePath, joinPath, normalizePath } from "./paths.ts"
+import { baseName, isDirectChild, isSafeRelativePath, isWorkspacePath, joinPath, normalizePath, relativePath } from "./paths.ts"
 
 describe("paths", () => {
   it.each(["a", "a/b.c", "日本語/ファイル 1.txt", "a..b/c", "a/b:c"])("%sは安全", (path) => {
@@ -22,6 +22,21 @@ describe("paths", () => {
     expect(normalizePath("../x/a.c")).toBe("../x/a.c")
     expect(normalizePath("/abs/a.c")).toBe("/abs/a.c")
     expect(normalizePath("C:\\abs")).toBe("C:/abs")
+  })
+
+  it.each([
+    [".\\src\\app\\", "src/app"],
+    ["a/./b//c/..", "a/b"],
+    [".", ""],
+    ["../../x/a.c", "../../x/a.c"],
+    ["src/../../x", "../x"],
+    ["a/b:c", "a/b:c"]
+  ])("相対パスの%sを%sに揃える", (path, expected) => {
+    expect(relativePath(path)).toBe(expected)
+  })
+
+  it.each(["/abs/a.c", "\\abs", "C:/abs", "c:\\abs", "http://example.com/a"])("%sは相対パスでない", (path) => {
+    expect(relativePath(path)).toBeUndefined()
   })
 
   it("ワークスペースのパスは、ルートか安全な相対パス", () => {

@@ -161,12 +161,14 @@ describe("beginRun の観点とパスの検証", () => {
     Effect.gen(function* () {
       const cases = [
         options({ subject: { kind: "paths", targets: [] } }),
-        options({ subject: { kind: "paths", targets: ["src", "nope", "nope.c"] } })
+        options({ subject: { kind: "paths", targets: ["src", "nope", "nope.c"] } }),
+        options({ subject: { kind: "paths", targets: ["src", "/abs/x", "C:/y"] } })
       ]
       const details = yield* Effect.forEach(cases, (input) => Effect.exit(beginRun(input)).pipe(Effect.map(failureOf)))
       expect(details).toMatchObject([
         { _tag: "InvalidTarget", detail: "レビューするファイルかフォルダを1つ以上指定してください" },
-        { _tag: "InvalidTarget", detail: "見つかりません: nope, nope.c" }
+        { _tag: "InvalidTarget", detail: "見つかりません: nope, nope.c" },
+        { _tag: "InvalidTarget", detail: "ワークスペースからの相対パスで指定してください: /abs/x, C:/y" }
       ])
     }).pipe(Effect.provide(testLayer({ files: workspace })))
   )

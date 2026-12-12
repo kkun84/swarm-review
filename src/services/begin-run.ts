@@ -1,4 +1,4 @@
-import { DateTime, Effect } from "effect"
+import { Array as Arr, DateTime, Effect, Result } from "effect"
 import { FINDINGS_DIR, MANIFEST_FILE, renderManifest, type Manifest } from "../core/manifest.ts"
 import { isSafeRelativePath, joinPath, normalizePath, relativePath } from "../core/paths.ts"
 import { runId } from "../core/run-id.ts"
@@ -27,11 +27,16 @@ const checkedTargets = Effect.fn("checkedTargets")(function* (targets: ReadonlyA
   if (targets.length === 0) {
     return yield* new InvalidTarget({ detail: "レビューするファイルかフォルダを1つ以上指定してください" })
   }
-  const absolute = targets.filter((target) => relativePath(target) === undefined)
+  const [relative, absolute] = Arr.separate(
+    targets.map((target) => {
+      const path = relativePath(target)
+      return path === undefined ? Result.fail(target) : Result.succeed(path)
+    })
+  )
   if (absolute.length > 0) {
     return yield* new InvalidTarget({ detail: `ワークスペースからの相対パスで指定してください: ${absolute.join(", ")}` })
   }
-  const normalized = [...new Set(targets.flatMap((target) => relativePath(target) ?? []))]
+  const normalized = [...new Set(relative)]
   const missing = yield* Effect.filter(normalized, (path) => Effect.map(store.exists(path), (exists) => !exists))
   return missing.length === 0 ? normalized : yield* new InvalidTarget({ detail: `見つかりません: ${missing.join(", ")}` })
 })

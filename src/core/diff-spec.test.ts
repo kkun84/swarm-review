@@ -46,7 +46,8 @@ describe("parseDiffSpec", () => {
           { status: "copied", before: "c.c" },
           { status: "modified", before: "/x.c", after: "../x.c" },
           { status: "moved", before: "y.c", after: "y.c" },
-          { status: "deleted", before: "e.c", after: "e.c" }
+          { status: "deleted", before: "e.c", after: "e.c" },
+          { status: "added", after: "./" }
         ])
       )
     ).toStrictEqual({
@@ -57,7 +58,8 @@ describe("parseDiffSpec", () => {
         "changes[2]: copiedにはbeforeとafterの両方を書きます",
         "changes[3].before: 状態のフォルダからの相対パスで書いてください(/x.c)",
         expect.stringMatching(/^changes\[4\]\.status: /u),
-        "changes[5]: deletedにはbeforeだけを書きます"
+        "changes[5]: deletedにはbeforeだけを書きます",
+        "changes[6].after: 状態のフォルダからの相対パスで書いてください(./)"
       ]
     })
   })
@@ -90,11 +92,13 @@ describe("parseDiffSpec の状態の誤り", () => {
       parseDiffSpec("[]"),
       parseDiffSpec(JSON.stringify({ before: { path: "v1", label: 1 }, after: { path: "v2" }, changes: [] })),
       parseDiffSpec(JSON.stringify({ before: { path: "v1" }, after: { path: 2 }, changes: [] })),
+      parseDiffSpec(JSON.stringify({ before: { path: "/tmp/v1" }, after: { path: "v2" }, changes: [] })),
       parseDiffSpec(JSON.stringify({ before: { path: "v1" }, after: { path: "v2" } }))
     ]).toStrictEqual([
       { ok: false, errors: [expect.stringMatching(/^\.work\/diff\.json: /u)] },
       { ok: false, errors: [expect.stringMatching(/^before\.label: /u)] },
       { ok: false, errors: [expect.stringMatching(/^after\.path: /u)] },
+      { ok: false, errors: ["before.path: ワークスペースからの相対パスで書いてください(/tmp/v1)"] },
       { ok: false, errors: [expect.stringMatching(/^changes: /u)] }
     ])
   })
