@@ -1,8 +1,8 @@
 import * as vscode from "vscode"
-import { artifactKey, snapshotPath, type Artifact, type Finding, type ReviewRun } from "../../../core/review-run.ts"
+import type { DiffPair, Finding, ReviewRun } from "../../../core/review-run.ts"
 import { localTimeLabel } from "../../../core/run-view.ts"
-import { findingRange } from "./snapshot-documents.ts"
-import { snapshotUri } from "./snapshot-uri.ts"
+import { findingRange } from "./artifact-documents.ts"
+import { artifactUri } from "./artifact-uri.ts"
 
 export interface OpenTarget {
   readonly folder: string
@@ -12,8 +12,8 @@ export interface OpenTarget {
   readonly finding?: string | undefined
 }
 
-const uriOf = (target: OpenTarget, artifact: Artifact | undefined, displayPath: string): vscode.Uri =>
-  snapshotUri({ folder: target.folder, file: target.file, uri: artifact === undefined ? "" : artifactKey(artifact) }, displayPath)
+const uriOf = (target: OpenTarget, artifact: number | null, displayPath: string): vscode.Uri =>
+  artifactUri({ folder: target.folder, file: target.file, artifact }, displayPath)
 
 const select = (editor: vscode.TextEditor, finding: Finding): void => {
   const { range } = findingRange(editor.document, finding)
@@ -31,7 +31,7 @@ const openArtifact = async (run: ReviewRun, target: OpenTarget, at: number): Pro
     return false
   }
 
-  const editor = await vscode.window.showTextDocument(uriOf(target, artifact, artifactKey(artifact)), { preview: true })
+  const editor = await vscode.window.showTextDocument(uriOf(target, at, artifact.path), { preview: true })
   const finding = findingOf(run, target.finding)
 
   if (finding !== undefined) {
@@ -41,15 +41,17 @@ const openArtifact = async (run: ReviewRun, target: OpenTarget, at: number): Pro
   return true
 }
 
-const artifactAt = (run: ReviewRun, index: number | null): Artifact | undefined => (index === null ? undefined : run.artifacts[index])
+const pathAt = (run: ReviewRun, index: number | null): string | undefined => (index === null ? undefined : run.artifacts[index]?.path)
 
-const pairUris = (target: OpenTarget, before: Artifact | undefined, after: Artifact | undefined) => {
-  const path = after?.path ?? before?.path ?? ""
+const pairUris = (run: ReviewRun, target: OpenTarget, pair: DiffPair) => {
+  const beforePath = pathAt(run, pair.before)
+  const afterPath = pathAt(run, pair.after)
+  const path = afterPath ?? beforePath ?? ""
 
   return {
     path,
-    beforeUri: uriOf(target, before, before === undefined ? snapshotPath("before", path) : artifactKey(before)),
-    afterUri: uriOf(target, after, after === undefined ? snapshotPath("after", path) : artifactKey(after))
+    beforeUri: uriOf(target, pair.before, beforePath ?? path),
+    afterUri: uriOf(target, pair.after, afterPath ?? path)
   }
 }
 
@@ -60,7 +62,7 @@ const openPair = async (run: ReviewRun, target: OpenTarget, at: number): Promise
     return false
   }
 
-  const { path, beforeUri, afterUri } = pairUris(target, artifactAt(run, pair.before), artifactAt(run, pair.after))
+  const { path, beforeUri, afterUri } = pairUris(run, target, pair)
   await vscode.commands.executeCommand(
     "vscode.diff",
     beforeUri,

@@ -1,9 +1,9 @@
 import { Array as Arr, Effect, Order } from "effect"
 import { parseSarif } from "../core/parse-run.ts"
 import { baseName, isDirectChild, joinPath } from "../core/paths.ts"
-import { artifactKey, isResultFile, RESULT_EXTENSION, type ReviewRun } from "../core/review-run.ts"
+import { isResultFile, RESULT_EXTENSION, type ReviewRun } from "../core/review-run.ts"
 import { decodeText } from "../core/text.ts"
-import { FileAccessFailed, NotARun } from "./errors.ts"
+import { NotARun } from "./errors.ts"
 import { FileStore, Settings } from "./ports.ts"
 
 export type RunEntry =
@@ -51,18 +51,6 @@ export const listRuns = Effect.fn("listRuns")(function* () {
 
 const runFile = Effect.fn("runFile")(function* (file: string) {
   return isDirectChild(file, yield* historyRoot) && isResultFile(baseName(file)) ? file : yield* new NotARun({ file })
-})
-
-export const readSnapshot = Effect.fn("readSnapshot")(function* (file: string, key: string) {
-  const entry = yield* loadEntry(yield* runFile(file))
-
-  if (entry.status === "invalid") {
-    return yield* new FileAccessFailed({ path: file, detail: entry.reason })
-  }
-
-  const artifact = entry.run.artifacts.find((candidate) => artifactKey(candidate) === key)
-
-  return artifact === undefined ? yield* new FileAccessFailed({ path: file, detail: `artifactsに${key}がありません` }) : artifact.contents
 })
 
 export const checkRun = Effect.fn("checkRun")(function* (file: string) {

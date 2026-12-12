@@ -59,10 +59,6 @@
     "reason": "ASCIIの文字とクラスだけの正規表現なので、uフラグの有無で一致する範囲は変わらない",
     "where": "src/core/criteria.ts:13:33 /^---\\r?\\n[\\s\\S]*?\\r?\\n---\\r?\\n/u -> /^---\\r?\\n[\\s\\S]*?\\r?\\n---\\r?\\n/"
   },
-  "1pipw1zxdx2": {
-    "reason": "Effect.fnの名前はトレースのspan名にだけ使われ、呼び出す側から見える振る舞いは変わらない",
-    "where": "src/services/history.ts:54:39 \"readSnapshot\" -> \"\""
-  },
   "1rqygeeufzn": {
     "reason": "{{と}}の一致ではatがundefinedで、Number(undefined)はNaNになり、NaNとの大小比較は常に偽なので、条件をtrueにしても見つかる要素は変わらない",
     "where": "src/core/parse-run.ts:124:70 at !== undefined -> true"
@@ -114,6 +110,10 @@
   "2escn24gew": {
     "reason": "ASCIIの文字とクラスだけの正規表現なので、uフラグの有無で一致する範囲は変わらない",
     "where": "src/core/review-run.ts:126:56 /`+/gu -> /`+/g"
+  },
+  "2nrw7puqdl": {
+    "reason": "keyOfの側が無いのはパスのレビューだけで、その実行では全てのキーが同じ前置きになるので、前置きの文字列を変えても重複の判定と並び順は変わらない",
+    "where": "src/core/assemble.ts:35:75 \"\" -> \"Stryker was here!\""
   },
   "400x3oj2ou": {
     "reason": "Effect.fnの名前はトレースのspan名にだけ使われ、呼び出す側から見える振る舞いは変わらない",

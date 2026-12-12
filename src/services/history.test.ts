@@ -1,9 +1,9 @@
 import { describe, expect, it } from "@effect/vitest"
 import { Cause, Effect, Exit, Option } from "effect"
 import { renderSarif } from "../core/review-run.ts"
-import { contentsOf, sampleRun } from "../layers/test/runs.ts"
+import { sampleRun } from "../layers/test/runs.ts"
 import { TestFiles, testLayer } from "../layers/test/index.ts"
-import { checkRun, deleteRun, listRuns, readSnapshot } from "./history.ts"
+import { checkRun, deleteRun, listRuns } from "./history.ts"
 import { FileAccessFailed, NotARun } from "./errors.ts"
 
 const failureOf = <A, E>(exit: Exit.Exit<A, E>): E | undefined =>
@@ -75,43 +75,6 @@ describe("listRuns", () => {
   )
 })
 
-describe("readSnapshot", () => {
-  it.effect("結果のartifactsから、uriの合うファイルの中身を読む", () =>
-    Effect.gen(function* () {
-      expect(yield* readSnapshot(RUN, "snapshot/src/app/main.c")).toBe(contentsOf("src/app/main.c"))
-    }).pipe(Effect.provide(testLayer({ files })))
-  )
-
-  it.effect.each([
-    { file: RUN, uri: "snapshot/none.c", detail: "artifactsにsnapshot/none.cがありません" },
-    { file: ".review-history/20261211T090000Z-0002.sarif", uri: "snapshot/a.c", detail: "not found" },
-    { file: ".review-history/20261207T090000Z-0005.sarif", uri: "snapshot/a.c", detail: "新しい形式です(formatVersion 2)" }
-  ])("読めない中身($uri in $file)は、理由を添えて失敗する", ({ file, uri, detail }) =>
-    Effect.gen(function* () {
-      const failure = failureOf(yield* Effect.exit(readSnapshot(file, uri)))
-      expect(failure).toBeInstanceOf(FileAccessFailed)
-      expect(failure).toMatchObject({ path: file, detail })
-    }).pipe(Effect.provide(testLayer({ files })))
-  )
-
-  it.effect.each([
-    "",
-    "secret.txt",
-    ".review-history",
-    ".review-history/stray.txt",
-    ".review-history/../other/20261201T000000Z-0009.sarif",
-    "other/20261201T000000Z-0009.sarif",
-    ".review-history/20261211T090000Z-0002.sarif.tmp",
-    ".review-history/.sarif",
-    ".review-history/20261206T090000Z-0006.sarif/x.sarif"
-  ])("履歴フォルダの直下の結果でないもの(%s)は読まない", (file) =>
-    Effect.gen(function* () {
-      const exit = yield* Effect.exit(readSnapshot(file, "snapshot/a.c"))
-      expect(failureOf(exit)).toStrictEqual(new NotARun({ file }))
-    }).pipe(Effect.provide(testLayer({ files })))
-  )
-})
-
 describe("deleteRun", () => {
   it.effect("結果のファイルをごみ箱に移す", () =>
     Effect.gen(function* () {
@@ -145,10 +108,26 @@ describe("deleteRun", () => {
 })
 
 describe("checkRun", () => {
-  it.effect("履歴フォルダの直下の結果だけを通す", () =>
+  it.effect("履歴フォルダの直下の結果を通す", () =>
     Effect.gen(function* () {
       expect(yield* checkRun(RUN)).toBe(RUN)
-      expect(failureOf(yield* Effect.exit(checkRun("src")))).toStrictEqual(new NotARun({ file: "src" }))
+    }).pipe(Effect.provide(testLayer({ files })))
+  )
+
+  it.effect.each([
+    "",
+    "src",
+    "secret.txt",
+    ".review-history",
+    ".review-history/stray.txt",
+    ".review-history/../other/20261201T000000Z-0009.sarif",
+    "other/20261201T000000Z-0009.sarif",
+    ".review-history/20261211T090000Z-0002.sarif.tmp",
+    ".review-history/.sarif",
+    ".review-history/20261206T090000Z-0006.sarif/x.sarif"
+  ])("履歴フォルダの直下の結果でないもの(%s)は通さない", (file) =>
+    Effect.gen(function* () {
+      expect(failureOf(yield* Effect.exit(checkRun(file)))).toStrictEqual(new NotARun({ file }))
     }).pipe(Effect.provide(testLayer({ files })))
   )
 })

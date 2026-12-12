@@ -89,13 +89,6 @@ export interface DiffInfo {
   readonly pairs: ReadonlyArray<DiffPair>
 }
 
-const SNAPSHOT_DIR = "snapshot"
-
-export const snapshotPath = (side: DiffSide | undefined, path: string): string =>
-  side === undefined ? `${SNAPSHOT_DIR}/${path}` : `${SNAPSHOT_DIR}/${side}/${path}`
-
-export const artifactKey = (artifact: Artifact): string => snapshotPath(artifact.side, artifact.path)
-
 export const SOURCE_ROOT = "%SRCROOT%"
 
 export const STATE_BASES = { before: "BEFORE", after: "AFTER" } as const

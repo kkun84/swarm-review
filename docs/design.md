@@ -79,14 +79,14 @@ entrypoints ──▶ layers ──▶ services ──▶ core
 
 ## 機能の組み立て
 
-| 部分           | 置き場所                                                   | 役割                                                                                           |
-| -------------- | ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| 保存形式       | `core/review-run.ts`、`core/parse-run.ts`                  | `ReviewRun`と結果ファイルの相互変換と検証                                                      |
-| 作業状態       | `core/manifest.ts`、`core/findings.ts`、`core/assemble.ts` | レビュー中の割り振りと、サブエージェントの指摘の検証とまとめ                                   |
-| 始める・終える | `services/begin-run.ts`、`services/finish-run.ts`          | スキルの書き出しスクリプトの`begin`と`finish`                                                  |
-| 履歴を読む     | `services/history.ts`                                      | 実行の一覧、スナップショットの読み込み、削除。読めない実行は一覧に「開けない実行」として載せる |
-| ファイル       | `services/ports.ts`の`FileStore`                           | 拡張機能は`vscode.workspace.fs`、スクリプトはNode.jsの`fs`で実装する                           |
-| ビューアー     | `layers/vscode/viewer`                                     | 履歴ツリー、読み取り専用の文書、コメント、差分ビュー                                           |
+| 部分           | 置き場所                                                   | 役割                                                                 |
+| -------------- | ---------------------------------------------------------- | -------------------------------------------------------------------- |
+| 保存形式       | `core/review-run.ts`、`core/parse-run.ts`                  | `ReviewRun`と結果ファイルの相互変換と検証                            |
+| 作業状態       | `core/manifest.ts`、`core/findings.ts`、`core/assemble.ts` | レビュー中の割り振りと、サブエージェントの指摘の検証とまとめ         |
+| 始める・終える | `services/begin-run.ts`、`services/finish-run.ts`          | スキルの書き出しスクリプトの`begin`と`finish`                        |
+| 履歴を読む     | `services/history.ts`                                      | 実行の一覧と削除。読めない実行は一覧に「開けない実行」として載せる   |
+| ファイル       | `services/ports.ts`の`FileStore`                           | 拡張機能は`vscode.workspace.fs`、スクリプトはNode.jsの`fs`で実装する |
+| ビューアー     | `layers/vscode/viewer`                                     | 履歴ツリー、読み取り専用の文書、コメント、差分ビュー                 |
 
 ### スキルと書き出しスクリプト
 
@@ -105,7 +105,7 @@ entrypoints ──▶ layers ──▶ services ──▶ core
 ### ビューアー
 
 - 利用者には、コマンドパレットに慣れていない人も含む。操作はすべて画面のボタンと右クリックのメニューに置き、値を変えるものは設定画面に置く。履歴ビューのタイトルの歯車のボタンで、この拡張の設定だけを絞り込んで開く。拡張のコマンドは、画面のボタンから呼ぶためだけに登録し、コマンドパレットには出さない。キーボードショートカットも割り当てない。`scripts/command-palette.test.ts`で確かめる
-- スナップショットは、結果ファイルの`artifacts[].contents.text`から読み、専用のURIスキーム(`swarm-review:`)の`TextDocumentContentProvider`で返す。この文書は編集できない。`finish`が指摘の付いたファイルをUTF-8として読んで入れる
+- スナップショットは、結果ファイルの`artifacts[].contents.text`に入っている。専用のURIスキーム(`swarm-review:`)の`TextDocumentContentProvider`が、履歴の一覧を読んだ時に解析済みの実行から、URIのクエリの`artifacts`の添字で中身を返す。文書を開くたびに結果ファイルを読み直さない。URIのパスは実行IDと元のファイルのパスで、タブとパンくずにはこれが出る。この文書は編集できない。`finish`が指摘の付いたファイルをUTF-8として読んで入れる
 - 指摘はComments APIのスレッドで表示し、返信はできなくする(`canReply = false`)。スレッドは文書を開いた時に作り、閉じた時に消す。開いていない実行の指摘がコメントパネルに並ばないようにするため。範囲の端を見せるために、装飾も付ける
 - 差分のレビューで変更の組にあるファイルは`vscode.diff`で開き、変更後の側の文書に指摘のスレッドを作る。組に無いファイルは1つの文書として開く
 - 履歴ルートを`FileSystemWatcher`で見張り、直下の`.sarif`のファイルが増減したら読み直す。書き手は`.sarif.tmp`に書いてから名前を変えるので、書きかけの結果は一覧に出ない

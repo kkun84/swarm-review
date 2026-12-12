@@ -1,29 +1,41 @@
 import * as vscode from "vscode"
 import { fitRange, regionToRange } from "../../../core/position.ts"
-import { artifactKey, type Finding, type ReviewRun } from "../../../core/review-run.ts"
+import type { Finding, ReviewRun } from "../../../core/review-run.ts"
 import type { RunCache } from "./run-cache.ts"
-import { parseSnapshotUri, SCHEME, type SnapshotRef } from "./snapshot-uri.ts"
+import { parseArtifactUri, SCHEME, type ArtifactRef } from "./artifact-uri.ts"
 
-export type ReadSnapshot = (ref: SnapshotRef) => Promise<string>
+const contentsOf = (cache: RunCache, ref: ArtifactRef): string =>
+  ref.artifact === null ? "" : (cache.run(ref.folder, ref.file)?.artifacts[ref.artifact]?.contents ?? "")
 
-export const snapshotContentProvider = (read: ReadSnapshot): vscode.TextDocumentContentProvider => ({
-  provideTextDocumentContent: (uri) => {
-    const ref = parseSnapshotUri(uri)
+export const artifactContentProvider = (cache: RunCache): vscode.TextDocumentContentProvider & vscode.Disposable => {
+  const changed = new vscode.EventEmitter<vscode.Uri>()
 
-    if (ref === undefined) {
-      throw new Error(`Not a snapshot URI: ${uri.toString()}`)
+  const subscription = cache.onDidChange(() => {
+    for (const document of vscode.workspace.textDocuments) {
+      if (document.uri.scheme === SCHEME) changed.fire(document.uri)
     }
-
-    return ref.uri === "" ? "" : read(ref)
-  }
-})
-
-const findingsOf = (run: ReviewRun, ref: SnapshotRef): ReadonlyArray<Finding> =>
-  run.findings.filter((finding) => {
-    const artifact = run.artifacts[finding.artifactIndex]
-
-    return artifact !== undefined && artifactKey(artifact) === ref.uri
   })
+
+  return {
+    onDidChange: changed.event,
+    provideTextDocumentContent: (uri) => {
+      const ref = parseArtifactUri(uri)
+
+      if (ref === undefined) {
+        throw new Error(`Not a swarm-review URI: ${uri.toString()}`)
+      }
+
+      return contentsOf(cache, ref)
+    },
+    dispose: () => {
+      subscription.dispose()
+      changed.dispose()
+    }
+  }
+}
+
+const findingsOf = (run: ReviewRun, ref: ArtifactRef): ReadonlyArray<Finding> =>
+  run.findings.filter((finding) => finding.artifactIndex === ref.artifact)
 
 const lineLengthsOf = (document: vscode.TextDocument): ReadonlyArray<number> =>
   Array.from({ length: document.lineCount }, (_, line) => document.lineAt(line).text.length)
@@ -83,7 +95,7 @@ const createThread = (
 
 const runKey = (run: ReviewRun): string => `${run.endTime}|${run.findings.map((finding) => finding.guid).join(",")}`
 
-export const snapshotComments = (cache: RunCache): vscode.Disposable => {
+export const findingComments = (cache: RunCache): vscode.Disposable => {
   const controller = vscode.comments.createCommentController("swarmReview", vscode.l10n.t("Swarm Review"))
   const threads = new Map<string, { readonly key: string; readonly threads: ReadonlyArray<vscode.CommentThread> }>()
 
@@ -94,8 +106,8 @@ export const snapshotComments = (cache: RunCache): vscode.Disposable => {
     borderWidth: "1px"
   })
 
-  const located = (document: vscode.TextDocument): { readonly ref: SnapshotRef; readonly run: ReviewRun } | undefined => {
-    const ref = parseSnapshotUri(document.uri)
+  const located = (document: vscode.TextDocument): { readonly ref: ArtifactRef; readonly run: ReviewRun } | undefined => {
+    const ref = parseArtifactUri(document.uri)
     const run = ref === undefined ? undefined : cache.run(ref.folder, ref.file)
 
     return ref === undefined || run === undefined ? undefined : { ref, run }
