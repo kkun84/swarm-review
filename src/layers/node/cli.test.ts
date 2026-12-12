@@ -39,14 +39,7 @@ afterEach(async () => {
 
 describe("main", () => {
   it("引数の誤りも、JSONのok: falseと終了コード2で返す", async () => {
-    const cases = [
-      ["begin", "--bogus"],
-      ["begin", "src"],
-      ["begin", "--criteria", "rc", "--diff", "v1"],
-      ["begin", "--criteria", "rc", "--encoding", "shift_jis", "src"],
-      ["finish"],
-      ["nope"]
-    ]
+    const cases = [["begin", "--bogus"], ["begin", "src"], ["begin", "--criteria", "rc", "--diff", "v1"], ["finish"], ["nope"]]
     const results = await Promise.all(cases.map((argv) => cli(...argv)))
     for (const result of results) {
       expect(result.exitCode).toBe(2)

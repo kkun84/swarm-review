@@ -18,20 +18,7 @@ export class InvalidTarget extends Schema.TaggedError<InvalidTarget, { readonly 
   detail: Schema.String
 }) {}
 
-export class UnknownEncoding extends Schema.TaggedError<UnknownEncoding, { readonly brand: unique symbol }>()("UnknownEncoding", {
-  paths: Schema.Array(Schema.String),
-  encoding: Schema.optional(Schema.String)
-}) {}
-
-export class UnsupportedEncoding extends Schema.TaggedError<UnsupportedEncoding, { readonly brand: unique symbol }>()(
-  "UnsupportedEncoding",
-  {
-    encoding: Schema.String
-  }
-) {}
-
 export class InvalidCriteria extends Schema.TaggedError<InvalidCriteria, { readonly brand: unique symbol }>()("InvalidCriteria", {
-  reason: Schema.Literals(["conflict", "notUtf8"]),
   paths: Schema.Array(Schema.String)
 }) {}
 
@@ -67,13 +54,6 @@ export class UnexpectedFailure extends Schema.TaggedError<UnexpectedFailure, { r
 
 export type BeginError = NoWorkspaceFolder | FileAccessFailed | NoCriteria | InvalidCriteria | InvalidTarget
 
-export type FinishError =
-  | NoWorkspaceFolder
-  | FileAccessFailed
-  | InvalidManifest
-  | InvalidFindings
-  | MissingFindings
-  | UnknownEncoding
-  | UnsupportedEncoding
+export type FinishError = NoWorkspaceFolder | FileAccessFailed | InvalidManifest | InvalidFindings | MissingFindings
 
 export type CommandError = NoWorkspaceFolder | FileAccessFailed | NotARun | InvalidCommandArguments | UnexpectedFailure

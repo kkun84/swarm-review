@@ -77,7 +77,7 @@ entrypoints ──▶ layers ──▶ services ──▶ core
 - 外から入る値: 設定値、`globalState`などの保存データ、コマンドの引数、スナップショットのURIは、EffectのSchemaでdecodeする。`results.sarif`と作業状態のJSONは、`core/json-reader.ts`の読み取り関数で読む。`core`を`Schema`に依存させずに保つためと、誤りの場所をJSONのパス(`runs[0].results[3].guid`)で日本語の理由と一緒に返し、エージェントが一度で直せるようにするためである
 - 判別共用体: `ReviewRun`と`Manifest`は`kind`で、`DiffPair`は`status`で分かれる。保存形式は文書の形のまま変えず、読む時に共用体へ解析し、型で表せない組み合わせ(`added`なのに変更前のファイルがあるなど)は誤りとして返す
 - 誤りの値: `core`は`Result`を返し、`services`は`Effect.fromResult`で受けて型付きのエラーに移す。複数の誤りを一度に返したい所(指摘ファイルの各指摘)では、誤りを集めてから返す。外の関数が投げる例外は`Result.try`で包む
-- 中核と殻: `begin`は`services/begin-run.ts`が対象の有無を確かめ、観点を写す。`finish`は`services/finish-run.ts`が読み書きし、`core/findings.ts`と`core/diff-spec.ts`が検証を、`core/assemble.ts`がスナップショットの割り振りとまとめを、`core/text.ts`が文字コードの判定を決める
+- 中核と殻: `begin`は`services/begin-run.ts`が対象の有無を確かめ、観点を写す。`finish`は`services/finish-run.ts`が読み書きし、`core/findings.ts`と`core/diff-spec.ts`が検証をと`core/assemble.ts`がスナップショットの割り振りとまとめを決める
 - 作り方を限った関数: `core/review-run.ts`の`diffPair`
 
 ## 機能の組み立て
@@ -106,7 +106,7 @@ entrypoints ──▶ layers ──▶ services ──▶ core
 ### ビューアー
 
 - 利用者には、コマンドパレットに慣れていない人も含む。操作はすべて画面のボタンと右クリックのメニューに置き、値を変えるものは設定画面に置く。履歴ビューのタイトルの歯車のボタンで、この拡張の設定だけを絞り込んで開く。拡張のコマンドは、画面のボタンから呼ぶためだけに登録し、コマンドパレットには出さない。キーボードショートカットも割り当てない。`scripts/command-palette.test.ts`で確かめる
-- スナップショットは、専用のURIスキーム(`swarm-review:`)の`TextDocumentContentProvider`で返す。この文書は編集できない。文字コードは保存形式の`encoding`で復号し、VS Codeの設定に依存させない
+- スナップショットは、専用のURIスキーム(`swarm-review:`)の`TextDocumentContentProvider`で返す。この文書は編集できない。スナップショットはUTF-8として読む
 - 指摘はComments APIのスレッドで表示し、返信はできなくする(`canReply = false`)。スレッドは文書を開いた時に作り、閉じた時に消す。開いていない実行の指摘がコメントパネルに並ばないようにするため。範囲の端を見せるために、装飾も付ける
 - 差分のレビューで変更の組にあるファイルは`vscode.diff`で開き、変更後の側の文書に指摘のスレッドを作る。組に無いファイルは1つの文書として開く
 - 履歴ルートを`FileSystemWatcher`で見張り、実行ディレクトリか`results.sarif`が増減したら読み直す。スナップショットや`.work/`の変化では読み直さない。`results.sarif`が最後に置かれるので、書きかけの実行は「未完成」と表示される

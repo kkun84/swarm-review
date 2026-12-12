@@ -13,12 +13,7 @@ export interface OpenTarget {
 }
 
 const uriOf = (target: OpenTarget, artifact: Artifact | undefined, displayPath: string): vscode.Uri =>
-  snapshotUri(
-    artifact === undefined
-      ? { folder: target.folder, directory: target.directory, uri: "", encoding: "utf-8" }
-      : { folder: target.folder, directory: target.directory, uri: artifact.uri, encoding: artifact.encoding },
-    displayPath
-  )
+  snapshotUri({ folder: target.folder, directory: target.directory, uri: artifact === undefined ? "" : artifact.uri }, displayPath)
 
 const select = (editor: vscode.TextEditor, finding: Finding): void => {
   const { range } = findingRange(editor.document, finding)

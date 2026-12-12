@@ -88,13 +88,12 @@ export interface AssembleInput {
   readonly manifest: Manifest
   readonly subject: Subject
   readonly plan: SnapshotPlan
-  readonly encodings: ReadonlyArray<string>
   readonly findings: ReadonlyArray<FindingDraft & { readonly guid: string }>
   readonly endTime: string
   readonly missing: ReadonlyArray<string>
 }
 
-export const assemble = ({ manifest, subject, plan, encodings, findings, endTime, missing }: AssembleInput): ReviewRun => {
+export const assemble = ({ manifest, subject, plan, findings, endTime, missing }: AssembleInput): ReviewRun => {
   const assembled: ReadonlyArray<Finding> = findings.map((finding, at) => ({
     guid: finding.guid,
     criterionId: finding.criterionId,
@@ -109,7 +108,7 @@ export const assemble = ({ manifest, subject, plan, encodings, findings, endTime
     endTime,
     successful: missing.length === 0,
     criteria: manifest.criteria.map(({ id, name, snapshot }) => ({ id, name, snapshot, completed: !missing.includes(id) })),
-    artifacts: plan.needs.map((need, at) => ({ uri: need.snapshot, originalPath: need.location.path, encoding: encodings[at] ?? "utf-8" })),
+    artifacts: plan.needs.map((need) => ({ uri: need.snapshot, originalPath: need.location.path })),
     findings: assembled
   }
   return subject.kind === "diff"

@@ -1,18 +1,17 @@
-import { DateTime, Effect, Result } from "effect"
+import { DateTime, Effect } from "effect"
 import { assemble, planSnapshots, type SnapshotNeed } from "../core/assemble.ts"
 import { WORK_DIR } from "../core/manifest.ts"
 import { joinPath, normalizePath } from "../core/paths.ts"
 import { renderSarif, RESULTS_FILE } from "../core/review-run.ts"
 import { uuidFromBytes } from "../core/run-id.ts"
-import { isKnownEncoding, textEncoding } from "../core/text.ts"
-import { InvalidFindings, MissingFindings, UnknownEncoding, UnsupportedEncoding, type FinishError } from "./errors.ts"
+import { isBinary } from "../core/text.ts"
+import { InvalidFindings, MissingFindings, type FinishError } from "./errors.ts"
 import { Entropy, FileStore } from "./ports.ts"
 import { readAllFindings, readManifest, readSubject, stateName } from "./run-state.ts"
 
 export interface FinishOptions {
   readonly runDirectory: string
   readonly partial: boolean
-  readonly encoding?: string
 }
 
 export interface FinishResult {
@@ -23,11 +22,10 @@ export interface FinishResult {
 }
 
 type Loaded =
-  | { readonly _tag: "Text"; readonly snapshot: string; readonly bytes: Uint8Array; readonly encoding: string }
+  | { readonly _tag: "Text"; readonly snapshot: string; readonly bytes: Uint8Array }
   | { readonly _tag: "Problem"; readonly problems: ReadonlyArray<string> }
-  | { readonly _tag: "Undecodable"; readonly path: string }
 
-const loadNeed = Effect.fn("loadNeed")(function* (need: SnapshotNeed, encoding: string | undefined) {
+const loadNeed = Effect.fn("loadNeed")(function* (need: SnapshotNeed) {
   const store = yield* FileStore
   const where = `${stateName(need.location.side)}の${need.location.path}`
   const problemAt = (text: string): Loaded => ({ _tag: "Problem", problems: need.sources.map((source) => `${source}: ${text}`) })
@@ -35,12 +33,10 @@ const loadNeed = Effect.fn("loadNeed")(function* (need: SnapshotNeed, encoding: 
     return problemAt(`${where}がありません(${need.file})`)
   }
   return yield* store.read(need.file).pipe(
-    Effect.map((bytes) =>
-      Result.match(textEncoding(bytes, encoding), {
-        onSuccess: (found): Loaded => ({ _tag: "Text", snapshot: need.snapshot, bytes, encoding: found }),
-        onFailure: (kind): Loaded =>
-          kind === "binary" ? problemAt(`${where}はバイナリなので、スナップショットを取れません`) : { _tag: "Undecodable", path: need.file }
-      })
+    Effect.map((bytes): Loaded =>
+      isBinary(bytes)
+        ? problemAt(`${where}はバイナリなので、スナップショットを取れません`)
+        : { _tag: "Text", snapshot: need.snapshot, bytes }
     ),
     Effect.catchTag("FileAccessFailed", (error) =>
       Effect.succeed(problemAt(`${where}をファイルとして読めません(${need.file}): ${error.detail}`))
@@ -50,9 +46,6 @@ const loadNeed = Effect.fn("loadNeed")(function* (need: SnapshotNeed, encoding: 
 
 export const finishRun = Effect.fn("finishRun")(function* (options: FinishOptions) {
   const store = yield* FileStore
-  if (options.encoding !== undefined && !isKnownEncoding(options.encoding)) {
-    return yield* new UnsupportedEncoding({ encoding: options.encoding })
-  }
   const runDirectory = normalizePath(options.runDirectory)
   const manifest = yield* readManifest(runDirectory)
   const { subject, errors: subjectErrors } = yield* readSubject(runDirectory, manifest)
@@ -66,14 +59,10 @@ export const finishRun = Effect.fn("finishRun")(function* (options: FinishOption
   }
 
   const plan = planSnapshots(subject, findings)
-  const loaded = yield* Effect.forEach(plan.needs, (need) => loadNeed(need, options.encoding))
+  const loaded = yield* Effect.forEach(plan.needs, (need) => loadNeed(need))
   const problems = loaded.flatMap((item) => (item._tag === "Problem" ? item.problems : []))
   if (problems.length > 0) {
     return yield* new InvalidFindings({ errors: problems, missing: [] })
-  }
-  const undecodable = loaded.flatMap((item) => (item._tag === "Undecodable" ? [item.path] : []))
-  if (undecodable.length > 0) {
-    return yield* new UnknownEncoding({ paths: undecodable, encoding: options.encoding })
   }
   const texts = loaded.flatMap((item) => (item._tag === "Text" ? [item] : []))
 
@@ -82,8 +71,7 @@ export const finishRun = Effect.fn("finishRun")(function* (options: FinishOption
     entropy.bytes(16).pipe(Effect.map((bytes) => ({ ...finding, guid: uuidFromBytes(bytes) })))
   )
   const endTime = DateTime.formatIso(yield* DateTime.now)
-  const encodings = texts.map((item) => item.encoding)
-  const run = assemble({ manifest, subject, plan, encodings, findings: withGuids, endTime, missing })
+  const run = assemble({ manifest, subject, plan, findings: withGuids, endTime, missing })
 
   yield* Effect.forEach(texts, (item) => store.write(joinPath(runDirectory, item.snapshot), item.bytes), { discard: true })
   const temporary = joinPath(runDirectory, `${RESULTS_FILE}.tmp`)

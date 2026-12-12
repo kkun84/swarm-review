@@ -2,7 +2,7 @@ import { Array as Arr, Effect, Order } from "effect"
 import { parseSarif } from "../core/parse-run.ts"
 import { isDirectChild, isSafeRelativePath, joinPath } from "../core/paths.ts"
 import { RESULTS_FILE, type ReviewRun } from "../core/review-run.ts"
-import { decodeText, isKnownEncoding } from "../core/text.ts"
+import { decodeText } from "../core/text.ts"
 import { FileAccessFailed, NotARun } from "./errors.ts"
 import { FileStore, Settings } from "./ports.ts"
 
@@ -19,7 +19,7 @@ const loadEntry = Effect.fn("loadEntry")(function* (directory: string, id: strin
   if (!(yield* store.exists(results))) {
     return { status: "incomplete", id, directory } satisfies RunEntry
   }
-  const parsed = parseSarif(decodeText(yield* store.read(results), "utf-8"))
+  const parsed = parseSarif(decodeText(yield* store.read(results)))
   return parsed.ok
     ? ({ status: "complete", id, directory, run: parsed.run } satisfies RunEntry)
     : ({ status: "invalid", id, directory, reason: parsed.reason, newerFormat: parsed.newerFormat } satisfies RunEntry)
@@ -51,16 +51,13 @@ const runDirectory = Effect.fn("runDirectory")(function* (directory: string) {
   return isDirectChild(directory, yield* historyRoot) ? directory : yield* new NotARun({ directory })
 })
 
-export const readSnapshot = Effect.fn("readSnapshot")(function* (directory: string, uri: string, encoding: string) {
+export const readSnapshot = Effect.fn("readSnapshot")(function* (directory: string, uri: string) {
   const run = yield* runDirectory(directory)
   if (!isSafeRelativePath(uri)) {
     return yield* new FileAccessFailed({ path: uri, detail: "実行ディレクトリの外を指しています" })
   }
-  if (!isKnownEncoding(encoding)) {
-    return yield* new FileAccessFailed({ path: uri, detail: `知らない文字コードです(${encoding})` })
-  }
   const bytes = yield* (yield* FileStore).read(joinPath(run, uri))
-  return decodeText(bytes, encoding)
+  return decodeText(bytes)
 })
 
 export const checkRun = Effect.fn("checkRun")(function* (directory: string) {

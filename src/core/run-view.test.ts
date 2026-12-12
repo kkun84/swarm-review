@@ -71,7 +71,7 @@ describe("filesWithFindings", () => {
     assert(copy !== undefined)
     const shared = {
       ...run,
-      artifacts: [...run.artifacts, { uri: "snapshot/after/b.c", originalPath: "b.c", encoding: "utf-8" }],
+      artifacts: [...run.artifacts, { uri: "snapshot/after/b.c", originalPath: "b.c" }],
       findings: [...run.findings, { ...copy, guid: "copy", artifactIndex: 2 }],
       diff: {
         ...run.diff,

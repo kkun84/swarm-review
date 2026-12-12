@@ -18,7 +18,7 @@ export const readManifest = Effect.fn("readManifest")(function* (runDirectory: s
   const bytes = yield* store
     .read(joinPath(runDirectory, MANIFEST_FILE))
     .pipe(Effect.catchTag("FileAccessFailed", (error) => Effect.fail(new InvalidManifest({ runDirectory, detail: error.detail }))))
-  const parsed = parseManifest(decodeText(bytes, "utf-8"))
+  const parsed = parseManifest(decodeText(bytes))
   return parsed.ok ? parsed.manifest : yield* new InvalidManifest({ runDirectory, detail: parsed.reason })
 })
 
@@ -31,7 +31,7 @@ export const readSubject = Effect.fn("readSubject")(function* (runDirectory: str
   if (!(yield* store.exists(path))) {
     return { subject: undefined, errors: [`${DIFF_FILE}: ありません。比べる2つの状態と、変更の一覧を書いてください`] }
   }
-  const parsed = parseDiffSpec(decodeText(yield* store.read(path), "utf-8"))
+  const parsed = parseDiffSpec(decodeText(yield* store.read(path)))
   if (!parsed.ok) {
     return { subject: undefined, errors: parsed.errors.map((error) => `${DIFF_FILE}: ${error}`) }
   }
@@ -63,7 +63,7 @@ export const readAllFindings = Effect.fn("readAllFindings")(function* (runDirect
       missing.push(criterion.id)
       continue
     }
-    const result = parseFindings(manifest, criterion, decodeText(yield* store.read(path), "utf-8"))
+    const result = parseFindings(manifest, criterion, decodeText(yield* store.read(path)))
     if (result.ok) {
       findings.push(...result.findings)
     } else {
