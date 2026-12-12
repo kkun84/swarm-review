@@ -57,7 +57,7 @@ describe("filesWithFindings", () => {
     expect(filesWithFindings(run)).toStrictEqual([{ path: "b.c", artifact: 1, findings: run.findings }])
   })
 
-  it("差分で、変更前のファイルを複数の組が共有していても、指摘は変更後のファイルの組にまとめる", () => {
+  it("差分で、同じ変更前のファイルから作った2つの組に指摘があれば、変更後のファイルごとに分ける", () => {
     const run = toRun({
       kind: "diff",
       successful: true,

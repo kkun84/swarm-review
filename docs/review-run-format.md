@@ -143,15 +143,14 @@ SARIFの`region`とVS Codeの`Range`の変換は、行と列からそれぞれ1�
     "pairs": [
       { "status": "modified", "before": 0, "after": 1 },
       { "status": "renamed", "before": 2, "after": 3 },
-      { "status": "added", "before": null, "after": 4 },
-      { "status": "deleted", "before": 5, "after": null }
+      { "status": "added", "before": null, "after": 4 }
     ]
   }
 }
 ```
 
 - `before`と`after`は、比べた2つの状態。`path`はレビューした時のフォルダのワークスペースからの相対パスで、空の文字列はワークスペースを表す。`label`は人が読むための名前で、省略できる
-- `pairs`は、スナップショットを置いた変更の組。`before`と`after`は`artifacts`の添字で、無い側は`null`。`status`は`added`、`deleted`、`modified`、`renamed`、`copied`のどれかで、`added`は`after`だけ、`deleted`は`before`だけ、他は両方を持つ
+- `pairs`は、スナップショットを置いた変更の組。`before`と`after`は`artifacts`の添字で、無い側は`null`。`status`は`added`、`deleted`、`modified`、`renamed`、`copied`のどれかで、`added`は`after`だけ、`deleted`は`before`だけ、他は両方を持つ。書き手は、変更後のファイルに指摘が付いた組だけを置くので、`deleted`の組を置かない。読み手は`deleted`の組を受け入れるが、表示しない
 - `before`が指す`artifacts`の`uri`は`snapshot/before/`で、`after`が指す`uri`は`snapshot/after/`で始まらなければならない
 - 変更後の同じファイルは、2つ以上の組に現れない。変更前の同じファイルは、コピーの元として複数の組に現れてよい
 - 差分のレビューでは、全ての`artifacts[].location.uri`が`snapshot/before/`か`snapshot/after/`で始まる。どちらの側かは、この接頭辞で分かる

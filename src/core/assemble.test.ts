@@ -163,12 +163,12 @@ describe("planSnapshots", () => {
         ]
       }
     }
-    const plan = planSnapshots(subject, [draft({ side: "after", path: "copy.c" })])
+    const plan = planSnapshots(subject, [draft({ side: "after", path: "new.c" })])
     expect(plan.needs.map((need) => [need.file, need.snapshot, need.sources])).toStrictEqual([
-      ["copy.c", "snapshot/after/copy.c", ["findings[0]", ".work/diff.json: changes[1]"]],
-      ["base/old.c", "snapshot/before/old.c", [".work/diff.json: changes[1]"]]
+      ["new.c", "snapshot/after/new.c", ["findings[0]", ".work/diff.json: changes[0]"]],
+      ["base/old.c", "snapshot/before/old.c", [".work/diff.json: changes[0]"]]
     ])
-    expect(plan.pairs).toStrictEqual([{ status: "copied", before: 1, after: 0 }])
+    expect(plan.pairs).toStrictEqual([{ status: "renamed", before: 1, after: 0 }])
   })
 
   it("copiedの変更後に指摘があれば、コピー元と組にする", () => {

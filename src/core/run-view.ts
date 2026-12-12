@@ -34,9 +34,7 @@ const diffFiles = (
   const paired = run.diff.pairs.flatMap((pair, at): ReadonlyArray<FileFindings> => {
     const findings = byPair.get(at) ?? []
     const from = pair.status === "renamed" || pair.status === "copied" ? pathOf(pair.before) : undefined
-    return findings.length === 0
-      ? []
-      : [{ path: pathOf(pair.after) ?? pathOf(pair.before) ?? "", pair: at, ...(from === undefined ? {} : { from }), findings }]
+    return findings.length === 0 ? [] : [{ path: pathOf(pair.after) ?? "", pair: at, ...(from === undefined ? {} : { from }), findings }]
   })
   return [...paired, ...unpaired]
 }
