@@ -42,7 +42,7 @@ export const planSnapshots = (subject: Subject, drafts: ReadonlyArray<FindingDra
   const changes = new Set<number>()
   const findingSnapshots = drafts.map((draft) => {
     const snapshot = need(draft.location, draft.source)
-    const at = draft.location.side === undefined ? undefined : pairWithAfter(changeList, draft.location.path)
+    const at = pairWithAfter(changeList, draft.location.path)
     if (at !== undefined) changes.add(at)
     return snapshot
   })

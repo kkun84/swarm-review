@@ -3,6 +3,10 @@
     "reason": "Effect.forEachの結果を使っていないので、discardの有無で振る舞いは変わらない",
     "where": "src/services/finish-run.ts:73:115 true -> false"
   },
+  "14i5e9g2ru4": {
+    "reason": "指摘のartifactIndexは読み手が範囲を検査済みなので、artifacts[at]は必ずあり、空の文字列の既定値には届かない。型を満たすためだけの既定値",
+    "where": "src/core/run-view.ts:28:64 \"\" -> \"Stryker was here!\""
+  },
   "14root1a8qq": {
     "reason": "formatProblemがruns[0]の形式の版を先に確かめるので、ここで失敗することは無く、場所の名前は使われない",
     "where": "src/core/parse-run.ts:210:44 \"runs\" -> \"\""
