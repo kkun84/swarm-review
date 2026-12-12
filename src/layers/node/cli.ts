@@ -11,7 +11,7 @@ import { nodeFileStoreLayer } from "./file-store.ts"
 const USAGE = `使い方:
   swarm-review.mjs begin --criteria <観点フォルダ> [--history <履歴フォルダ>] <ファイルかフォルダ...>
   swarm-review.mjs begin --criteria <観点フォルダ> [--history <履歴フォルダ>] --diff
-  swarm-review.mjs finish [--partial] [--encoding <文字コード>] <実行ディレクトリ>`
+  swarm-review.mjs finish [--partial] <実行ディレクトリ>`
 
 const EXIT_FAILED = 1
 const EXIT_USAGE = 2
@@ -21,17 +21,8 @@ const explain = Match.type<BeginError | FinishError>().pipe(
     NoWorkspaceFolder: () => "作業ディレクトリがありません",
     FileAccessFailed: (error) => `${error.path}を読み書きできません: ${error.detail}`,
     NoCriteria: (error) => `${error.folder}に観点ファイル(*.md)がありません。--criteriaで観点のフォルダを指定してください`,
-    InvalidCriteria: (error) =>
-      error.reason === "conflict"
-        ? `指摘ファイルの名前が重なる観点があります。観点ファイルの名前を変えてください: ${error.paths.join(", ")}`
-        : `UTF-8でない観点ファイルがあります。UTF-8で保存し直してください: ${error.paths.join(", ")}`,
+    InvalidCriteria: (error) => `指摘ファイルの名前が重なる観点があります。観点ファイルの名前を変えてください: ${error.paths.join(", ")}`,
     InvalidTarget: (error) => error.detail,
-    UnknownEncoding: (error) =>
-      error.encoding === undefined
-        ? `UTF-8として読めないファイルがあります。finishに--encodingで文字コード(例: shift_jis)を指定してください: ${error.paths.join(", ")}`
-        : `${error.encoding}としても読めないファイルがあります。利用者に文字コードを確かめてください: ${error.paths.join(", ")}`,
-    UnsupportedEncoding: (error) =>
-      `--encodingの${error.encoding}は、知らない文字コードです。shift_jisやeuc-jpのような名前を指定してください`,
     InvalidManifest: (error) =>
       `${error.runDirectory}の作業状態を読めません。beginが出力したrunDirectoryを指定してください: ${error.detail}`,
     InvalidFindings: (error) =>
@@ -70,7 +61,6 @@ const parse = (args: ReadonlyArray<string>) =>
       diff: { type: "boolean", default: false },
       criteria: { type: "string" },
       history: { type: "string", default: DEFAULT_HISTORY_FOLDER },
-      encoding: { type: "string" },
       partial: { type: "boolean", default: false }
     }
   })
@@ -90,9 +80,6 @@ const begin = (
   }
   if (values.diff && positionals.length > 0) {
     return usage("--diffには対象を指定しません。比べる状態と変更の一覧は、beginの後でdiffFileに書きます")
-  }
-  if (values.encoding !== undefined) {
-    return usage("--encodingはfinishに指定してください")
   }
   const effect = beginRun({
     subject: values.diff ? { kind: "diff" } : { kind: "paths", targets: positionals.map((path) => fromCwd(cwd, path)) },
@@ -122,8 +109,7 @@ const finish = ({ values, positionals }: Parsed, layer: ReturnType<typeof nodeFi
     return usage("finishには実行ディレクトリを1つだけ指定してください")
   }
   const runDirectory = fromCwd(cwd, given)
-  const options = { runDirectory, partial: values.partial, ...(values.encoding === undefined ? {} : { encoding: values.encoding }) }
-  return run(finishRun(options).pipe(Effect.provide(layer)), (result) => ({ ok: true, ...result }))
+  return run(finishRun({ runDirectory, partial: values.partial }).pipe(Effect.provide(layer)), (result) => ({ ok: true, ...result }))
 }
 
 export const main = (argv: ReadonlyArray<string>, cwd: string, version: string): Promise<CliResult> => {

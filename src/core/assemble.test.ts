@@ -190,14 +190,13 @@ describe("planSnapshots", () => {
 })
 
 describe("assemble", () => {
-  it("計画したスナップショットと文字コードを結果にし、指摘をその添字につなぐ", () => {
+  it("計画したスナップショットを結果にし、指摘をその添字につなぐ", () => {
     const subject: Subject = { kind: "paths", targets: ["src"] }
     const drafts = [draft({ side: undefined, path: "src/b.c" })]
     const run = assemble({
       manifest,
       subject,
       plan: planSnapshots(subject, drafts),
-      encodings: ["shift_jis"],
       findings: drafts.map((finding) => Object.assign({ guid: "g0" }, finding)),
       endTime: "2026-12-11T08:20:00.000Z",
       missing: ["naming"]
@@ -210,7 +209,7 @@ describe("assemble", () => {
       endTime: "2026-12-11T08:20:00.000Z",
       successful: false,
       criteria: [{ id: "naming", name: "命名", snapshot: "criteria/naming.md", completed: false }],
-      artifacts: [{ uri: "snapshot/src/b.c", originalPath: "src/b.c", encoding: "shift_jis" }],
+      artifacts: [{ uri: "snapshot/src/b.c", originalPath: "src/b.c" }],
       findings: [{ guid: "g0", criterionId: "naming", level: "error", message: "m", artifactIndex: 0, region: { startLine: 2 } }]
     })
   })
@@ -225,7 +224,6 @@ describe("assemble", () => {
       manifest: { ...manifest, kind: "diff" },
       subject,
       plan: planSnapshots(subject, drafts),
-      encodings: ["utf-8"],
       findings: drafts.map((finding) => Object.assign({ guid: "g0" }, finding)),
       endTime: "2026-12-11T08:20:00.000Z",
       missing: []

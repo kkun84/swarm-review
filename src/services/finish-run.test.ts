@@ -208,33 +208,17 @@ describe("finishRun の指摘ファイルの検証", () => {
   )
 })
 
-describe("finishRun の文字コード", () => {
-  it.effect("UTF-8でないファイルへの指摘は、文字コードの指定を求め、指定すればその文字コードで保存する", () =>
+describe("finishRun のUTF-8でないファイル", () => {
+  it.effect("UTF-8でないファイルへの指摘も、中身をそのままスナップショットに写す", () =>
     Effect.gen(function* () {
       const work = {
         ".work/findings/naming.json": { criterion: "naming", findings: [{ file: "sjis/a.c", startLine: 1, message: "m" }] },
         ".work/findings/security__input.json": NO_INPUT
       }
-      const { finished } = yield* review(PATHS, work)
-      expect(failureOf(finished)).toMatchObject({ _tag: "UnknownEncoding", paths: ["sjis/a.c"] })
-      const saved = yield* finishRun({ runDirectory: RUN, partial: false, encoding: "shift_jis" })
-      expect(saved.findings).toBe(1)
-      const parsed = parseSarif(text(yield* (yield* TestFiles).read, `${RUN}/results.sarif`) ?? "")
-      expect(parsed.ok && parsed.run.artifacts.map((artifact) => artifact.encoding)).toStrictEqual(["shift_jis"])
+      const { finished, files } = yield* review(PATHS, work)
+      expect(Exit.isSuccess(finished)).toBe(true)
+      expect(files.get(`${RUN}/snapshot/sjis/a.c`)).toStrictEqual(new Uint8Array([0x82, 0xa0, 0x0a]))
     }).pipe(Effect.provide(testLayer({ files: workspace })))
-  )
-
-  it.effect("知らない文字コードの指定を拒み、指定の文字コードでも読めないファイルはその文字コードとともに挙げる", () =>
-    Effect.gen(function* () {
-      const work = {
-        ".work/findings/naming.json": { criterion: "naming", findings: [{ file: "bad/b.c", startLine: 1, message: "m" }] },
-        ".work/findings/security__input.json": NO_INPUT
-      }
-      const unknown = yield* review(PATHS, work, { encoding: "no-such" })
-      expect(failureOf(unknown.finished)).toMatchObject({ _tag: "UnsupportedEncoding", encoding: "no-such" })
-      const undecodable = yield* Effect.exit(finishRun({ runDirectory: RUN, partial: false, encoding: "shift_jis" }))
-      expect(failureOf(undecodable)).toMatchObject({ _tag: "UnknownEncoding", paths: ["bad/b.c"], encoding: "shift_jis" })
-    }).pipe(Effect.provide(testLayer({ files: { ...workspace, "bad/b.c": new Uint8Array([0xff, 0xff, 0x0a]) } })))
   )
 })
 

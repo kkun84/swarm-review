@@ -291,19 +291,11 @@ describe("parseSarif の実行の検証", () => {
     })
   })
 
-  it("知らない文字コードのartifactを拒む", () => {
-    expect(parseEdited(["runs", 0, "artifacts", 0, "encoding"], "utf-7")).toMatchObject({
-      ok: false,
-      reason: "runs[0].artifacts[0].encoding: 知らない文字コードです(utf-7)"
-    })
-  })
-
-  it("encodingが無ければUTF-8、観点のcompletedが無ければ完了として読む", () => {
-    const withoutEncoding = setAt(sarifOf(sampleRun), ["runs", 0, "artifacts", 0, "encoding"], DELETE)
-    const log = setAt(withoutEncoding, ["runs", 0, "tool", "driver", "rules", 0, "properties", "reviewRun", "completed"], DELETE)
+  it("観点のcompletedが無ければ完了として読む", () => {
+    const log = setAt(sarifOf(sampleRun), ["runs", 0, "tool", "driver", "rules", 0, "properties", "reviewRun", "completed"], DELETE)
     const result = parseSarif(JSON.stringify(log))
     assert(result.ok)
-    expect([result.run.artifacts[0]?.encoding, result.run.criteria[0]?.completed]).toStrictEqual(["utf-8", true])
+    expect(result.run.criteria[0]?.completed).toBe(true)
   })
 
   it("uriの重複したartifactsと、idの重複したrulesを拒む", () => {
