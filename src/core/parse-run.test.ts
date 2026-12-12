@@ -1,6 +1,6 @@
 import { differs, pass, violation } from "@tanstack/oracles"
 import type { Log } from "sarif"
-import { describe, expect, it } from "vitest"
+import { assert, describe, expect, it } from "vitest"
 import { observeOutcome, oracleProperty } from "../layers/test/oracles.ts"
 import { rawRun, sampleRun, toRun } from "../layers/test/runs.ts"
 import { isObject } from "./json-reader.ts"
@@ -145,8 +145,8 @@ describe("toSarif", () => {
       findings: [{ ...finding(0), criterion: 1 }]
     })
     const [sarifRun] = toSarif(run).runs
-    expect(sarifRun?.results?.map((result) => [result.ruleId, result.ruleIndex])).toStrictEqual([["perf", 1]])
-    expect(sarifRun?.artifacts?.map((artifact) => artifact.roles)).toStrictEqual([["analysisTarget"]])
+    expect(sarifRun?.results.map((result) => [result.ruleId, result.ruleIndex])).toStrictEqual([["perf", 1]])
+    expect(sarifRun?.artifacts.map((artifact) => artifact.roles)).toStrictEqual([["analysisTarget"]])
   })
 })
 
@@ -173,7 +173,9 @@ describe("parseSarif", () => {
 
   it("runsが1つでなければ拒む", () => {
     const log = sarifOf(sampleRun)
-    const runs: ReadonlyArray<unknown> = isObject(log) && Array.isArray(log["runs"]) ? log["runs"] : []
+    assert(isObject(log))
+    assert(Array.isArray(log["runs"]))
+    const runs: ReadonlyArray<unknown> = log["runs"]
     expect(parseSarif(JSON.stringify(setAt(log, ["runs"], runs.concat(runs))))).toMatchObject({
       ok: false,
       reason: "runs: 要素が1つではありません"
@@ -297,7 +299,8 @@ describe("parseSarif の実行の検証", () => {
     const withoutEncoding = setAt(sarifOf(sampleRun), ["runs", 0, "artifacts", 0, "encoding"], DELETE)
     const log = setAt(withoutEncoding, ["runs", 0, "tool", "driver", "rules", 0, "properties", "reviewRun", "completed"], DELETE)
     const result = parseSarif(JSON.stringify(log))
-    expect(result.ok && [result.run.artifacts[0]?.encoding, result.run.criteria[0]?.completed]).toStrictEqual(["utf-8", true])
+    assert(result.ok)
+    expect([result.run.artifacts[0]?.encoding, result.run.criteria[0]?.completed]).toStrictEqual(["utf-8", true])
   })
 
   it("uriの重複したartifactsと、idの重複したrulesを拒む", () => {
@@ -367,11 +370,9 @@ describe("parseSarif の差分の検証", () => {
       findings: []
     })
     const parsed = parseSarif(renderSarif(diff))
-    expect(
-      parsed.ok &&
-        parsed.run.kind === "diff" &&
-        parsed.run.diff.pairs.map((pair) => [pair.status, pair.before === null, pair.after === null])
-    ).toStrictEqual([
+    assert(parsed.ok)
+    assert(parsed.run.kind === "diff")
+    expect(parsed.run.diff.pairs.map((pair) => [pair.status, pair.before === null, pair.after === null])).toStrictEqual([
       ["added", true, false],
       ["deleted", false, true]
     ])
@@ -394,7 +395,8 @@ describe("parseSarif の差分の検証", () => {
   it("levelとmarkdownが無ければ、warningとtextを使う", () => {
     const withoutLevel = setAt(sarifOf(sampleRun), ["runs", 0, "results", 0, "level"], DELETE)
     const result = parseSarif(JSON.stringify(setAt(withoutLevel, ["runs", 0, "results", 0, "message"], { text: "本文" })))
-    expect(result.ok && result.run.findings[0]).toMatchObject({ level: "warning", message: "本文" })
+    assert(result.ok)
+    expect(result.run.findings[0]).toMatchObject({ level: "warning", message: "本文" })
   })
 })
 
@@ -446,7 +448,8 @@ describe("parseSarif の誤りの場所", () => {
     "%sが壊れていれば、その場所を理由の先頭に書く",
     (name, path, replacement) => {
       const parsed = parseEdited(path, replacement)
-      expect(parsed.ok ? "" : parsed.reason.slice(0, name.length + 2)).toBe(`${name}: `)
+      assert(!parsed.ok)
+      expect(parsed.reason.slice(0, name.length + 2)).toBe(`${name}: `)
     }
   )
 
@@ -465,7 +468,8 @@ describe("parseSarif の誤りの場所", () => {
     "差分の%sが壊れていれば、その場所を理由の先頭に書く",
     (name, path, replacement) => {
       const parsed = parseSarif(JSON.stringify(setAt(sarifOf(diff), path, replacement)))
-      expect(parsed.ok ? "" : parsed.reason.slice(0, name.length + 2)).toBe(`${name}: `)
+      assert(!parsed.ok)
+      expect(parsed.reason.slice(0, name.length + 2)).toBe(`${name}: `)
     }
   )
 })

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs"
 import { resolve } from "node:path"
-import { describe, expect, it } from "vitest"
+import { assert, describe, expect, it } from "vitest"
 import { parseFindings } from "../src/core/findings.ts"
 import { parseManifest } from "../src/core/manifest.ts"
 import { parseSarif } from "../src/core/parse-run.ts"
@@ -39,6 +39,7 @@ describe("文書の例", () => {
 
   it("SKILL.mdの指摘ファイルの例を、finishが受け付ける", () => {
     const example = jsonBlockAfter("skills/swarm-review/SKILL.md", "指摘ファイルの形式").replace('"<criteria[].id>"', `"${CRITERION.id}"`)
-    expect(manifest.ok && parseFindings(manifest.manifest, CRITERION, example)).toMatchObject({ ok: true })
+    assert(manifest.ok)
+    expect(parseFindings(manifest.manifest, CRITERION, example)).toMatchObject({ ok: true })
   })
 })

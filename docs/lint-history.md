@@ -48,6 +48,16 @@ Effectのタグ付きの型は`_tag`で判別するので、この名前は避�
 
 `as`で型を決め付けると、解析しないまま正しい値として扱えてしまいます。値は型ガードや読み取り関数で絞ります。`as const`は禁止されません。テストでは掛けません。
 
+### `vitest`プラグイン
+
+テストの書き方の誤りを止めるために入れました。`no-standalone-expect`は、`@effect/vitest`の`it.effect`と`it.effect.each`もテストの本体として扱うよう設定しています。
+
+`no-conditional-in-test`は、テストの中の`if`、三項演算子、`&&`を禁じます。条件の片側にしかアサーションが無いと、条件が外れた時に何も確かめずに成功するためです。値の型を絞る時は、vitestの`assert`を使います。
+
+### `typescript/no-unnecessary-condition`: error
+
+型の上で常に同じ結果になる条件と、不要な`?.`を禁じます。読み手に、起こらない場合を考えさせないためです。
+
 ## fallow（[.fallowrc.json](../.fallowrc.json)）
 
 ### `ignoreDependencies`
@@ -67,6 +77,22 @@ Effectのタグ付きの型は`_tag`で判別するので、この名前は避�
 ## 型検査
 
 型検査は`tsc`ではなく`@effect/tsgo`で行います。`tsc`はEffectの診断（エラー型にbrandが無い、など）を出さないので、`tsc`が通っても`pnpm typecheck`で落ちることがあります。
+
+### 既定で無効なEffectの診断を有効にする
+
+[tsconfig.json](../tsconfig.json)の`diagnosticSeverity`で、既定で無効な診断のうち、次のものを有効にしています。
+
+- `deterministicKeys`: サービスの識別子を、ファイルの場所とクラス名から決まる名前にそろえる
+- `globalDateInEffect`: Effectの中では、日時を`new Date`ではなく`DateTime`で扱う
+- 有効にした時点で違反が無かった診断。`anyUnknownInErrorContext`、`effectTryWithoutCatch`、`strictBooleanExpressions`、`unsafeEffectTypeAssertion`などで、今後の違反を止めるために有効にしています
+
+次の診断は有効にしていません。
+
+- `preferEffectArray`、`preferEffectString`、`preferEffectRecord`: 標準のメソッドで足りる所まで、Effectのものに変えさせるため
+- `globalJson`、`globalDate`、`nodeBuiltinImport`、`asyncFunction`、`processEnv`、`globalConsole`、`globalTimers`、`schemaSync`: `JSON.parse`は別の規則で禁じ、時刻はすでに`Clock`から取っています。残りは、Effectを使わない層とスクリプトでの書き方を禁じるためです
+- `strictEffectProvide`、`newSchemaClass`、`missingPipeableSignature`、`yieldInCallArgument`、`missedPipeableOpportunity`: テストでの`Effect.provide`や、書き方の好みを禁じるため
+- `unstableApiUsage`、`experimentalApiUsage`: Effect v4の安定していないAPIを使っているため
+- `preferBarrelImport`、`preferNamespaceImport`: 対象のパッケージを設定しないと働かないため
 
 ## アーキテクチャの規則（[architecture.rules.json](../architecture.rules.json)）
 

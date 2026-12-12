@@ -22,18 +22,18 @@ export class FileStore extends Context.Service<
     readonly remove: (path: string) => Effect.Effect<void, FileAccessFailed | NoWorkspaceFolder>
     readonly trash: (path: string) => Effect.Effect<void, FileAccessFailed | NoWorkspaceFolder>
   }
->()("swarm-review/FileStore") {}
+>()("swarm-review/services/ports/FileStore") {}
 
 export class Entropy extends Context.Service<
   Entropy,
   {
     readonly bytes: (count: number) => Effect.Effect<ReadonlyArray<number>>
   }
->()("swarm-review/Entropy") {}
+>()("swarm-review/services/ports/Entropy") {}
 
 export class Settings extends Context.Service<
   Settings,
   {
     readonly read: Effect.Effect<ViewerSettings>
   }
->()("swarm-review/Settings") {}
+>()("swarm-review/services/ports/Settings") {}

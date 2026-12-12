@@ -1,5 +1,5 @@
 import { Result } from "effect"
-import { describe, expect, it } from "vitest"
+import { assert, describe, expect, it } from "vitest"
 import {
   array,
   arrayOf,
@@ -44,7 +44,8 @@ describe("json-reader", () => {
     ]).toStrictEqual([Result.succeed(0), Result.succeed(3), Result.succeed(false), Result.succeed("b"), Result.succeed("x")])
     expect(parseJson('{"a":1}', "f")).toStrictEqual(Result.succeed({ a: 1 }))
     const absent = optional(undefined, () => Result.succeed(1))
-    expect(Result.isSuccess(absent) && absent.success).toBeUndefined()
+    assert(Result.isSuccess(absent))
+    expect(absent.success).toBeUndefined()
     expect(optional(2, (value) => Result.succeed(value))).toStrictEqual(Result.succeed(2))
   })
 

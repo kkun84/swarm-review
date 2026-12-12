@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest"
+import { assert, describe, expect, it } from "vitest"
 import { parseFindings } from "./findings.ts"
 import type { Manifest } from "./manifest.ts"
 
@@ -50,7 +50,8 @@ describe("parseFindings", () => {
     const result = parse(folder, [
       { file: "src/a.c", startLine: 3, startColumn: 2, endLine: 4, endColumn: 1, level: "error", message: "m" }
     ])
-    expect(result.ok && result.findings[0]).toMatchObject({
+    assert(result.ok)
+    expect(result.findings[0]).toMatchObject({
       level: "error",
       region: { startLine: 3, startColumn: 2, endLine: 4, endColumn: 1 }
     })
@@ -95,12 +96,14 @@ describe("parseFindings", () => {
         { file: "m.c", side: "before", startLine: 1, message: "m" },
         { file: "m.c", side: "after", startLine: 1, message: "m" }
       ])
-      expect(result.ok && result.findings.map((finding) => finding.fileIndex)).toStrictEqual([0, 1])
+      assert(result.ok)
+      expect(result.findings.map((finding) => finding.fileIndex)).toStrictEqual([0, 1])
     })
 
     it("片側にしか無いファイルはsideを省ける", () => {
       const result = parse(diff, [{ file: "new.c", startLine: 1, message: "m" }])
-      expect(result.ok && result.findings[0]?.fileIndex).toBe(2)
+      assert(result.ok)
+      expect(result.findings[0]?.fileIndex).toBe(2)
     })
 
     it("両側にあるファイルでsideを省くと拒む", () => {
