@@ -6,18 +6,17 @@ import { assemble, planSnapshots, type Subject } from "./assemble.ts"
 import type { DiffChange } from "./diff-spec.ts"
 import type { FindingDraft } from "./findings.ts"
 import type { Manifest } from "./manifest.ts"
-import type { DiffSide } from "./review-run.ts"
 
 const STATUSES = ["added", "deleted", "modified", "renamed"] as const
 
 interface RawDiff {
   readonly changes: ReadonlyArray<(typeof STATUSES)[number]>
-  readonly findings: ReadonlyArray<{ readonly file: number; readonly side: DiffSide }>
+  readonly findings: ReadonlyArray<{ readonly file: number }>
 }
 
 const rawDiff: fc.Arbitrary<RawDiff> = fc.record({
   changes: fc.array(fc.constantFrom(...STATUSES), { minLength: 1, maxLength: 4 }),
-  findings: fc.array(fc.record({ file: fc.nat(5), side: fc.constantFrom<DiffSide>("before", "after") }), { maxLength: 5 })
+  findings: fc.array(fc.record({ file: fc.nat(5) }), { maxLength: 5 })
 })
 
 const pathsOf = (status: (typeof STATUSES)[number], at: number): DiffChange => {
@@ -39,7 +38,7 @@ const toCase = (raw: RawDiff): Case => {
       criterionId: "naming",
       level: "warning",
       message: "m",
-      location: { side: finding.side, path: `f${finding.file}.c` },
+      location: { side: "after", path: `f${finding.file}.c` },
       region: { startLine: 1 },
       source: `findings[${at}]`
     }))
@@ -50,9 +49,8 @@ const keptModel = ({ subject, drafts }: Case): ReadonlyArray<string> => {
   const changes = subject.kind === "diff" ? subject.spec.changes : []
   const kept = new Set<string>()
   for (const draft of drafts) {
-    const side = draft.location.side ?? "after"
-    kept.add(`snapshot/${side}/${draft.location.path}`)
-    const change = changes.find((candidate) => candidate[side] === draft.location.path)
+    kept.add(`snapshot/after/${draft.location.path}`)
+    const change = changes.find((candidate) => candidate.after === draft.location.path)
     for (const pairSide of ["before", "after"] as const) {
       const path = change?.[pairSide]
       if (typeof path === "string") kept.add(`snapshot/${pairSide}/${path}`)
@@ -80,12 +78,12 @@ oracleProperty(
         {
           name: "変更したファイルの変更後だけに指摘",
           enters: ["changed-file-finding"],
-          build: () => ({ changes: ["modified"], findings: [{ file: 0, side: "after" }] })
+          build: () => ({ changes: ["modified"], findings: [{ file: 0 }] })
         },
         {
           name: "変更していないファイルに指摘",
           enters: ["unchanged-file-finding"],
-          build: () => ({ changes: ["modified"], findings: [{ file: 3, side: "after" }] })
+          build: () => ({ changes: ["modified"], findings: [{ file: 3 }] })
         }
       ]
     },
@@ -94,8 +92,7 @@ oracleProperty(
     driver: (plan, observe) => {
       const changes = plan.subject.kind === "diff" ? plan.subject.spec.changes : []
       for (const draft of plan.drafts) {
-        const side = draft.location.side ?? "after"
-        const touched = changes.some((change) => change[side] === draft.location.path)
+        const touched = changes.some((change) => change.after === draft.location.path)
         observe("reach", touched ? "changed-file-finding" : "unchanged-file-finding")
       }
       observeOutcome(observe, "kept", () => planSnapshots(plan.subject, plan.drafts).needs.map((need) => need.snapshot))
@@ -166,12 +163,12 @@ describe("planSnapshots", () => {
         ]
       }
     }
-    const plan = planSnapshots(subject, [draft({ side: "after", path: "new.c" }), draft({ side: "before", path: "old.c" }, "findings[1]")])
+    const plan = planSnapshots(subject, [draft({ side: "after", path: "copy.c" })])
     expect(plan.needs.map((need) => [need.file, need.snapshot, need.sources])).toStrictEqual([
-      ["new.c", "snapshot/after/new.c", ["findings[0]", ".work/diff.json: changes[0]"]],
-      ["base/old.c", "snapshot/before/old.c", ["findings[1]", ".work/diff.json: changes[0]"]]
+      ["copy.c", "snapshot/after/copy.c", ["findings[0]", ".work/diff.json: changes[1]"]],
+      ["base/old.c", "snapshot/before/old.c", [".work/diff.json: changes[1]"]]
     ])
-    expect(plan.pairs).toStrictEqual([{ status: "renamed", before: 1, after: 0 }])
+    expect(plan.pairs).toStrictEqual([{ status: "copied", before: 1, after: 0 }])
   })
 
   it("copiedの変更後に指摘があれば、コピー元と組にする", () => {

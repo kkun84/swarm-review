@@ -52,11 +52,9 @@ export const diffPair = <A>(status: DiffStatus, before: A | null, after: A | nul
   return before !== null && after !== null ? { status, before, after } : undefined
 }
 
-export const pairOwning = <A>(pairs: ReadonlyArray<DiffPairOf<A>>, side: DiffSide, value: A): number | undefined => {
-  const on = (pair: DiffPairOf<A>): A | null => (side === "before" ? pair.before : pair.after)
-  const primary = pairs.findIndex((pair) => on(pair) === value && pair.status !== "copied")
-  const any = primary === -1 ? pairs.findIndex((pair) => on(pair) === value) : primary
-  return any === -1 ? undefined : any
+export const pairWithAfter = <A>(pairs: ReadonlyArray<DiffPairOf<A>>, after: A): number | undefined => {
+  const at = pairs.findIndex((pair) => pair.after === after)
+  return at === -1 ? undefined : at
 }
 
 export interface DiffState {

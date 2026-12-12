@@ -1,11 +1,16 @@
 import type { DiffSpec } from "./diff-spec.ts"
-import type { FileLocation, FindingDraft } from "./findings.ts"
+import type { FindingDraft } from "./findings.ts"
 import { DIFF_FILE, type Manifest } from "./manifest.ts"
 import { joinPath } from "./paths.ts"
-import { diffPair, pairOwning, snapshotPath, type DiffPair, type DiffSide, type Finding, type ReviewRun } from "./review-run.ts"
+import { diffPair, pairWithAfter, snapshotPath, type DiffPair, type DiffSide, type Finding, type ReviewRun } from "./review-run.ts"
+
+export interface SnapshotLocation {
+  readonly side: DiffSide | undefined
+  readonly path: string
+}
 
 export interface SnapshotNeed {
-  readonly location: FileLocation
+  readonly location: SnapshotLocation
   readonly file: string
   readonly snapshot: string
   readonly sources: ReadonlyArray<string>
@@ -26,8 +31,8 @@ const rootOf = (subject: Subject, side: DiffSide | undefined): string =>
 
 export const planSnapshots = (subject: Subject, drafts: ReadonlyArray<FindingDraft>): SnapshotPlan => {
   const changeList = subject.kind === "diff" ? subject.spec.changes : []
-  const needs = new Map<string, { readonly location: FileLocation; readonly sources: Array<string> }>()
-  const need = (location: FileLocation, source: string): string => {
+  const needs = new Map<string, { readonly location: SnapshotLocation; readonly sources: Array<string> }>()
+  const need = (location: SnapshotLocation, source: string): string => {
     const snapshot = snapshotPath(location.side, location.path)
     const found = needs.get(snapshot) ?? { location, sources: [] }
     found.sources.push(source)
@@ -37,7 +42,7 @@ export const planSnapshots = (subject: Subject, drafts: ReadonlyArray<FindingDra
   const changes = new Set<number>()
   const findingSnapshots = drafts.map((draft) => {
     const snapshot = need(draft.location, draft.source)
-    const at = draft.location.side === undefined ? undefined : pairOwning(changeList, draft.location.side, draft.location.path)
+    const at = draft.location.side === undefined ? undefined : pairWithAfter(changeList, draft.location.path)
     if (at !== undefined) changes.add(at)
     return snapshot
   })

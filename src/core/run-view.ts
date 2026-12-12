@@ -1,4 +1,4 @@
-import { pairOwning, RESULTS_FILE, type Finding, type ReviewRun } from "./review-run.ts"
+import { pairWithAfter, RESULTS_FILE, type Finding, type ReviewRun } from "./review-run.ts"
 
 export interface FileFindings {
   readonly path: string
@@ -23,7 +23,7 @@ const diffFiles = (
   const byPair = new Map<number, Array<Finding>>()
   const unpaired: Array<FileFindings> = []
   for (const [at, findings] of grouped) {
-    const owner = pairOwning(run.diff.pairs, "after", at)
+    const owner = pairWithAfter(run.diff.pairs, at)
     if (owner === undefined) {
       unpaired.push({ path: run.artifacts[at]?.originalPath ?? "", artifact: at, findings })
     } else {

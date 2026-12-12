@@ -3,10 +3,10 @@ import { array, fail, nonEmptyString, object, oneOf, optional, parseJson, positi
 import type { Manifest, ManifestCriterion } from "./manifest.ts"
 import { readRegion } from "./parse-run.ts"
 import { isSafeRelativePath, normalizePath } from "./paths.ts"
-import type { DiffSide, Level, Region } from "./review-run.ts"
+import type { Level, Region } from "./review-run.ts"
 
 export interface FileLocation {
-  readonly side: DiffSide | undefined
+  readonly side: "after" | undefined
   readonly path: string
 }
 
