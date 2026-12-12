@@ -48,8 +48,8 @@
 
 ## 道具では止められない決まり
 
-- `results.sarif`の形を変えたら、`docs/review-run-format.md`も同じ変更で直します。他の道具がこの文書に従って書くためです。読めなくなる変更(項目の削除、意味の変更)は`formatVersion`を上げます。項目を足すだけなら上げません
-- スキルの指摘ファイル(`.work/findings`)の形を変えたら、`skills/swarm-review/SKILL.md`も直します
+- `results.sarif`の形を変えたら、`docs/review-run-format.md`も同じ変更で直します。他の道具がこの文書に従って書くためです。最初のリリースまでは、読めなくなる変更(項目の削除、意味の変更)でも`formatVersion`を1のままにします。リリースの後は、読めなくなる変更で`formatVersion`を上げます。項目を足すだけなら上げません
+- スキルの指摘ファイル(`.work/findings`)と変更の一覧(`.work/diff.json`)の形を変えたら、`skills/swarm-review/SKILL.md`も直します
 - `src/entrypoints`には、`activate`とコマンドの登録だけを書きます
 - 型付きのエラーを利用者への通知に変えるのは、`src/entrypoints/shared/commands.ts`だけです
 - インストールが通らないときは、`pnpm-workspace.yaml`の設定もコマンドの引数も緩めずに報告します

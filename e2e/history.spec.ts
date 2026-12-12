@@ -12,7 +12,7 @@ const fixmeCommentsOnWeb = (): void => {
 
 const folderRun = await reviewedWorkspace({
   files: { ...criteria, "src/app/main.c": "int main() {\n  int tmp2 = 0;\n  return tmp2;\n}\n", "src/app/clean.c": "int ok;\n" },
-  begin: ["--kind", "folder", "--criteria", "review-criteria", "src"],
+  begin: ["--criteria", "review-criteria", "src"],
   findings: {
     naming: [{ file: "src/app/main.c", startLine: 2, startColumn: 7, endColumn: 11, message: "tmp2は役割が読み取れない。" }],
     "security/input": []
@@ -21,7 +21,8 @@ const folderRun = await reviewedWorkspace({
 
 const diffRun = await reviewedWorkspace({
   files: { ...criteria, "v1/mod.c": "int old;\n", "v2/mod.c": "int renamed;\n" },
-  begin: ["--kind", "diff", "--criteria", "review-criteria", "v1", "v2"],
+  begin: ["--criteria", "review-criteria", "--diff"],
+  diff: { before: { path: "v1" }, after: { path: "v2" }, changes: [{ status: "modified", before: "mod.c", after: "mod.c" }] },
   findings: {
     naming: [{ file: "mod.c", side: "after", startLine: 1, message: "renamedの意味が広い。" }],
     "security/input": [{ file: "mod.c", side: "before", startLine: 1, message: "変更前の指摘。" }]
@@ -36,7 +37,7 @@ test.describe("フォルダのレビュー", () => {
 
     test("履歴から指摘を開くと、レビュー時点のコードが読み取り専用で開き、指摘がコメントで出る", async ({ workbench }) => {
       const view = await workbench.openHistory()
-      const run = workbench.treeItem(view, /Folder · 1 findings \/ 1 files/u)
+      const run = workbench.treeItem(view, /Files · 1 findings \/ 1 files/u)
       await run.click()
       await workbench.treeItem(view, /命名規則: tmp2は役割が読み取れない。/u).click()
 
@@ -52,7 +53,7 @@ test.describe("フォルダのレビュー", () => {
 
   test("指摘の無いファイルは、ツリーに出ない", async ({ workbench }) => {
     const view = await workbench.openHistory()
-    await workbench.treeItem(view, /Folder · /u).click()
+    await workbench.treeItem(view, /Files · /u).click()
     await expect(workbench.treeItem(view, /^main\.c/u)).toBeVisible()
     await expect(workbench.treeItem(view, /^clean\.c/u)).toHaveCount(0)
   })

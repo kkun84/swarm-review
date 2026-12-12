@@ -1,5 +1,5 @@
 import * as vscode from "vscode"
-import type { Artifact, Finding, ReviewRun } from "../../../core/review-run.ts"
+import { snapshotPath, type Artifact, type Finding, type ReviewRun } from "../../../core/review-run.ts"
 import { localTimeLabel } from "../../../core/run-view.ts"
 import { findingRange } from "./snapshot-documents.ts"
 import { snapshotUri } from "./snapshot-uri.ts"
@@ -14,9 +14,9 @@ export interface OpenTarget {
 
 const uriOf = (target: OpenTarget, artifact: Artifact | undefined, displayPath: string): vscode.Uri =>
   snapshotUri(
-    artifact?.snapshotStored === true
-      ? { folder: target.folder, directory: target.directory, uri: artifact.uri, encoding: artifact.encoding }
-      : { folder: target.folder, directory: target.directory, uri: "", encoding: "utf-8" },
+    artifact === undefined
+      ? { folder: target.folder, directory: target.directory, uri: "", encoding: "utf-8" }
+      : { folder: target.folder, directory: target.directory, uri: artifact.uri, encoding: artifact.encoding },
     displayPath
   )
 
@@ -42,20 +42,28 @@ const openArtifact = async (run: ReviewRun, target: OpenTarget, at: number): Pro
   return true
 }
 
+const artifactAt = (run: ReviewRun, index: number | null): Artifact | undefined => (index === null ? undefined : run.artifacts[index])
+
+const pairUris = (target: OpenTarget, before: Artifact | undefined, after: Artifact | undefined) => {
+  const path = after?.originalPath ?? before?.originalPath ?? ""
+  return {
+    path,
+    beforeUri: uriOf(target, before, before?.uri ?? snapshotPath("before", path)),
+    afterUri: uriOf(target, after, after?.uri ?? snapshotPath("after", path))
+  }
+}
+
 const openPair = async (run: ReviewRun, target: OpenTarget, at: number): Promise<boolean> => {
   const pair = run.kind === "diff" ? run.diff.pairs[at] : undefined
   if (pair === undefined) {
     return false
   }
-  const before = pair.before === null ? undefined : run.artifacts[pair.before]
-  const after = pair.after === null ? undefined : run.artifacts[pair.after]
-  const beforeUri = uriOf(target, before, before?.uri ?? `snapshot/before/${pair.path}`)
-  const afterUri = uriOf(target, after, after?.uri ?? `snapshot/after/${pair.path}`)
+  const { path, beforeUri, afterUri } = pairUris(target, artifactAt(run, pair.before), artifactAt(run, pair.after))
   await vscode.commands.executeCommand(
     "vscode.diff",
     beforeUri,
     afterUri,
-    vscode.l10n.t("{0} (review {1})", pair.path, localTimeLabel(new Date(run.startTime))),
+    vscode.l10n.t("{0} (review {1})", path, localTimeLabel(new Date(run.startTime))),
     { preview: true }
   )
   const finding = findingOf(run, target.finding)

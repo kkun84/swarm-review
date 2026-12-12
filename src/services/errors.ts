@@ -65,15 +65,15 @@ export class UnexpectedFailure extends Schema.TaggedError<UnexpectedFailure, { r
   command: Schema.String
 }) {}
 
-export type BeginError =
+export type BeginError = NoWorkspaceFolder | FileAccessFailed | NoCriteria | InvalidCriteria | InvalidTarget
+
+export type FinishError =
   | NoWorkspaceFolder
   | FileAccessFailed
-  | NoCriteria
-  | InvalidCriteria
-  | InvalidTarget
+  | InvalidManifest
+  | InvalidFindings
+  | MissingFindings
   | UnknownEncoding
   | UnsupportedEncoding
-
-export type FinishError = NoWorkspaceFolder | FileAccessFailed | InvalidManifest | InvalidFindings | MissingFindings
 
 export type CommandError = NoWorkspaceFolder | FileAccessFailed | NotARun | InvalidCommandArguments | UnexpectedFailure

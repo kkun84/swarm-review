@@ -1,71 +1,54 @@
 import { Array as Arr, Result } from "effect"
-import {
-  array,
-  fail,
-  nonEmptyString,
-  object,
-  oneOf,
-  optional,
-  parseJson,
-  positiveInteger,
-  type JsonObject,
-  type Read
-} from "./json-reader.ts"
-import type { DiffManifestFile, Manifest, ManifestCriterion } from "./manifest.ts"
+import { array, fail, nonEmptyString, object, oneOf, optional, parseJson, positiveInteger, type Read } from "./json-reader.ts"
+import type { Manifest, ManifestCriterion } from "./manifest.ts"
 import { readRegion } from "./parse-run.ts"
+import { isSafeRelativePath, normalizePath } from "./paths.ts"
 import type { DiffSide, Level, Region } from "./review-run.ts"
+
+export interface FileLocation {
+  readonly side: DiffSide | undefined
+  readonly path: string
+}
 
 export interface FindingDraft {
   readonly criterionId: string
   readonly level: Level
   readonly message: string
-  readonly fileIndex: number
+  readonly location: FileLocation
   readonly region: Region
+  readonly source: string
 }
 
 export type FindingsResult =
   | { readonly ok: true; readonly findings: ReadonlyArray<FindingDraft> }
   | { readonly ok: false; readonly errors: ReadonlyArray<string> }
 
-const pickSide = (
-  files: ReadonlyArray<DiffManifestFile>,
-  candidates: ReadonlyArray<number>,
-  side: DiffSide | undefined,
-  path: string
-): Read<number> => {
-  if (side !== undefined) {
-    const found = candidates.find((at) => files[at]?.side === side)
-    return found === undefined ? fail(`${path}.side`, `このファイルの${side}側はレビュー対象にありません`) : Result.succeed(found)
-  }
-  const [only, ...rest] = candidates
-  return only !== undefined && rest.length === 0
-    ? Result.succeed(only)
-    : fail(`${path}.side`, "変更前と変更後の両方があるので、beforeかafterを書いてください")
-}
-
-const fileOf = (manifest: Manifest, json: JsonObject, path: string): Read<number> =>
+const locationOf = (manifest: Manifest, file: unknown, side: unknown, path: string): Read<FileLocation> =>
   Result.gen(function* () {
-    const file = yield* nonEmptyString(json["file"], `${path}.file`)
-    const side = yield* optional(json["side"], (v) => oneOf(v, ["before", "after"], `${path}.side`))
-    const candidates = manifest.files.flatMap((entry, at) => (entry.path === file ? [at] : []))
-    const [first] = candidates
-    if (first === undefined) {
-      return yield* fail(`${path}.file`, `レビュー対象のファイルではありません(${file})`)
+    const text = yield* nonEmptyString(file, `${path}.file`)
+    const normalized = normalizePath(text)
+    if (!isSafeRelativePath(normalized)) {
+      return yield* fail(`${path}.file`, `ファイルを相対パスで書いてください(${text})`)
     }
-    return manifest.kind === "diff" ? yield* pickSide(manifest.files, candidates, side, path) : first
+    if (manifest.kind !== "diff") {
+      return side === undefined ? { side: undefined, path: normalized } : yield* fail(`${path}.side`, "差分のレビューでだけ書けます")
+    }
+    const chosen = yield* optional(side, (v) => oneOf<DiffSide>(v, ["before", "after"], `${path}.side`))
+    return { side: chosen ?? "after", path: normalized }
   })
 
 const readFinding = (manifest: Manifest, criterion: ManifestCriterion, value: unknown, path: string): Read<FindingDraft> =>
   Result.gen(function* () {
     const json = yield* object(value, path)
-    const fileIndex = yield* fileOf(manifest, json, path)
+    const location = yield* locationOf(manifest, json["file"], json["side"], path)
     yield* positiveInteger(json["startLine"], `${path}.startLine`)
     return {
       criterionId: criterion.id,
       level: (yield* optional(json["level"], (v) => oneOf(v, ["error", "warning", "note"], `${path}.level`))) ?? "warning",
       message: yield* nonEmptyString(json["message"], `${path}.message`),
-      fileIndex,
-      region: yield* readRegion(json, path)
+      location,
+      region: yield* readRegion(json, path),
+      source: `${criterion.findings}: ${path}`
     }
   })
 

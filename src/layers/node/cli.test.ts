@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { afterEach, assert, beforeEach, describe, expect, it } from "vitest"
@@ -39,7 +39,14 @@ afterEach(async () => {
 
 describe("main", () => {
   it("引数の誤りも、JSONのok: falseと終了コード2で返す", async () => {
-    const cases = [["begin", "--bogus"], ["begin", "--kind", "x", "--criteria", "rc"], ["begin", "--kind", "file"], ["finish"], ["nope"]]
+    const cases = [
+      ["begin", "--bogus"],
+      ["begin", "src"],
+      ["begin", "--criteria", "rc", "--diff", "v1"],
+      ["begin", "--criteria", "rc", "--encoding", "shift_jis", "src"],
+      ["finish"],
+      ["nope"]
+    ]
     const results = await Promise.all(cases.map((argv) => cli(...argv)))
     for (const result of results) {
       expect(result.exitCode).toBe(2)
@@ -51,29 +58,48 @@ describe("main", () => {
 
   it("ワークスペース全体(.)をレビューした実行は、読み手が読める", async () => {
     await write({ ".review-history/20261210T000000Z-0000/snapshot/x.c": "old\n" })
-    const started = await begun("--kind", "folder", "--criteria", "rc", ".")
-    expect(started.output).toMatchObject({ files: [{ path: "src/a.c", snapshot: `${started.runDirectory}/snapshot/src/a.c` }] })
-    await writeFile(join(root, started.runDirectory, ".work/findings/naming.json"), JSON.stringify({ criterion: "naming", findings: [] }))
+    const started = await begun("--criteria", "rc", ".")
+    expect(started.output).toMatchObject({ ok: true, kind: "paths", targets: [""] })
+    await writeFile(
+      join(root, started.runDirectory, ".work/findings/naming.json"),
+      JSON.stringify({ criterion: "naming", findings: [{ file: "src/a.c", startLine: 1, message: "m" }] })
+    )
     expect((await cli("finish", started.runDirectory)).exitCode).toBe(0)
     const parsed = parseSarif(await readFile(join(root, started.runDirectory, "results.sarif"), "utf8"))
     expect(parsed.ok).toBe(true)
   })
 
-  it("ディレクトリへのリンクは辿らずに外す", async () => {
-    await symlink(join(root, "rc"), join(root, "src/link"), "dir")
-    const started = await begun("--kind", "folder", "--criteria", "rc", "src")
-    expect(started.output).toMatchObject({ skipped: [{ path: "src/link", reason: "unsupported" }] })
+  it("差分では、作業ディレクトリの外に取り出した状態と比べられる", async () => {
+    const outside = await mkdtemp(join(tmpdir(), "swarm-review-before-"))
+    try {
+      await writeFile(join(outside, "a.c"), "int b;\n")
+      const started = await begun("--criteria", "rc", "--diff")
+      expect(started.output).toMatchObject({
+        ok: true,
+        kind: "diff",
+        workDirectory: `${started.runDirectory}/.work`,
+        diffFile: `${started.runDirectory}/.work/diff.json`
+      })
+      await write({
+        [`${started.runDirectory}/.work/diff.json`]: JSON.stringify({
+          before: { path: outside, label: "main" },
+          after: { path: "src", label: "作業ツリー" },
+          changes: [{ status: "modified", before: "a.c", after: "a.c" }]
+        }),
+        [`${started.runDirectory}/.work/findings/naming.json`]: JSON.stringify({
+          criterion: "naming",
+          findings: [{ file: "a.c", side: "before", startLine: 1, message: "m" }]
+        })
+      })
+      expect(await cli("finish", started.runDirectory)).toMatchObject({ exitCode: 0, output: { ok: true, findings: 1 } })
+      expect(await readFile(join(root, started.runDirectory, "snapshot/before/a.c"), "utf8")).toBe("int b;\n")
+      expect(await readFile(join(root, started.runDirectory, "snapshot/after/a.c"), "utf8")).toBe("int a;\n")
+    } finally {
+      await rm(outside, { recursive: true, force: true })
+    }
   })
 
-  it("作業ディレクトリの外は読み書きしない", async () => {
-    const results = await Promise.all(
-      ["../outside.c", "/etc/hostname"].map((target) => cli("begin", "--kind", "file", "--criteria", "rc", target))
-    )
-    for (const result of results) {
-      expect(result.exitCode).toBe(1)
-      assert(isObject(result.output))
-      expect(String(result.output["error"])).toContain("相対パスで指定してください")
-    }
+  it("無い実行ディレクトリのfinishは、終了コード1で理由を返す", async () => {
     const finished = await cli("finish", "../elsewhere")
     expect(finished).toMatchObject({ exitCode: 1, output: { ok: false } })
   })

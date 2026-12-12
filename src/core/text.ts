@@ -11,5 +11,10 @@ export const isUtf8 = (bytes: Uint8Array): boolean => canDecode(bytes, "utf-8")
 
 export const decodeText = (bytes: Uint8Array, encoding: string): string => new TextDecoder(encoding).decode(bytes)
 
-export const sameBytes = (left: Uint8Array, right: Uint8Array): boolean =>
-  left.length === right.length && left.every((byte, at) => byte === right[at])
+export type TextProblem = "binary" | "undecodable"
+
+export const textEncoding = (bytes: Uint8Array, encoding?: string): Result.Result<string, TextProblem> => {
+  if (isBinary(bytes)) return Result.fail("binary")
+  if (isUtf8(bytes)) return Result.succeed("utf-8")
+  return encoding !== undefined && canDecode(bytes, encoding) ? Result.succeed(encoding) : Result.fail("undecodable")
+}

@@ -50,7 +50,7 @@ const entriesOf = (state: TestState, others: ReadonlyArray<string>, folder: stri
 const fileStore = (state: Ref.Ref<TestState>, options: TestOptions): typeof FileStore.Service => {
   const others = options.others ?? []
   const guard = (path: string): Effect.Effect<void, FileAccessFailed> => {
-    if (isWorkspacePath(path)) {
+    if (isWorkspacePath(path) || path.startsWith("/")) {
       return (options.failingPaths ?? []).includes(path) ? Effect.fail(new FileAccessFailed({ path, detail: "test" })) : Effect.void
     }
     return Effect.fail(new FileAccessFailed({ path, detail: "outside the workspace" }))
