@@ -29,6 +29,7 @@ oracleProperty(
           enters: ["partial-region"],
           build: (raw) => ({
             ...raw,
+            statuses: ["modified", "modified", "modified", "modified"],
             findings: [
               {
                 criterion: 0,
