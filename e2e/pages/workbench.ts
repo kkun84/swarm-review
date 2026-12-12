@@ -43,6 +43,10 @@ export class Workbench {
     return this.window.locator(".review-widget").filter({ hasText: text })
   }
 
+  setting(title: string): Locator {
+    return this.window.locator(".settings-editor").getByText(title, { exact: true })
+  }
+
   get diffEditor(): Locator {
     return this.window.locator(".monaco-diff-editor").first()
   }

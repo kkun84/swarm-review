@@ -3,6 +3,7 @@
   "description": "エージェントのスキルで多数の観点のコードレビューを並列に行い、保存した結果を読み取り専用で見る。",
   "command.category": "Swarm Review",
   "command.refresh.title": "履歴を読み直す",
+  "command.openSettings.title": "設定を開く",
   "command.open.title": "レビュー結果を開く",
   "command.deleteRun.title": "レビューを削除",
   "command.revealRun.title": "エクスプローラーで表示",

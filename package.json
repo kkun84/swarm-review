@@ -81,6 +81,12 @@
         "icon": "$(refresh)"
       },
       {
+        "command": "swarmReview.openSettings",
+        "title": "%command.openSettings.title%",
+        "category": "%command.category%",
+        "icon": "$(gear)"
+      },
+      {
         "command": "swarmReview.open",
         "title": "%command.open.title%",
         "category": "%command.category%"
@@ -129,6 +135,10 @@
           "when": "false"
         },
         {
+          "command": "swarmReview.openSettings",
+          "when": "false"
+        },
+        {
           "command": "swarmReview.open",
           "when": "false"
         },
@@ -145,7 +155,12 @@
         {
           "command": "swarmReview.refresh",
           "when": "view == swarmReview.history",
-          "group": "navigation"
+          "group": "navigation@1"
+        },
+        {
+          "command": "swarmReview.openSettings",
+          "when": "view == swarmReview.history",
+          "group": "navigation@2"
         }
       ],
       "view/item/context": [
