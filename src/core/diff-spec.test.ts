@@ -18,14 +18,14 @@ describe("parseDiffSpec", () => {
             { status: "added", after: "n.c" },
             { status: "deleted", before: "d.c", after: null }
           ],
-          { path: "/tmp/base/", label: "main" },
+          { path: "work/../../base/", label: "main" },
           { path: ".", label: "" }
         )
       )
     ).toStrictEqual({
       ok: true,
       spec: {
-        before: { path: "/tmp/base", label: "main" },
+        before: { path: "../base", label: "main" },
         after: { path: "" },
         changes: [
           { status: "modified", before: "src/a.c", after: "src/a.c" },
@@ -44,7 +44,7 @@ describe("parseDiffSpec", () => {
           { status: "added", before: "a.c", after: "a.c" },
           { status: "deleted", after: "b.c" },
           { status: "copied", before: "c.c" },
-          { status: "modified", before: "../x.c", after: "x.c" },
+          { status: "modified", before: "/x.c", after: "../x.c" },
           { status: "moved", before: "y.c", after: "y.c" },
           { status: "deleted", before: "e.c", after: "e.c" }
         ])
@@ -55,7 +55,7 @@ describe("parseDiffSpec", () => {
         "changes[0]: addedにはafterだけを書きます",
         "changes[1]: deletedにはbeforeだけを書きます",
         "changes[2]: copiedにはbeforeとafterの両方を書きます",
-        "changes[3].before: 状態のフォルダの中のファイルを相対パスで書いてください(../x.c)",
+        "changes[3].before: 状態のフォルダからの相対パスで書いてください(/x.c)",
         expect.stringMatching(/^changes\[4\]\.status: /u),
         "changes[5]: deletedにはbeforeだけを書きます"
       ]

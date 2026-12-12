@@ -1,6 +1,6 @@
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
-import { dirname, join } from "node:path"
+import { dirname, join, relative } from "node:path"
 import { afterEach, assert, beforeEach, describe, expect, it } from "vitest"
 import { isObject } from "../../core/json-reader.ts"
 import { parseSarif } from "../../core/parse-run.ts"
@@ -82,7 +82,7 @@ describe("main", () => {
       })
       await write({
         [`${started.runDirectory}/.work/diff.json`]: JSON.stringify({
-          before: { path: outside, label: "main" },
+          before: { path: relative(root, outside), label: "main" },
           after: { path: "src", label: "作業ツリー" },
           changes: [{ status: "modified", before: "a.c", after: "a.c" }]
         }),
@@ -94,6 +94,32 @@ describe("main", () => {
       expect(await cli("finish", started.runDirectory)).toMatchObject({ exitCode: 0, output: { ok: true, findings: 1 } })
       expect(await readFile(join(root, started.runDirectory, "snapshot/before/a.c"), "utf8")).toBe("int b;\n")
       expect(await readFile(join(root, started.runDirectory, "snapshot/after/a.c"), "utf8")).toBe("int a;\n")
+    } finally {
+      await rm(outside, { recursive: true, force: true })
+    }
+  })
+})
+
+describe("main のワークスペースの外", () => {
+  it("ワークスペースの外のファイルを相対パスでレビューし、外のファイルにも指摘を付けられる", async () => {
+    const outside = await mkdtemp(join(tmpdir(), "swarm-review-lib-"))
+    try {
+      await writeFile(join(outside, "lib.c"), "int lib;\n")
+      const started = await begun("--criteria", "rc", outside)
+      const target = relative(root, outside).replaceAll("\\", "/")
+      expect(started.output).toMatchObject({ ok: true, kind: "paths", targets: [target] })
+      await writeFile(
+        join(root, started.runDirectory, ".work/findings/naming.json"),
+        JSON.stringify({ criterion: "naming", findings: [{ file: `${target}/lib.c`, startLine: 1, message: "m" }] })
+      )
+      expect(await cli("finish", started.runDirectory)).toMatchObject({ exitCode: 0, output: { ok: true, findings: 1 } })
+      const parsed = parseSarif(await readFile(join(root, started.runDirectory, "results.sarif"), "utf8"))
+      assert(parsed.ok)
+      const [artifact] = parsed.run.artifacts
+      assert(artifact !== undefined)
+      expect(artifact.originalPath).toBe(`${target}/lib.c`)
+      expect(artifact.uri).toBe(`snapshot/${target.replaceAll("..", "@parent")}/lib.c`)
+      expect(await readFile(join(root, started.runDirectory, artifact.uri), "utf8")).toBe("int lib;\n")
     } finally {
       await rm(outside, { recursive: true, force: true })
     }

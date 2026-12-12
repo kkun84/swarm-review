@@ -77,7 +77,14 @@ const parse = (args: ReadonlyArray<string>) =>
 
 type Parsed = ReturnType<typeof parse>
 
-const begin = ({ values, positionals }: Parsed, layer: ReturnType<typeof nodeFileStoreLayer>, version: string): Promise<CliResult> => {
+const fromCwd = (cwd: string, path: string): string => (isAbsolute(path) ? relative(cwd, path) : path)
+
+const begin = (
+  { values, positionals }: Parsed,
+  layer: ReturnType<typeof nodeFileStoreLayer>,
+  version: string,
+  cwd: string
+): Promise<CliResult> => {
   if (values.criteria === undefined) {
     return usage("--criteriaで観点のフォルダを指定してください")
   }
@@ -88,7 +95,7 @@ const begin = ({ values, positionals }: Parsed, layer: ReturnType<typeof nodeFil
     return usage("--encodingはfinishに指定してください")
   }
   const effect = beginRun({
-    subject: values.diff ? { kind: "diff" } : { kind: "paths", targets: positionals },
+    subject: values.diff ? { kind: "diff" } : { kind: "paths", targets: positionals.map((path) => fromCwd(cwd, path)) },
     criteriaFolder: values.criteria,
     historyFolder: values.history,
     tool: { name: "swarm-review", version }
@@ -114,7 +121,7 @@ const finish = ({ values, positionals }: Parsed, layer: ReturnType<typeof nodeFi
   if (given === undefined || extra.length > 0) {
     return usage("finishには実行ディレクトリを1つだけ指定してください")
   }
-  const runDirectory = isAbsolute(given) ? relative(cwd, given) : given
+  const runDirectory = fromCwd(cwd, given)
   const options = { runDirectory, partial: values.partial, ...(values.encoding === undefined ? {} : { encoding: values.encoding }) }
   return run(finishRun(options).pipe(Effect.provide(layer)), (result) => ({ ok: true, ...result }))
 }
@@ -129,7 +136,7 @@ export const main = (argv: ReadonlyArray<string>, cwd: string, version: string):
   }
   const layer = nodeFileStoreLayer(cwd)
   if (command === "begin") {
-    return begin(parsed, layer, version)
+    return begin(parsed, layer, version, cwd)
   }
   return command === "finish" ? finish(parsed, layer, cwd) : usage(`知らないコマンドです: ${command ?? "(なし)"}`)
 }

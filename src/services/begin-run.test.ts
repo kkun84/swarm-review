@@ -14,7 +14,7 @@ const workspace: TestOptions["files"] = {
   "review-criteria/notes.txt": "観点ではない",
   "src/app/main.c": "int tmp2;\n",
   "src/app/clean.c": "int ok;\n",
-  "/elsewhere/lib/a.c": "int a;\n"
+  "../elsewhere/lib/a.c": "int a;\n"
 }
 
 const options = (overrides: Partial<BeginOptions>): BeginOptions => ({
@@ -69,9 +69,9 @@ describe("beginRun", () => {
   it.effect("ファイルとフォルダを混ぜて指定でき、同じものは1つにまとめる。ワークスペースの外も指定できる", () =>
     Effect.gen(function* () {
       const result = yield* beginRun(
-        options({ subject: { kind: "paths", targets: ["src/app/main.c", "./src/app/main.c", "src", ".", "/elsewhere/lib"] } })
+        options({ subject: { kind: "paths", targets: ["src/app/main.c", "./src/app/main.c", "src", ".", "src/../../elsewhere/lib"] } })
       )
-      expect(result.manifest).toMatchObject({ kind: "paths", targets: ["src/app/main.c", "src", "", "/elsewhere/lib"] })
+      expect(result.manifest).toMatchObject({ kind: "paths", targets: ["src/app/main.c", "src", "", "../elsewhere/lib"] })
     }).pipe(Effect.provide(testLayer({ files: workspace })))
   )
 

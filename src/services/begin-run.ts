@@ -1,6 +1,6 @@
 import { DateTime, Effect } from "effect"
 import { FINDINGS_DIR, MANIFEST_FILE, renderManifest, type Manifest } from "../core/manifest.ts"
-import { isSafeRelativePath, joinPath, normalizePath } from "../core/paths.ts"
+import { isSafeRelativePath, joinPath, normalizePath, relativePath } from "../core/paths.ts"
 import { runId } from "../core/run-id.ts"
 import { FileAccessFailed, InvalidTarget, type BeginError } from "./errors.ts"
 import { Entropy, FileStore } from "./ports.ts"
@@ -24,10 +24,14 @@ const RUN_ID_ATTEMPTS = 16
 
 const checkedTargets = Effect.fn("checkedTargets")(function* (targets: ReadonlyArray<string>) {
   const store = yield* FileStore
-  const normalized = [...new Set(targets.map((target) => normalizePath(target)))]
-  if (normalized.length === 0) {
+  if (targets.length === 0) {
     return yield* new InvalidTarget({ detail: "レビューするファイルかフォルダを1つ以上指定してください" })
   }
+  const absolute = targets.filter((target) => relativePath(target) === undefined)
+  if (absolute.length > 0) {
+    return yield* new InvalidTarget({ detail: `ワークスペースからの相対パスで指定してください: ${absolute.join(", ")}` })
+  }
+  const normalized = [...new Set(targets.flatMap((target) => relativePath(target) ?? []))]
   const missing = yield* Effect.filter(normalized, (path) => Effect.map(store.exists(path), (exists) => !exists))
   return missing.length === 0 ? normalized : yield* new InvalidTarget({ detail: `見つかりません: ${missing.join(", ")}` })
 })

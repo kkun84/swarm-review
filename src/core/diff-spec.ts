@@ -1,7 +1,7 @@
 import { Array as Arr, Result } from "effect"
 import { array, fail, object, oneOf, optional, parseJson, string, type JsonObject, type Read } from "./json-reader.ts"
 import { DIFF_FILE } from "./manifest.ts"
-import { isSafeRelativePath, normalizePath } from "./paths.ts"
+import { relativePath } from "./paths.ts"
 import { DIFF_STATUSES, diffPair, type DiffPairOf, type DiffSide, type DiffState, type DiffStatus } from "./review-run.ts"
 
 export type DiffChange = DiffPairOf<string>
@@ -17,7 +17,8 @@ export type DiffSpecResult = { readonly ok: true; readonly spec: DiffSpec } | { 
 export const readState = (value: unknown, path: string): Read<DiffState> =>
   Result.gen(function* () {
     const json = yield* object(value, path)
-    const statePath = normalizePath(yield* string(json["path"], `${path}.path`))
+    const text = yield* string(json["path"], `${path}.path`)
+    const statePath = relativePath(text) ?? (yield* fail(`${path}.path`, `ワークスペースからの相対パスで書いてください(${text})`))
     const label = yield* optional(json["label"], (v) => string(v, `${path}.label`))
     return label === undefined || label === "" ? { path: statePath } : { path: statePath, label }
   })
@@ -26,10 +27,10 @@ const filePath = (value: unknown, path: string): Read<string | null> =>
   value === undefined || value === null
     ? Result.succeed(null)
     : Result.flatMap(string(value, path), (text) => {
-        const normalized = normalizePath(text)
-        return isSafeRelativePath(normalized)
-          ? Result.succeed(normalized)
-          : fail(path, `状態のフォルダの中のファイルを相対パスで書いてください(${text})`)
+        const normalized = relativePath(text)
+        return normalized === undefined || normalized === ""
+          ? fail(path, `状態のフォルダからの相対パスで書いてください(${text})`)
+          : Result.succeed(normalized)
       })
 
 export const readStatusPair = <A>(

@@ -2,7 +2,7 @@ import { Array as Arr, Result } from "effect"
 import { array, fail, nonEmptyString, object, oneOf, optional, parseJson, positiveInteger, type Read } from "./json-reader.ts"
 import type { Manifest, ManifestCriterion } from "./manifest.ts"
 import { readRegion } from "./parse-run.ts"
-import { isSafeRelativePath, normalizePath } from "./paths.ts"
+import { relativePath } from "./paths.ts"
 import type { DiffSide, Level, Region } from "./review-run.ts"
 
 export interface FileLocation {
@@ -26,8 +26,8 @@ export type FindingsResult =
 const locationOf = (manifest: Manifest, file: unknown, side: unknown, path: string): Read<FileLocation> =>
   Result.gen(function* () {
     const text = yield* nonEmptyString(file, `${path}.file`)
-    const normalized = normalizePath(text)
-    if (!isSafeRelativePath(normalized)) {
+    const normalized = relativePath(text)
+    if (normalized === undefined || normalized === "") {
       return yield* fail(`${path}.file`, `ファイルを相対パスで書いてください(${text})`)
     }
     if (manifest.kind !== "diff") {

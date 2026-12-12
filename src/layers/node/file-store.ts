@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto"
 import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises"
-import { dirname, isAbsolute, join, resolve as resolvePath } from "node:path"
+import { dirname, join } from "node:path"
 import { Effect, Layer } from "effect"
 import { FileAccessFailed } from "../../services/errors.ts"
 import { accessAnyFile, accessFile, moveFile } from "../../services/file-access.ts"
@@ -12,7 +12,7 @@ const typeOf = (entry: { isFile: () => boolean; isDirectory: () => boolean }): E
   entry.isFile() ? "file" : entry.isDirectory() ? "directory" : "other"
 
 export const nodeFileStoreLayer = (root: string): Layer.Layer<FileStore | Entropy> => {
-  const resolve = (path: string): string => (isAbsolute(path) ? resolvePath(path) : join(root, ...path.split("/")))
+  const resolve = (path: string): string => join(root, ...path.split("/"))
   const attempt = <A>(path: string, run: (absolute: string) => Promise<A>): Effect.Effect<A, FileAccessFailed> =>
     accessFile(path, () => run(resolve(path)))
   const look = <A>(path: string, run: (absolute: string) => Promise<A>): Effect.Effect<A, FileAccessFailed> =>

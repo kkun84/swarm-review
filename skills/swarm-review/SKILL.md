@@ -44,7 +44,7 @@ node <このスキルのフォルダ>/scripts/swarm-review.mjs begin --criteria 
 node <このスキルのフォルダ>/scripts/swarm-review.mjs begin --criteria review-criteria --diff
 ```
 
-- パスのレビューでは、対象のファイルとフォルダを並べる。ワークスペース全体なら`.`を指定する
+- パスのレビューでは、対象のファイルとフォルダを並べる。ワークスペース全体なら`.`を指定する。ワークスペースの外は`../`から始まる相対パスで指定できる
 - 履歴フォルダを変える時は`--history <フォルダ>`を付ける。拡張機能の設定`swarmReview.historyFolder`と同じ値にする
 
 出力はJSONで、`ok`が`true`なら次の値を持つ。
@@ -75,7 +75,7 @@ node <このスキルのフォルダ>/scripts/swarm-review.mjs begin --criteria 
 }
 ```
 
-- `before.path`と`after.path`は状態のフォルダ。ワークスペースからの相対パスか、絶対パスで書く。`label`は、利用者が見て何と何を比べたか分かる短い名前
+- `before.path`と`after.path`は状態のフォルダ。ワークスペースからの相対パスで書く。ワークスペースの外なら`../`から始める。`label`は、利用者が見て何と何を比べたか分かる短い名前
 - `changes[]`の`before`と`after`は、それぞれの状態のフォルダからの相対パス
 - `status`は`added`、`deleted`、`modified`、`renamed`、`copied`のどれか。`added`は`after`だけ、`deleted`は`before`だけ、他は両方を書く
 - 変更前と変更後のどちらかがバイナリのファイルは、一覧に載せない。載せると、その変更に指摘が付いた時に`finish`がスナップショットを取れずに失敗する
@@ -124,7 +124,7 @@ node <このスキルのフォルダ>/scripts/swarm-review.mjs begin --criteria 
 }
 ```
 
-- `file`は、パスのレビューではワークスペースからの相対パス、差分のレビューでは`side`の状態のフォルダからの相対パス
+- `file`は、パスのレビューではワークスペースからの相対パス、差分のレビューでは`side`の状態のフォルダからの相対パス。外のファイルは`../`から始める
 - `side`は差分のレビューだけで書き、`before`か`after`。省略すると`after`
 - `startLine`は必須。`startColumn`、`endLine`、`endColumn`、`level`は省略できる。列は1始まりで、`endColumn`は範囲の最後の文字の次の列
 - `level`は`error`、`warning`、`note`のどれか。省略すると`warning`

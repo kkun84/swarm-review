@@ -72,8 +72,15 @@ export interface DiffInfo {
 
 const SNAPSHOT_DIR = "snapshot"
 
-export const snapshotPath = (side: DiffSide | undefined, path: string): string =>
-  side === undefined ? `${SNAPSHOT_DIR}/${path}` : `${SNAPSHOT_DIR}/${side}/${path}`
+const PARENT_IN_SNAPSHOT = "@parent"
+
+export const snapshotPath = (side: DiffSide | undefined, path: string): string => {
+  const inside = path
+    .split("/")
+    .map((segment) => (segment === ".." ? PARENT_IN_SNAPSHOT : segment))
+    .join("/")
+  return side === undefined ? `${SNAPSHOT_DIR}/${inside}` : `${SNAPSHOT_DIR}/${side}/${inside}`
+}
 
 export const sideOfUri = (uri: string): DiffSide | undefined =>
   uri.startsWith(`${SNAPSHOT_DIR}/before/`) ? "before" : uri.startsWith(`${SNAPSHOT_DIR}/after/`) ? "after" : undefined

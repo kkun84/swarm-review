@@ -12,6 +12,24 @@ export const normalizePath = (path: string): string => {
   return unified.startsWith("/") ? `/${body}` : body
 }
 
+const PARENT = ".."
+
+export const relativePath = (path: string): string | undefined => {
+  const unified = path.replaceAll("\\", "/")
+  if (unified.startsWith("/") || /^[A-Za-z][A-Za-z0-9+.-]*:/u.test(unified)) {
+    return undefined
+  }
+  const segments: Array<string> = []
+  for (const segment of unified.split("/")) {
+    if (segment === PARENT && segments.length > 0 && segments.at(-1) !== PARENT) {
+      segments.pop()
+    } else if (segment !== "" && segment !== ".") {
+      segments.push(segment)
+    }
+  }
+  return segments.join("/")
+}
+
 export const isWorkspacePath = (path: string): boolean => path === "" || isSafeRelativePath(path)
 
 export const joinPath = (...parts: ReadonlyArray<string>): string =>

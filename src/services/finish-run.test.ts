@@ -17,10 +17,10 @@ const workspace: TestOptions["files"] = {
   "src/app/clean.c": "int ok;\n",
   "src/app/logo.png": new Uint8Array([0x89, 0x50, 0, 1]),
   "lib/util.c": "int util;\n",
-  "/tmp/base/mod.c": "old\n",
-  "/tmp/base/del.c": "gone\n",
-  "/tmp/base/old-name.c": "renamed\n",
-  "/tmp/base/same.c": "same\n",
+  "../base/mod.c": "old\n",
+  "../base/del.c": "gone\n",
+  "../base/old-name.c": "renamed\n",
+  "../base/same.c": "same\n",
   "v2/mod.c": "new\n",
   "v2/add.c": "added\n",
   "v2/new-name.c": "renamed!\n",
@@ -29,7 +29,7 @@ const workspace: TestOptions["files"] = {
 }
 
 const DIFF_SPEC = {
-  before: { path: "/tmp/base", label: "main (a1b2c3d)" },
+  before: { path: "../base", label: "main (a1b2c3d)" },
   after: { path: "v2" },
   changes: [
     { status: "added", after: "add.c" },
@@ -134,13 +134,13 @@ describe("finishRun の指摘ファイルの検証", () => {
   it.effect("指摘ファイルの誤りを全部挙げ、何も書かない", () =>
     Effect.gen(function* () {
       const { finished, files } = yield* review(PATHS, {
-        ".work/findings/naming.json": { criterion: "naming", findings: [{ file: "../x.c", startLine: 1, message: "m" }] },
+        ".work/findings/naming.json": { criterion: "naming", findings: [{ file: "/x.c", startLine: 1, message: "m" }] },
         ".work/findings/security__input.json": "broken"
       })
       expect(failureOf(finished)).toMatchObject({
         _tag: "InvalidFindings",
         errors: [
-          ".work/findings/naming.json: findings[0].file: ファイルを相対パスで書いてください(../x.c)",
+          ".work/findings/naming.json: findings[0].file: ファイルを相対パスで書いてください(/x.c)",
           ".work/findings/security__input.json: .work/findings/security__input.json: オブジェクトではありません"
         ],
         missing: []
@@ -259,7 +259,7 @@ describe("finishRun の差分", () => {
       expect(parsed.ok && parsed.run).toMatchObject({
         kind: "diff",
         diff: {
-          before: { path: "/tmp/base", label: "main (a1b2c3d)" },
+          before: { path: "../base", label: "main (a1b2c3d)" },
           after: { path: "v2" },
           pairs: [{ status: "renamed", before: 1, after: 0 }]
         },

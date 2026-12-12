@@ -67,7 +67,7 @@ describe("parseFindings の誤り", () => {
   it("誤りを全部集めて返す", () => {
     expect(
       parse(paths, [
-        { file: "../outside.c", startLine: 1, message: "m" },
+        { file: "C:/outside.c", startLine: 1, message: "m" },
         { file: "src/a.c", startLine: 0, message: "m" },
         { file: "src/a.c", startLine: 1, message: "" },
         { file: "src/a.c", startLine: 1, message: "m", level: "fatal" },
@@ -78,7 +78,7 @@ describe("parseFindings の誤り", () => {
     ).toStrictEqual({
       ok: false,
       errors: [
-        "findings[0].file: ファイルを相対パスで書いてください(../outside.c)",
+        "findings[0].file: ファイルを相対パスで書いてください(C:/outside.c)",
         "findings[1].startLine: 1以上の整数ではありません",
         "findings[2].message: 空の文字列です",
         "findings[3].level: error、warning、noteのどれでもありません",
