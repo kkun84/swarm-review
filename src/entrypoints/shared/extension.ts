@@ -21,7 +21,7 @@ export const activate = (context: vscode.ExtensionContext): void => {
     vscode.window.createTreeView("swarmReview.history", { treeDataProvider: treeProvider, showCollapseAll: true }),
     snapshotComments(cache),
     watchHistory(() => void runtime.runPromise(refresh(cache).pipe(reportFailures("swarmReview.refresh")))),
-    ...commands(cache).map((command) => command.register(runtime))
+    ...commands(cache, context.extension.id).map((command) => command.register(runtime))
   )
 }
 
