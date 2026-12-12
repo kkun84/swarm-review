@@ -15,5 +15,6 @@ export const findThrows = (fileName: string, source: string): ReadonlyArray<Loca
       findings.push(at(source, node.start, "try is not allowed"))
     }
   }).visit(program)
+
   return findings
 }

@@ -13,6 +13,7 @@ describe("findUnboundCatches", () => {
       "}",
       ""
     ].join("\n")
+
     expect(findUnboundCatches("a.ts", source)).toStrictEqual([{ line: 4, column: 5, message: "catch does not bind the caught error" }])
   })
 
@@ -34,6 +35,7 @@ describe("findUnboundCatches", () => {
       "}",
       ""
     ].join("\n")
+
     expect(findUnboundCatches("a.ts", source)).toStrictEqual([])
   })
 

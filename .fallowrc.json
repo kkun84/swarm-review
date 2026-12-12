@@ -3,7 +3,15 @@
   "$schema": "./node_modules/fallow/schema.json",
   "entry": ["src/entrypoints/node/extension.ts", "src/entrypoints/web/extension.ts", "src/entrypoints/cli/swarm-review.ts"],
   // 拡張機能の外で動く道具。テスト、E2E、ビルドやlintのスクリプト。
-  "supportEntry": ["scripts/*.ts", "scripts/lint/*/cli.ts", "e2e/**/*.spec.ts", "*.config.ts", "src/**/*.test.ts", "scripts/**/*.test.ts"],
+  "supportEntry": [
+    "scripts/*.ts",
+    "scripts/lint/*/cli.ts",
+    "e2e/**/*.spec.ts",
+    "*.config.ts",
+    "src/**/*.test.ts",
+    "src/**/*.tear.ts",
+    "scripts/**/*.test.ts"
+  ],
   "ignorePatterns": [
     "dist/**",
     "out/**",
@@ -13,11 +21,13 @@
     ".oracle-gaps/**",
     "test-results/**",
     ".vscode-test/**",
-    ".ref/**"
+    ".ref/**",
+    "tools/oxlint/anti-slop/**"
   ],
   // @effect/tsgoはscripts/typecheck.tsがバイナリとして呼び、@effect/language-serviceは
   // tsconfig.jsonのプラグインとして読み込むので、fallowからは使っているように見えない。
-  "ignoreDependencies": ["@effect/language-service", "@effect/tsgo"],
+  // @oxlint/pluginsは.oxlintrc.jsonのjsPluginsが読む、tools/oxlint/anti-slopのルールが使う。
+  "ignoreDependencies": ["@effect/language-service", "@effect/tsgo", "@oxlint/plugins"],
   "rulePacks": ["architecture.rules.json"],
   // テストは、準備、実行、確認が1か所で読めることを優先し、重複を許す。
   "duplicates": {
@@ -33,6 +43,11 @@
       {
         "name": "unit-tests",
         "patterns": ["src/**/*.test.ts"]
+      },
+      // tearのモデルテスト。テスト用の層を使い、VS Codeの層のうちvscodeを読まない部品を動かす。
+      {
+        "name": "model-tests",
+        "patterns": ["src/**/*.tear.ts"]
       },
       {
         "name": "core",
@@ -128,6 +143,10 @@
       {
         "from": "unit-tests",
         "allow": ["core", "services", "layers-test", "layers-node", "unit-tests"]
+      },
+      {
+        "from": "model-tests",
+        "allow": ["core", "services", "layers-test", "layers-vscode"]
       },
       {
         "from": "e2e",

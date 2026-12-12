@@ -43,6 +43,7 @@ export const optional = <A>(value: unknown, read: (value: unknown) => Read<A>): 
 
 export const oneOf = <const A extends string>(value: unknown, choices: ReadonlyArray<A>, path: string): Read<A> => {
   const isChoice = (candidate: unknown): candidate is A => choices.some((choice) => choice === candidate)
+
   return isChoice(value) ? Result.succeed(value) : fail(path, `${choices.join("、")}のどれでもありません`)
 }
 

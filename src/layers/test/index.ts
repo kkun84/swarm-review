@@ -26,39 +26,50 @@ export class TestFiles extends Context.Service<
 
 const isUnder = (path: string, folder: string): boolean => folder === "" || path === folder || path.startsWith(`${folder}/`)
 
-const encode = (value: string | Uint8Array): Uint8Array => (typeof value === "string" ? new TextEncoder().encode(value) : value)
+const encode = (value: string | Uint8Array): Uint8Array => (value instanceof Uint8Array ? value : new TextEncoder().encode(value))
 
 const parentsOf = (path: string): ReadonlyArray<string> => {
   const segments = path.split("/")
+
   return segments.slice(0, -1).map((_, at) => segments.slice(0, at + 1).join("/"))
 }
 
 const entriesOf = (state: TestState, others: ReadonlyArray<string>, folder: string): ReadonlyArray<DirectoryEntry> => {
   const prefix = folder === "" ? "" : `${folder}/`
   const entries = new Map<string, EntryType>()
+
   const add = (path: string, type: EntryType): void => {
     if (!path.startsWith(prefix)) return
     const [name = "", ...rest] = path.slice(prefix.length).split("/")
     entries.set(name, rest.length > 0 ? "directory" : type)
   }
+
   for (const path of state.files.keys()) add(path, "file")
+
   for (const path of state.directories) add(path, "directory")
+
   for (const path of others) add(path, "other")
+
   return [...entries].map(([name, type]) => ({ name, type }))
 }
 
 const fileStore = (state: Ref.Ref<TestState>, options: TestOptions): typeof FileStore.Service => {
   const others = options.others ?? []
+
   const guard = (path: string): Effect.Effect<void, FileAccessFailed> => {
     if (isWorkspacePath(path)) {
       return (options.failingPaths ?? []).includes(path) ? Effect.fail(new FileAccessFailed({ path, detail: "test" })) : Effect.void
     }
+
     return Effect.fail(new FileAccessFailed({ path, detail: "outside the workspace" }))
   }
+
   const update = (path: string, change: (current: TestState) => TestState): Effect.Effect<void, FileAccessFailed> =>
     guard(path).pipe(Effect.andThen(Ref.update(state, change)))
+
   const inspect = <A>(path: string, look: (current: TestState) => A): Effect.Effect<A, FileAccessFailed> =>
     guard(path).pipe(Effect.andThen(Ref.get(state)), Effect.map(look))
+
   return {
     read: (path) =>
       inspect(path, (current) => current.files.get(path)).pipe(
@@ -90,6 +101,7 @@ const fileStore = (state: Ref.Ref<TestState>, options: TestOptions): typeof File
             : Ref.update(state, (current) => {
                 const files = new Map(current.files)
                 files.delete(from)
+
                 return { ...current, files: files.set(to, content) }
               })
         )
@@ -116,7 +128,9 @@ export const testLayer = (options: TestOptions = {}): Layer.Layer<FileStore | En
         directories: new Set(),
         trashed: []
       })
+
       const counter = yield* Ref.make(0)
+
       return Layer.mergeAll(
         Layer.succeed(FileStore, fileStore(state, options)),
         Layer.succeed(Entropy, {

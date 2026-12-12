@@ -1,5 +1,5 @@
 import { resolve } from "node:path"
-import { lintFiles, runAsCli, typeScriptUnder } from "../shared/files.ts"
+import { lintFiles, runAsCli, typeScriptUnder, type CliRun } from "../shared/files.ts"
 import { findThrows } from "./rule.ts"
 
 const REPO_ROOT = resolve(import.meta.dirname, "../../..")
@@ -13,7 +13,7 @@ export const isInScope = typeScriptUnder(
   false
 )
 
-export const run = (args: ReadonlyArray<string>): { readonly output: string; readonly exitCode: number } =>
+export const run = (args: ReadonlyArray<string>): CliRun =>
   lintFiles(
     "errors-as-values",
     args,

@@ -1,23 +1,27 @@
 import { readFileSync } from "node:fs"
 import { resolve } from "node:path"
+import { Schema } from "effect"
 import { describe, expect, it } from "vitest"
 
 const REPO_ROOT = resolve(import.meta.dirname, "..")
 
-const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> => typeof value === "object" && value !== null
-
-const field = (value: unknown, key: string): unknown => (isRecord(value) ? value[key] : undefined)
-
-const list = (value: unknown): ReadonlyArray<unknown> => (Array.isArray(value) ? value : [])
+const PackageJson = Schema.fromJsonString(
+  Schema.Struct({
+    contributes: Schema.Struct({
+      commands: Schema.Array(Schema.Struct({ command: Schema.String })),
+      menus: Schema.Struct({
+        commandPalette: Schema.Array(Schema.Struct({ command: Schema.String, when: Schema.optional(Schema.String) }))
+      }),
+      keybindings: Schema.optional(Schema.Array(Schema.Struct({ command: Schema.String })))
+    })
+  })
+)
 
 describe("コマンドパレット", () => {
-  const contributes = field(JSON.parse(readFileSync(resolve(REPO_ROOT, "package.json"), "utf8")), "contributes")
-  const commands = list(field(contributes, "commands")).map((command) => field(command, "command"))
-  const hidden = new Set(
-    list(field(field(contributes, "menus"), "commandPalette")).flatMap((entry) =>
-      field(entry, "when") === "false" ? [field(entry, "command")] : []
-    )
-  )
+  const { contributes } = Schema.decodeSync(PackageJson)(readFileSync(resolve(REPO_ROOT, "package.json"), "utf8"))
+  const commands = contributes.commands.map((entry) => entry.command)
+
+  const hidden = new Set(contributes.menus.commandPalette.flatMap((entry) => (entry.when === "false" ? [entry.command] : [])))
 
   it("拡張のコマンドを読み取れる", () => {
     expect(commands).toContain("swarmReview.refresh")
@@ -28,6 +32,6 @@ describe("コマンドパレット", () => {
   })
 
   it("キーボードショートカットを割り当てない", () => {
-    expect(field(contributes, "keybindings")).toBeUndefined()
+    expect(contributes.keybindings).toBeUndefined()
   })
 })

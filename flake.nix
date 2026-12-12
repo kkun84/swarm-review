@@ -16,9 +16,11 @@
       forAll = f: nixpkgs.lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
 
       # 素の開発環境とE2E用の環境で共通の道具。
+      # Bunは、tearのモデルテスト(pnpm test:tear)がテストを動かすのに使う。
       basePackages = pkgs: [
         pkgs.nodejs_24
         pkgs.pnpm_12
+        pkgs.bun
         pkgs.git
         pkgs.shellcheck
         pkgs.actionlint

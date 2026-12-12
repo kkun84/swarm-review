@@ -79,6 +79,38 @@ Effectのタグ付きの型は`_tag`で判別するので、この名前は避�
 
 `examples/`は、レビューを試すためのサンプルで、問題をわざと入れてあります(`as`による決め付け、`await`の無いPromiseなど)。このリポジトリのコードではないので、oxlintでは検査しません。同じ理由で、fallowの`ignorePatterns`とno-commentsの対象からも外しています。Markdownは、他の文書と同じく、rumdl、oxfmt、ja-spaceで検査します。
 
+### anti-slopのJSプラグイン
+
+[anti-slop](https://github.com/dmmulroy/anti-slop)のルールを`jsPlugins`で読み込みます。上流はnpmにパッケージを公開していないので、ソースを[tools/oxlint/anti-slop](../tools/oxlint/anti-slop/UPSTREAM.md)に写して使います。汎用のルール(`anti-slop/`)と、Effect用のルール(`anti-slop-effect/`)の両方を読み込み、下の3つを除いて全部をerrorにしています。`oxc/no-accumulating-spread`も、上流の推奨に合わせてerrorにしました。
+
+入れた時点で、既存のコードに856件の違反がありました。
+
+- `require-readable-spacing`の678件は、空行を足す自動修正で直しました
+- 102件は、型の付いた読み取りや名前の付いた型に書き換えて直しました。JSONの読み取りをEffectの`Schema`に変える、`_tag`を持つオブジェクトをエラーのクラスで作る、`filter`と`map`を`flatMap`にまとめる、などです
+- 残りの76件は、下の3つの設定で外しました
+
+#### `anti-slop/require-safety-comment-for-type-assertion`: off
+
+型の決め付けのたびに、理由を書いたコメントを求める規則です。このリポジトリはTypeScriptとJavaScriptにコメントを書かないと決めている([no-comments](../scripts/lint/no-comments/README.md))ので、両方を満たせません。`src`では`as`そのものを禁じています。入れた時点の違反は0件でした。
+
+#### `anti-slop/no-conditional-empty-object-spread`: off
+
+`...(x === undefined ? {} : { x })`の形を禁じる規則です。tsconfigの`exactOptionalPropertyTypes`により、省略できるプロパティに`undefined`を入れられないので、値が無い時はキーごと省く必要があり、この形はそのための書き方です。入れた時点で14件ありました。
+
+#### 型の無いJSONとYAMLを読む関数で、`unknown`と`typeof`の規則を外す
+
+`src/core/json-reader.ts`、`parse-run.ts`、`manifest.ts`、`findings.ts`と、そのテストの`parse-run.test.ts`と`manifest.test.ts`、`scripts/lint/pnpm-policy/rule.ts`で、`no-unknown-parameters`、`no-unknown-returns`、`no-runtime-typeof`、`no-unsafe-dictionary-type`を外しました。入れた時点で58件ありました。
+
+これらは、型の無い入力を`unknown`で受け、`typeof`で確かめながら型の付いた値に変える関数です。`src/core`はEffectの`Schema`を読めないので、手書きで読む形を[docs/design.md](design.md)で決めています。`pnpm-policy`は、YAMLの設定を同じ形で読みます。読み取りの関数の外で`unknown`を受け渡す書き方は、引き続きこれらの規則で禁じます。
+
+### `import/no-default-export`: `*.tear.ts`で外す
+
+tearのモデルテストは、`test()`の結果をファイルの既定のexportにする決まりなので、`src/**/*.tear.ts`ではこの規則を外しました。
+
+### `ignorePatterns`: `tools/oxlint/anti-slop`
+
+上流との差分を比べられるよう、写したanti-slopは書き換えません。このリポジトリの書き方で検査すると直すことになるので、oxlintでは検査しません。同じ理由で、oxfmtとfallowの`ignorePatterns`と、`scripts/lint/`の検査(ja-space、no-suppress、no-commentsなど)の対象からも外しています。
+
 ## fallow（[.fallowrc.json](../.fallowrc.json)）
 
 ### `ignorePatterns`: `examples/**`
@@ -87,13 +119,21 @@ oxlintの`ignorePatterns`の`examples`と同じ理由です。サンプルはど
 
 ### `ignoreDependencies`
 
-`@effect/language-service`と`@effect/tsgo`だけを入れています。前者はtsconfigのプラグイン、後者は`scripts/typecheck.ts`が実行ファイルとして呼ぶので、importの解析では使用を検出できません。
+`@effect/language-service`、`@effect/tsgo`、`@oxlint/plugins`だけを入れています。1つ目はtsconfigのプラグイン、2つ目は`scripts/typecheck.ts`が実行ファイルとして呼びます。3つ目は、`.oxlintrc.json`の`jsPlugins`が読み込むanti-slopのルールが使います。どれもimportの解析では使用を検出できません。
 
 ここに依存を足すと未使用の依存を見逃すので、importで検出できないものだけを入れます。
 
 ### `duplicates.ignore`: テストファイル
 
 テストは、前提を揃えるために似た準備を並べます。共通化すると、個々のテストが何を確かめているかが読みにくくなるので、重複の検出から外しました。
+
+### `ignorePatterns`と`supportEntry`: anti-slopとtearのモデルテスト
+
+写したanti-slopは`ignorePatterns`で外しました。理由はoxlintの`ignorePatterns`と同じです。tearのモデルテスト(`src/**/*.tear.ts`)は`tear test`から読まれるので、単体テストと同じく`supportEntry`に入れました。
+
+### `boundaries`: tearのモデルテスト
+
+モデルテストは`model-tests`という区域に分け、`core`、`services`、`layers-test`、`layers-vscode`を読めるようにしました。VS Codeの層のうち、`vscode`を読まない部品(`viewer/run-cache.ts`など)を、テスト用の`FileStore`と組み合わせて動かすためです。`vscode`を読む部品はモデルテストからは動かせないので、引き続きE2Eで確かめます。
 
 ### `boundaries`: 単体テストから`layers-node`を読むことを許す
 

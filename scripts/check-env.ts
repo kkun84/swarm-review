@@ -1,17 +1,17 @@
 import { spawnSync } from "node:child_process"
 import { readFileSync } from "node:fs"
+import { Schema } from "effect"
 
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null
-const asString = (value: unknown): string => (typeof value === "string" ? value : "")
+const PackageJson = Schema.fromJsonString(Schema.Struct({ packageManager: Schema.optional(Schema.String) }))
 
-const parsed: unknown = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"))
-const manifest = isRecord(parsed) ? parsed : {}
+const manifest = Schema.decodeSync(PackageJson)(readFileSync(new URL("../package.json", import.meta.url), "utf8"))
 const expectedNode = readFileSync(new URL("../.node-version", import.meta.url), "utf8").trim()
-const packageManager = asString(manifest["packageManager"])
+const packageManager = manifest.packageManager ?? ""
 const expectedPnpm = packageManager.startsWith("pnpm@") ? packageManager.slice("pnpm@".length) : ""
 
 const found = spawnSync("pnpm", ["--version"], { encoding: "utf8", shell: process.platform === "win32" })
 const versionLine = /^\d+\.\d+\.\d+$/
+
 const foundPnpm = found.stdout
   .split("\n")
   .map((line) => line.trim())

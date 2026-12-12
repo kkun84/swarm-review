@@ -5,10 +5,12 @@ export const isSafeRelativePath = (path: string): boolean =>
 
 export const normalizePath = (path: string): string => {
   const unified = path.replaceAll("\\", "/")
+
   const body = unified
     .split("/")
     .filter((segment) => segment !== "" && segment !== ".")
     .join("/")
+
   return unified.startsWith("/") ? `/${body}` : body
 }
 

@@ -5,7 +5,7 @@
 ## 環境
 
 - 開発はLinuxかWSLの上で、Nixの開発環境(`nix develop`)で行います。WSLでは、リポジトリをWSLのファイルシステム(`~/`の下)に置きます。
-- Node.js、pnpm、Gitのフック(lefthook)は、`nix develop`と`pnpm install`で揃います。版が合っているかは`pnpm check-env`で確かめます。
+- Node.js、pnpm、Bun、Gitのフック(lefthook)は、`nix develop`と`pnpm install`で揃います。版が合っているかは`pnpm check-env`で確かめます。
 
 ## 完了の条件
 
@@ -13,6 +13,8 @@
 
 - `pnpm check`: lint、型検査、テストとカバレッジ、ビルド、サイズの上限、`.vsix`の中身
 - `pnpm test:e2e`: 実際のエディタを起動するE2Eテスト。Linuxでは`nix develop .#e2e`の中で`xvfb-run -a pnpm test:e2e`
+
+tearのモデルテストは`pnpm check`に入っていません。モデルテストは、動かす部品の隣に`*.tear.ts`として置きます。モデルテストか、それが動かす部品(`src/layers/vscode/viewer/run-cache.ts`など)を変えたら、`pnpm test:tear`も実行し、成功することを確かめます。モデルテストのファイルを足したら、`package.json`の`test:tear`にも足します。書き方は[docs/design.md](docs/design.md)の「テスト」の節にあります。
 
 `src/core`か`src/services`かそのテストを変えたら、`pnpm mutation:diff`の結果も見直します。テストが検出できないミュータントがあっても失敗にはなりません。
 

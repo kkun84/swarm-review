@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process"
 import { mkdtemp, readdir, readFile, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join, relative, resolve } from "node:path"
+import { Schema } from "effect"
 import { writeFiles } from "./vscode.ts"
 
 const script = resolve(import.meta.dirname, "../skills/swarm-review/scripts/swarm-review.mjs")
@@ -11,37 +12,36 @@ interface Begun {
   readonly findingsFiles: ReadonlyMap<string, string>
 }
 
-const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> => typeof value === "object" && value !== null
-
-const findingsFileOf = (criterion: unknown): readonly [string, string] => {
-  if (isRecord(criterion) && typeof criterion["id"] === "string" && typeof criterion["findings"] === "string") {
-    return [criterion["id"], criterion["findings"]]
-  }
-  throw new TypeError(`beginの観点の形が違います: ${JSON.stringify(criterion)}`)
-}
+const BeginOutput = Schema.fromJsonString(
+  Schema.Struct({
+    runDirectory: Schema.String,
+    criteria: Schema.Array(Schema.Struct({ id: Schema.String, findings: Schema.String }))
+  })
+)
 
 const begunOf = (output: string): Begun => {
-  const parsed: unknown = JSON.parse(output)
-  if (!isRecord(parsed) || typeof parsed["runDirectory"] !== "string" || !Array.isArray(parsed["criteria"])) {
-    throw new TypeError(`beginが実行ディレクトリと観点を返しませんでした: ${output}`)
-  }
-  const criteria: ReadonlyArray<unknown> = parsed["criteria"]
-  return { runDirectory: parsed["runDirectory"], findingsFiles: new Map(criteria.map((criterion) => findingsFileOf(criterion))) }
+  const begun = Schema.decodeSync(BeginOutput)(output)
+
+  return { runDirectory: begun.runDirectory, findingsFiles: new Map(begun.criteria.map((criterion) => [criterion.id, criterion.findings])) }
 }
 
 const findingsFile = (begun: Begun, criterion: string): string => {
   const file = begun.findingsFiles.get(criterion)
+
   if (file === undefined) {
     throw new TypeError(`beginが観点${criterion}を返しませんでした`)
   }
+
   return file
 }
 
 const listFiles = async (folder: string): Promise<ReadonlyArray<string>> => {
   const entries = await readdir(folder, { withFileTypes: true })
+
   const nested = await Promise.all(
     entries.map((entry) => (entry.isDirectory() ? listFiles(join(folder, entry.name)) : Promise.resolve([join(folder, entry.name)])))
   )
+
   return nested.flat()
 }
 
@@ -53,6 +53,7 @@ export interface ReviewInput {
 
 export const reviewedWorkspace = async (input: ReviewInput): Promise<Readonly<Record<string, string>>> => {
   const root = await mkdtemp(join(tmpdir(), "e2e-run-"))
+
   try {
     await writeFiles(root, input.files)
     const run = (args: ReadonlyArray<string>): string => execFileSync(process.execPath, [script, ...args], { cwd: root, encoding: "utf8" })
@@ -68,6 +69,7 @@ export const reviewedWorkspace = async (input: ReviewInput): Promise<Readonly<Re
     )
     run(["finish", begun.runDirectory])
     const paths = await listFiles(root)
+
     return Object.fromEntries(
       await Promise.all(paths.map(async (path) => [relative(root, path).replaceAll("\\", "/"), await readFile(path, "utf8")] as const))
     )

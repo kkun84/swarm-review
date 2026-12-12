@@ -11,11 +11,14 @@ const closeWithin = async (app: ElectronApplication, timeout: number): Promise<b
     () => true,
     () => false
   )
+
   if (await Promise.race([closed, delay(timeout, false)])) {
     return true
   }
+
   app.process().kill("SIGKILL")
   await closed
+
   return false
 }
 
@@ -23,19 +26,24 @@ const OUTPUT_TAIL_CHARS = 8000
 
 const recordOutput = (app: ElectronApplication): (() => string) => {
   let output = ""
-  const append = (chunk: unknown): void => {
+
+  const append = (chunk: Buffer | string): void => {
     output = `${output}${String(chunk)}`.slice(-OUTPUT_TAIL_CHARS)
   }
+
   app.process().stdout?.on("data", append)
   app.process().stderr?.on("data", append)
+
   return () => output
 }
 
 export type ExtensionKind = "desktop" | "web"
 
+export type SettingValue = string | number | boolean | null | ReadonlyArray<SettingValue> | { readonly [key: string]: SettingValue }
+
 export interface LaunchOptions {
   readonly kind: ExtensionKind
-  readonly settings: Readonly<Record<string, unknown>>
+  readonly settings: Readonly<Record<string, SettingValue>>
   readonly files: Readonly<Record<string, string>>
   readonly openFolder: boolean
 }
@@ -51,9 +59,11 @@ const repository = resolve(import.meta.dirname, "..")
 
 const executable = (): string => {
   const path = process.env["VSCODE_EXECUTABLE"]
+
   if (path === undefined) {
     throw new Error("VSCODE_EXECUTABLE is not set. Run the E2E tests with playwright.config.ts, whose globalSetup sets it.")
   }
+
   return path
 }
 
@@ -80,11 +90,13 @@ export const launch = async (options: LaunchOptions): Promise<Editor> => {
   await writeFiles(workspace, { ".keep": "", ...options.files })
 
   const env: Record<string, string> = {}
+
   for (const [key, value] of Object.entries(process.env)) {
     if (key !== "ELECTRON_RUN_AS_NODE" && value !== undefined) {
       env[key] = value
     }
   }
+
   const app = await electron.launch({
     executablePath: executable(),
     env,
@@ -104,7 +116,9 @@ export const launch = async (options: LaunchOptions): Promise<Editor> => {
       "--locale=en"
     ]
   })
+
   const output = recordOutput(app)
+
   return {
     app,
     window: await app.firstWindow(),
@@ -115,6 +129,7 @@ export const launch = async (options: LaunchOptions): Promise<Editor> => {
           `エディタが${CLOSE_TIMEOUT_MS}ミリ秒で閉じなかったので、プロセスを終了しました。エディタの出力の末尾:\n${output()}\n`
         )
       }
+
       await rm(profile, { recursive: true, force: true, maxRetries: 3 })
     }
   }

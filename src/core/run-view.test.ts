@@ -27,6 +27,7 @@ describe("filesWithFindings", () => {
       statuses: ["modified", "added", "deleted"],
       findings: [finding(0, 1), finding(1, 2), finding(3, 3)]
     })
+
     expect(filesWithFindings(run).map((file) => [file.path, file.pair, file.findings.map((item) => item.region.startLine)])).toStrictEqual([
       ["a.c", 0, [1, 2]],
       ["c.c", 2, [3]]
