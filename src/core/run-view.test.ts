@@ -76,7 +76,7 @@ describe("filesWithFindings", () => {
 
     const shared = {
       ...run,
-      artifacts: [...run.artifacts, { uri: "snapshot/after/b.c", originalPath: "b.c" }],
+      artifacts: [...run.artifacts, { uri: "snapshot/after/b.c", originalPath: "b.c", contents: "" }],
       findings: [...run.findings, { ...copy, guid: "copy", artifactIndex: 2 }],
       diff: {
         ...run.diff,

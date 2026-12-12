@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest"
 import { Cause, Effect, Exit, Option } from "effect"
 import { renderSarif } from "../core/review-run.ts"
-import { sampleRun } from "../layers/test/runs.ts"
+import { contentsOf, sampleRun } from "../layers/test/runs.ts"
 import { TestFiles, testLayer } from "../layers/test/index.ts"
 import { checkRun, deleteRun, listRuns, readSnapshot } from "./history.ts"
 import { FileAccessFailed, NotARun } from "./errors.ts"
@@ -13,7 +13,6 @@ const RUN = ".review-history/20261210T090000Z-0001"
 
 const files = {
   [`${RUN}/results.sarif`]: renderSarif(sampleRun),
-  [`${RUN}/snapshot/src/app/main.c`]: new Uint8Array([0xe3, 0x81, 0x82]),
   ".review-history/20261211T090000Z-0002/criteria/a.md": "# a\n",
   ".review-history/20261209T090000Z-0003/results.sarif": "{",
   ".review-history/20261208T090000Z-0004/results.sarif": "unreadable",
@@ -77,16 +76,21 @@ describe("listRuns", () => {
 })
 
 describe("readSnapshot", () => {
-  it.effect("スナップショットをUTF-8として読む", () =>
+  it.effect("results.sarifのartifactsから、uriの合うファイルの中身を読む", () =>
     Effect.gen(function* () {
-      expect(yield* readSnapshot(RUN, "snapshot/src/app/main.c")).toBe("あ")
+      expect(yield* readSnapshot(RUN, "snapshot/src/app/main.c")).toBe(contentsOf("src/app/main.c"))
     }).pipe(Effect.provide(testLayer({ files })))
   )
 
-  it.effect("実行ディレクトリの外を指すuriは、読みに行かずに拒む", () =>
+  it.effect.each([
+    { directory: RUN, uri: "snapshot/none.c", detail: "artifactsにsnapshot/none.cがありません" },
+    { directory: ".review-history/20261211T090000Z-0002", uri: "snapshot/a.c", detail: "results.sarifがありません" },
+    { directory: ".review-history/20261207T090000Z-0005", uri: "snapshot/a.c", detail: "新しい形式です(formatVersion 2)" }
+  ])("読めない中身($uri in $directory)は、理由を添えて失敗する", ({ directory, uri, detail }) =>
     Effect.gen(function* () {
-      const exit = yield* Effect.exit(readSnapshot(RUN, "../20261211T090000Z-0002/criteria/a.md"))
-      expect(failureOf(exit)).toMatchObject({ detail: "実行ディレクトリの外を指しています" })
+      const failure = failureOf(yield* Effect.exit(readSnapshot(directory, uri)))
+      expect(failure).toBeInstanceOf(FileAccessFailed)
+      expect(failure).toMatchObject({ path: `${directory}/results.sarif`, detail })
     }).pipe(Effect.provide(testLayer({ files })))
   )
 

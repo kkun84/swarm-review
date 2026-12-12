@@ -1,6 +1,6 @@
 # レビュー結果の保存形式
 
-レビューの実行1回分を、履歴ルートの直下の1つのディレクトリに保存する。中身は、SARIF 2.1.0の`results.sarif`と、そこから相対パスで参照するスナップショットである。
+レビューの実行1回分を、履歴ルートの直下の1つのディレクトリに保存する。中身は、SARIF 2.1.0の`results.sarif`である。指摘の付いたファイルの中身(スナップショット)も、`results.sarif`の`artifacts[].contents.text`に入れる。
 
 この形式で書いた実行は、Swarm Reviewの履歴ビューで読み取り専用で見られる。書き手は、Swarm Reviewのスキル、他の拡張機能、自作の道具のどれでもよい。実装は`src/core/review-run.ts`(書き出し)と`src/core/parse-run.ts`(読み込みと検証)にある。
 
@@ -12,9 +12,6 @@
 <履歴ルート>/                       既定は .review-history(設定 swarmReview.historyFolder)
   20261211T081300Z-3fa9/            実行ID。UTCの開始時刻 + 16進4桁の乱数
     results.sarif                   最後に書く。これがある実行だけを完成とみなす
-    snapshot/<パス>                 パスのレビューのスナップショット
-    snapshot/before/<パス>          差分のレビューの変更前の状態のスナップショット
-    snapshot/after/<パス>           差分のレビューの変更後の状態のスナップショット
     criteria/<パス>.md              使ったレビュー観点ファイルのコピー
     replies/                        予約。今の読み手と書き手は触れない
 ```
@@ -22,7 +19,8 @@
 - 実行IDは名前の順が時刻の順になる。同じ秒に2つ始めても、乱数で区別する
 - `results.sarif`の無いディレクトリは、未完成の実行として扱う。書き手は`results.sarif.tmp`に書いてから`results.sarif`に名前を変える
 - 読み手は、実行ディレクトリの中の知らないファイルとディレクトリを無視する。Swarm Reviewのスキルは、レビュー中の作業状態を`.work/`に置き、完成時に消す
-- スナップショットは、指摘の付いたテキストファイルだけを置く。差分のレビューで、変更したファイルに指摘があれば、その変更の変更前と変更後の両方を置く
+- スナップショットは、指摘の付いたテキストファイルだけを`artifacts`に入れる。差分のレビューで、変更したファイルに指摘があれば、その変更の変更前と変更後の両方を入れる
+- `artifacts[].location.uri`は、パスのレビューでは`snapshot/<パス>`、差分のレビューでは`snapshot/before/<パス>`か`snapshot/after/<パス>`とする
 - パスは百分率符号化(`%20`など)をしない。ファイル名をそのまま`/`でつなぐ。SARIFの`uri`はURI参照だが、この形式では読み手も書き手も文字列のまま比べる
 - 読み手は、履歴ルートの直下のディレクトリを全て実行として扱う。履歴ルートに他のディレクトリを置かない
 - 履歴ルートはバージョン管理に入れない(SVNは`svn:ignore`、gitは`.gitignore`)。人に渡す時は、実行ディレクトリを丸ごと渡す
@@ -45,6 +43,7 @@
 | `invocations[0].startTimeUtc`、`endTimeUtc`                 | 空でない文字列             | 必須            |            |
 | `invocations[0].executionSuccessful`                        | 真偽値                     | 必須            |            |
 | `artifacts[].location.uri`                                  | 相対パス                   | 必須            |            |
+| `artifacts[].contents.text`                                 | 文字列                     | 必須            |            |
 | `artifacts[].properties.reviewRun.originalPath`             | 空でない文字列             | 必須            |            |
 | `results[].guid`、`ruleId`                                  | 空でない文字列             | 必須            |            |
 | `results[].level`                                           | `error`、`warning`、`note` | 任意            | `warning`  |
@@ -80,6 +79,7 @@
         {
           "location": { "uri": "snapshot/src/app/main.c" },
           "roles": ["analysisTarget"],
+          "contents": { "text": "int main(void) {\n  int tmp2 = 0;\n  return tmp2;\n}\n" },
           "properties": { "reviewRun": { "originalPath": "src/app/main.c" } }
         }
       ],
@@ -94,7 +94,7 @@
             {
               "physicalLocation": {
                 "artifactLocation": { "uri": "snapshot/src/app/main.c", "index": 0 },
-                "region": { "startLine": 42, "startColumn": 5, "endColumn": 9 }
+                "region": { "startLine": 2, "startColumn": 7, "endColumn": 11 }
               }
             }
           ]
@@ -115,8 +115,9 @@
 | `tool.driver.rules[].properties.reviewRun.completed` | その観点のレビューを終えたか。省略時は`true`。途中で保存した実行では、終えていない観点を`false`にする                                                                                |
 | `invocations[0]`                                     | 開始と終了のUTC時刻。全ての観点を終えていなければ`executionSuccessful: false`                                                                                                        |
 | `columnKind`                                         | `utf16CodeUnits`。VS Codeの`Position.character`と同じ単位                                                                                                                            |
-| `artifacts[]`                                        | スナップショットを置いたファイル。1要素が1つのスナップショット。元のファイルの中身をそのまま写し、読み手はUTF-8として読む                                                            |
-| `artifacts[].location.uri`                           | `results.sarif`のあるディレクトリからの相対パス。区切りは`/`。絶対パス、スキーム付きのURI、`..`、`.`、空の区間、`\`を含むものは読み手が拒む                                          |
+| `artifacts[]`                                        | 指摘の付いたファイル。1要素が1つのスナップショット                                                                                                                                   |
+| `artifacts[].location.uri`                           | スナップショットの名前。相対パスの形で書くが、ファイルは置かない。区切りは`/`。絶対パス、スキーム付きのURI、`..`、`.`、空の区間、`\`を含むものは読み手が拒む                         |
+| `artifacts[].contents.text`                          | 元のファイルの中身。書き手はUTF-8として読んで入れる                                                                                                                                  |
 | `artifacts[].properties.reviewRun.originalPath`      | 元のファイルのパス。パスのレビューではワークスペースからの相対パス、差分のレビューではその側の状態のフォルダからの相対パス                                                           |
 | `results[].guid`                                     | UUID。必須。将来の返信がこの値で指摘を指す。実行の中で重複してはならない(大文字と小文字は区別しない)                                                                                 |
 | `results[].ruleId`                                   | `tool.driver.rules[]`のどれかの`id`。`ruleIndex`は読み手が使わない                                                                                                                   |
@@ -164,7 +165,7 @@ SARIFの`region`とVS Codeの`Range`の変換は、行と列からそれぞれ1�
 4. 全ての`results[]`に1つの`locations`があり、`guid`がUUIDで、`ruleId`が`rules`にある
 5. `rules[].id`、`artifacts[].location.uri`、`results[].guid`がそれぞれ重複しない
 6. `artifactLocation.index`が`artifacts`の範囲内で、`uri`が一致する
-7. 全ての`uri`が実行ディレクトリの中を指す
+7. 全ての`uri`が、実行ディレクトリの中を指す相対パスの形をしている
 8. `region`の行と列が1以上で、開始が終了より後ろにない
 9. 差分のレビューでは、「差分のレビュー」の節の決まりに合う
 

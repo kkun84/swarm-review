@@ -59,6 +59,8 @@ const region = (finding: RawRun["findings"][number]): Region => {
   }
 }
 
+export const contentsOf = (path: string): string => `// ${path}\n`
+
 interface Layout {
   readonly artifacts: ReadonlyArray<Artifact>
   readonly pairs: ReadonlyArray<DiffPair>
@@ -66,13 +68,13 @@ interface Layout {
 
 const layout = (raw: RawRun): Layout => {
   if (raw.kind !== "diff") {
-    return { artifacts: raw.files.map((path) => ({ uri: `snapshot/${path}`, originalPath: path })), pairs: [] }
+    return { artifacts: raw.files.map((path) => ({ uri: `snapshot/${path}`, originalPath: path, contents: contentsOf(path) })), pairs: [] }
   }
 
   const artifacts: Array<Artifact> = []
 
   const push = (name: "before" | "after", path: string): number => {
-    artifacts.push({ uri: `snapshot/${name}/${path}`, originalPath: path })
+    artifacts.push({ uri: `snapshot/${name}/${path}`, originalPath: path, contents: contentsOf(`${name}/${path}`) })
 
     return artifacts.length - 1
   }

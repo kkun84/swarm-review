@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
-import { afterEach, beforeEach, describe, expect, it } from "vitest"
+import { afterEach, assert, beforeEach, describe, expect, it } from "vitest"
 import { parseSarif } from "../../core/parse-run.ts"
 import { main } from "./cli.ts"
 
@@ -84,8 +84,12 @@ describe("main", () => {
       })
     })
     expect(await cli("finish", started.runDirectory)).toMatchObject({ exitCode: 0, output: { ok: true, findings: 1 } })
-    expect(await readFile(join(root, started.runDirectory, "snapshot/before/a.c"), "utf8")).toBe("int b;\n")
-    expect(await readFile(join(root, started.runDirectory, "snapshot/after/a.c"), "utf8")).toBe("int a;\n")
+    const parsed = parseSarif(await readFile(join(root, started.runDirectory, "results.sarif"), "utf8"))
+    assert(parsed.ok)
+    expect(parsed.run.artifacts.map((artifact) => [artifact.uri, artifact.contents])).toStrictEqual([
+      ["snapshot/after/a.c", "int a;\n"],
+      ["snapshot/before/a.c", "int b;\n"]
+    ])
   })
 })
 
