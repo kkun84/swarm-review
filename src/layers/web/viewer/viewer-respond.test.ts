@@ -19,6 +19,8 @@ import { CopyTarget, CopyText, ExpireCopyNotice, StampReply, ViewerMessage } fro
 
 const guid = findingGuid(0)
 const time = "2026-12-13T01:00:00.000Z"
+
+const replyId = "00000105-0000-4000-8000-000000000000"
 const needName = text("返信するには名前を入力してください。 名前を入力")
 const needReason = text("「予定なしとしてクローズ」する場合は理由を入力してください。")
 const notSaved = text("返信はこのページの中だけにあります。レビュー結果をコピーして持ち帰ってください。")
@@ -73,7 +75,14 @@ describe("Viewerで指摘に対応する", () => {
 describe("Viewerで指摘の状態を変える", () => {
   it.effect("予定なしとしてクローズすると、理由が返信として残り、要対応の指摘が減り、コピーするレビュー結果に入る", () =>
     Effect.gen(function* () {
-      const reply = { time, author: { name: "suzuki", kind: "person" as const }, action: "dismiss" as const, text: "仕様どおり。" }
+      const reply = {
+        id: replyId,
+        time,
+        author: { name: "suzuki", kind: "person" as const },
+        action: "dismiss" as const,
+        text: "仕様どおり。"
+      }
+
       const updated = Result.getOrThrow(addReply(sampleSarif, guid, reply)).text
       const s = yield* HtmlScene.make(Viewer, { language: "ja" })
 
@@ -88,7 +97,7 @@ describe("Viewerで指摘の状態を変える", () => {
         .type(replyBox, " 仕様どおり。 ")
         .click(button("予定なしとしてクローズ"))
         .expectExact(StampReply.make({ guid, action: "dismiss" }))
-        .resolve(StampReply, ViewerMessage.Stamped({ guid, action: "dismiss", time }))
+        .resolve(StampReply, ViewerMessage.Stamped({ id: replyId, guid, action: "dismiss", time }))
         .expect(text("要対応の指摘0件"))
         .toExist()
         .expect(button("main.c 1 対応済み"))
@@ -127,16 +136,19 @@ describe("Viewerで指摘の状態を変える", () => {
         .resolve(HtmlCommand.Focus, focused)
         .type(nameBox, "suzuki")
         .click(button("完了としてクローズ"))
-        .resolve(StampReply, ViewerMessage.Stamped({ guid, action: "complete", time }))
+        .resolve(StampReply, ViewerMessage.Stamped({ id: "00000106-0000-4000-8000-000000000000", guid, action: "complete", time }))
         .expect(button("完了としてクローズ"))
         .toBeAbsent()
-        .expect(HtmlLocator.role("link", { name: "420行目 警告 クローズ(完了)" }))
+        .expect(HtmlLocator.role("link", { name: "42行目 警告 クローズ(完了)" }))
         .toExist()
         .click(button("再オープン"))
-        .resolve(StampReply, ViewerMessage.Stamped({ guid, action: "reopen", time: "2026-12-13T02:00:00.000Z" }))
+        .resolve(
+          StampReply,
+          ViewerMessage.Stamped({ id: "00000107-0000-4000-8000-000000000000", guid, action: "reopen", time: "2026-12-13T02:00:00.000Z" })
+        )
         .expect(button("完了としてクローズ"))
         .toExist()
-        .expect(HtmlLocator.role("link", { name: "420行目 警告" }))
+        .expect(HtmlLocator.role("link", { name: "42行目 警告" }))
         .toExist()
         .expect(text("要対応の指摘1件"))
         .toExist()

@@ -39,7 +39,7 @@ const folderNames = Effect.gen(function* () {
 const submitted = Array.from({ length: REPLIES }, (_, at) => textOf(at))
 
 describe("結果ファイルへの返信の連続と並行", () => {
-  it("返信を1つずつ続けると、全ての返信が順に残る", async () => {
+  it("返信を1つずつ続けると、全ての返信が残る", async () => {
     const texts = await inTemporaryStore(
       Effect.gen(function* () {
         yield* seed(RESULT)
@@ -52,10 +52,10 @@ describe("結果ファイルへの返信の連続と並行", () => {
       })
     )
 
-    expect(texts).toStrictEqual(submitted)
+    expect(texts.toSorted()).toStrictEqual(submitted.toSorted())
   })
 
-  it("返信と読み込みが並行しても、全ての読み込みが結果ファイルとして読め、書いた返信だけが重複なく残る", async () => {
+  it("返信と読み込みが並行しても、全ての読み込みが結果ファイルとして読め、書いた返信が全て重複なく残る", async () => {
     const { reads, texts } = await inTemporaryStore(
       Effect.gen(function* () {
         yield* seed(RESULT)
@@ -75,7 +75,7 @@ describe("結果ファイルへの返信の連続と並行", () => {
       expect(submitted).toEqual(expect.arrayContaining(read))
     }
 
-    expect(texts.length).toBeGreaterThanOrEqual(1)
+    expect(texts.toSorted()).toStrictEqual(submitted.toSorted())
   })
 
   it("返信の置き換えが並行しても、履歴フォルダには結果ファイルだけが残り、一時ファイルは残らない", async () => {
@@ -110,11 +110,8 @@ describe("結果ファイルへの返信の連続と並行", () => {
       })
     )
 
-    for (const count of added) {
-      expect([0, IMPORTED]).toContain(count)
-    }
-
-    expect(texts).toStrictEqual(submitted.slice(0, IMPORTED))
+    expect(added.toSorted((left, right) => left - right)).toStrictEqual([0, 0, IMPORTED])
+    expect(texts.toSorted()).toStrictEqual(submitted.slice(0, IMPORTED).toSorted())
     expect(names).toHaveLength(2)
     expect(names.filter((name) => name.endsWith(".tmp"))).toStrictEqual([])
   })

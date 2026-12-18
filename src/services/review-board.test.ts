@@ -3,43 +3,38 @@ import { Cause, Effect, Exit, Layer, Option } from "effect"
 import { renderSarif, type Finding, type ReviewRun } from "../core/review-run.ts"
 import { testLayer } from "../layers/test/index.ts"
 import { reviewBoardApiLayer, SentRequests } from "../layers/test/review-board.ts"
-import { findingGuid } from "../layers/test/runs.ts"
+import { checkedRun, findingGuid, RUN_GUID } from "../layers/test/runs.ts"
 import { DraftReviewExists, InvalidResultFile, NotPostable, ReviewBoardRequestFailed } from "./errors.ts"
 import type { ApiReply } from "./ports.ts"
 import { postToReviewBoard } from "./review-board.ts"
 
 const RESULT = ".review-history/20261213-073503-e688.reviewdesk.sarif"
-const AFTER = "int a;\nint b;\n"
+const AFTER = "int a;\nint b;\nint c;\n"
 
-const run = (findings: ReadonlyArray<Finding>): ReviewRun => ({
-  tool: { name: "reviewdesk", version: "0.1.0" },
-  criteriaFolder: "review-criteria",
-  startTime: "2026-12-13T07:35:03.000Z",
-  endTime: "2026-12-13T07:40:00.000Z",
-  successful: true,
-  criteria: [
-    {
-      id: "naming",
-      shortDescription: "命名規則",
-      completed: true,
-      document: { fullDescription: "名前が役割を表すかを見る。", body: "# 命名規則\n" }
+const run = (findings: ReadonlyArray<Finding>): ReviewRun =>
+  checkedRun({
+    guid: RUN_GUID,
+    tool: { name: "reviewdesk", version: "0.1.0" },
+    startTime: "2026-12-13T07:35:03.000Z",
+    endTime: "2026-12-13T07:40:00.000Z",
+    successful: true,
+    rules: [{ id: "naming", shortDescription: "命名規則", fullDescription: "名前が役割を表すかを見る。" }],
+    criteria: { folder: "review-criteria", documents: [{ ruleId: "naming", body: "# 命名規則\n" }], unfinished: [] },
+    artifacts: [{ side: "after", path: "src/a.c", contents: AFTER }],
+    findings,
+    kind: "diff",
+    diff: {
+      before: { revision: { repositoryUri: "svn://example/repo", revisionId: "10" } },
+      after: { workingTree: "" },
+      changes: [{ status: "added", before: null, after: "src/a.c" }],
+      pairs: [{ status: "added", before: null, after: 0 }]
     }
-  ],
-  artifacts: [{ side: "after", path: "src/a.c", contents: AFTER }],
-  findings,
-  kind: "diff",
-  diff: {
-    before: { revision: { repositoryUri: "svn://example/repo", revisionId: "10" } },
-    after: { workingTree: "" },
-    changes: [{ status: "added", before: null, after: "src/a.c" }],
-    pairs: [{ status: "added", before: null, after: 0 }]
-  }
-})
+  })
 
 const finding = (startLine: number): Finding => ({
   guid: findingGuid(startLine),
   replies: [],
-  criterionId: "naming",
+  ruleId: "naming",
   level: "warning",
   message: "名前が短い",
   artifactIndex: 0,
@@ -199,9 +194,9 @@ describe("postToReviewBoardが投稿しない時", () => {
 
   it.effect("差分に付けられない指摘が1つでもあれば、レビューを作らない", () =>
     Effect.gen(function* () {
-      const { exit, sent } = yield* post([finding(2), finding(9)])
+      const { exit, sent } = yield* post([finding(2), finding(3)])
 
-      expect(failureOf(exit)).toStrictEqual(new NotPostable({ errors: ["src/a.c: 9行目が、Review Boardの差分にありません"] }))
+      expect(failureOf(exit)).toStrictEqual(new NotPostable({ errors: ["src/a.c: 3行目が、Review Boardの差分にありません"] }))
       expect(sent.every((request) => request.startsWith("GET"))).toBe(true)
     })
   )

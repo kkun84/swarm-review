@@ -1,6 +1,6 @@
 import { Result } from "effect"
 import { isObject, nonEmptyString, optional, string, type Read } from "./json-reader.ts"
-import type { Criterion, CriterionDocument } from "./review-run.ts"
+import { isHttpUri, ruleLabel, type Criterion } from "./review-run.ts"
 
 const FRONT_MATTER = /^---\r?\n(?:([\s\S]*?)\r?\n)?---[ \t]*(?:\r?\n|$)/u
 
@@ -21,21 +21,22 @@ const description = (value: unknown, path: string): Read<string> =>
     text.length <= DESCRIPTION_LIMIT ? Result.succeed(text) : Result.fail(`${path}: ${DESCRIPTION_LIMIT}文字を超えています`)
   )
 
-const absoluteUri = (value: unknown, path: string): Read<string> =>
+const httpUri = (value: unknown, path: string): Read<string> =>
   Result.flatMap(string(value, path), (text) =>
-    URL.canParse(text) ? Result.succeed(text) : Result.fail(`${path}: 絶対URIではありません(${text})`)
+    isHttpUri(text) ? Result.succeed(text) : Result.fail(`${path}: httpかhttpsのURIではありません(${text})`)
   )
 
 const failures = (results: ReadonlyArray<Read<unknown>>): ReadonlyArray<string> =>
   results.flatMap((result) => (Result.isFailure(result) ? [result.failure] : []))
 
-export interface CriterionFile {
+interface FrontMatter {
   readonly shortDescription: string
-  readonly document: CriterionDocument
+  readonly fullDescription: string
+  readonly helpUri?: string
 }
 
-interface FrontMatter extends Omit<CriterionDocument, "body"> {
-  readonly shortDescription: string
+export interface CriterionFile extends FrontMatter {
+  readonly body: string
 }
 
 export const readFrontMatter = (value: unknown, file: string): Result.Result<FrontMatter, ReadonlyArray<string>> => {
@@ -46,7 +47,7 @@ export const readFrontMatter = (value: unknown, file: string): Result.Result<Fro
   const unknownKeys = Object.keys(value).filter((key) => !FRONT_MATTER_KEYS.includes(key))
   const shortDescription = description(value["shortDescription"], `${file}: shortDescription`)
   const fullDescription = description(value["fullDescription"], `${file}: fullDescription`)
-  const helpUri = optional(value["helpUri"], (uri) => absoluteUri(uri, `${file}: helpUri`))
+  const helpUri = optional(value["helpUri"], (uri) => httpUri(uri, `${file}: helpUri`))
 
   if (unknownKeys.length === 0 && Result.isSuccess(shortDescription) && Result.isSuccess(fullDescription) && Result.isSuccess(helpUri)) {
     return Result.succeed({
@@ -62,12 +63,19 @@ export const readFrontMatter = (value: unknown, file: string): Result.Result<Fro
   ])
 }
 
-export const criterionFileText = ({ shortDescription, document }: Pick<Criterion, "shortDescription" | "document">): string =>
+export const criterionFileText = ({ shortDescription, fullDescription, helpUri, body }: CriterionFile): string =>
   [
     "---",
     `shortDescription: ${JSON.stringify(shortDescription)}`,
-    `fullDescription: ${JSON.stringify(document.fullDescription)}`,
-    ...(document.helpUri === undefined ? [] : [`helpUri: ${JSON.stringify(document.helpUri)}`]),
+    `fullDescription: ${JSON.stringify(fullDescription)}`,
+    ...(helpUri === undefined ? [] : [`helpUri: ${JSON.stringify(helpUri)}`]),
     "---",
-    document.body
+    body
   ].join("\n")
+
+export const criterionFileOf = ({ rule, document }: Criterion): CriterionFile => ({
+  shortDescription: ruleLabel(rule),
+  fullDescription: rule.fullDescription ?? ruleLabel(rule),
+  ...(rule.helpUri === undefined ? {} : { helpUri: rule.helpUri }),
+  body: document.body
+})

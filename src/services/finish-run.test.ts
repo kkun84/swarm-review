@@ -189,21 +189,29 @@ describe("finishRun", () => {
         successful: true,
         startTime: "2026-12-11T08:13:00.000Z",
         endTime: "2026-12-11T08:21:00.000Z",
-        criteria: [
-          { id: "naming", shortDescription: "命名規則", completed: true },
-          { id: "security/input", shortDescription: "入力検証", completed: true }
+        rules: [
+          { id: "naming", shortDescription: "命名規則" },
+          { id: "security/input", shortDescription: "入力検証" }
         ],
+        criteria: {
+          folder: "review-criteria",
+          documents: [
+            { ruleId: "naming", body: "# 命名規則\n" },
+            { ruleId: "security/input", body: "# 入力検証\n" }
+          ],
+          unfinished: []
+        },
         artifacts: [
           { side: undefined, path: "lib/util.c", contents: "int util;\n" },
           { side: undefined, path: "src/app/main.c", contents: "int tmp2;\n" }
         ],
         findings: [
           {
-            criterionId: "naming",
+            ruleId: "naming",
             artifactIndex: 1,
             region: { startLine: 1, startColumn: 5, endColumn: 9 }
           },
-          { criterionId: "naming", artifactIndex: 0 }
+          { ruleId: "naming", artifactIndex: 0 }
         ]
       })
     }).pipe(Effect.provide(testLayer({ files: workspace })))
@@ -272,7 +280,7 @@ describe("finishRunの修正案", () => {
     }).pipe(Effect.provide(testLayer({ files: workspace })))
   )
 
-  it.effect("ファイルに無い行を置き換える修正案は、指摘の場所とともに挙げる", () =>
+  it.effect("ファイルに無い行を置き換える修正案の付いた指摘は、指摘の場所とともに挙げる", () =>
     Effect.gen(function* () {
       const { finished } = yield* review(PATHS, {
         "findings/naming.jsonl": [
@@ -283,7 +291,9 @@ describe("finishRunの修正案", () => {
 
       expect(failureOf(finished)).toStrictEqual(
         new InvalidFindings({
-          errors: ["findings/naming.jsonl: 1行目: src/app/main.cに5〜6行目がないので、修正案で置き換えられません"],
+          errors: [
+            "findings/naming.jsonl: 1行目: src/app/main.cに、指摘の位置(5〜6行目)がありません。行と列は、ファイルの行数と各行の長さの中に収めてください"
+          ],
           missing: []
         })
       )
@@ -365,10 +375,7 @@ describe("finishRunの指摘ファイルの検証", () => {
       const files = yield* (yield* TestFiles).read
       const parsed = parseSarif(text(files, RESULT) ?? "")
       expect(parsed.ok && parsed.run.successful).toBe(false)
-      expect(parsed.ok && parsed.run.criteria.map((criterion) => [criterion.id, criterion.completed])).toStrictEqual([
-        ["naming", true],
-        ["security/input", false]
-      ])
+      expect(parsed.ok && parsed.run.criteria?.unfinished).toStrictEqual(["security/input"])
     }).pipe(Effect.provide(testLayer({ files: workspace })))
   )
 })

@@ -18,16 +18,16 @@ export const Summary = <M>(h: Html.H<M>, texts: Texts, run: ReviewRun) => {
       overview.findings > 0 && h.p.children(texts.levels(overview.levels)),
       h.p.children(texts.kind[overview.kind], " · ", texts.started, " ", Time(h, overview.startTime)),
       h.details.children(
-        h.summary(texts.criteria(overview.criteria.length)),
+        h.summary(texts.criteria(overview.rules.length)),
         h.ul(
-          overview.criteria.map((criterion) =>
+          overview.rules.map((rule) =>
             h.li
-              .key(criterion.id)
+              .key(rule.id)
               .children(
-                criterion.title,
+                rule.title,
                 " ",
-                h.span.class("count").children(texts.criterionFindings(criterion.findings)),
-                !criterion.completed && h.span.class("unfinished").children(` ${texts.notFinished}`)
+                h.span.class("count").children(texts.criterionFindings(rule.findings)),
+                rule.completed === false && h.span.class("unfinished").children(` ${texts.notFinished}`)
               )
           )
         )

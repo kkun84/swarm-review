@@ -2,7 +2,7 @@ import * as vscode from "vscode"
 import { Effect, Layer } from "effect"
 import { baseName } from "../../core/paths.ts"
 import { NoWorkspaceFolder } from "../../services/errors.ts"
-import type { FileStore, Settings } from "../../services/ports.ts"
+import type { Entropy, FileStore, Settings } from "../../services/ports.ts"
 import { fileStoreLayer, resolveIn } from "./file-store.ts"
 import { settingsLayer } from "./settings.ts"
 
@@ -15,7 +15,7 @@ export const workspaceFolders = (): ReadonlyArray<vscode.WorkspaceFolder> => vsc
 
 export const folderRef = (folder: vscode.WorkspaceFolder): FolderRef => ({ key: folder.uri.toString(), name: folder.name })
 
-export const folderLayer = (folder: vscode.WorkspaceFolder): Layer.Layer<FileStore | Settings> =>
+export const folderLayer = (folder: vscode.WorkspaceFolder): Layer.Layer<FileStore | Entropy | Settings> =>
   Layer.mergeAll(fileStoreLayer(folder.uri), settingsLayer(folder))
 
 export const findFolder = (key: string | undefined): Effect.Effect<vscode.WorkspaceFolder, NoWorkspaceFolder> =>
@@ -27,7 +27,7 @@ export const findFolder = (key: string | undefined): Effect.Effect<vscode.Worksp
 
 export const inFolder =
   (key: string | undefined) =>
-  <A, E>(effect: Effect.Effect<A, E, FileStore | Settings>): Effect.Effect<A, E | NoWorkspaceFolder> =>
+  <A, E>(effect: Effect.Effect<A, E, FileStore | Entropy | Settings>): Effect.Effect<A, E | NoWorkspaceFolder> =>
     findFolder(key).pipe(Effect.flatMap((folder) => Effect.provide(effect, folderLayer(folder))))
 
 export const sourceOf = (folderKey: string, file: string): string => resolveIn(vscode.Uri.parse(folderKey), file).toString()
@@ -37,6 +37,6 @@ export const folderKeyOf = (source: string): string | undefined =>
 
 export const atUri = (uri: vscode.Uri) => ({
   file: baseName(uri.path),
-  provide: <A, E>(effect: Effect.Effect<A, E, FileStore>): Effect.Effect<A, E> =>
+  provide: <A, E>(effect: Effect.Effect<A, E, FileStore | Entropy>): Effect.Effect<A, E> =>
     Effect.provide(effect, fileStoreLayer(vscode.Uri.joinPath(uri, "..")))
 })

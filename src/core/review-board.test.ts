@@ -12,7 +12,7 @@ import {
   type PatchedRow,
   type ReviewBoardFile
 } from "./review-board.ts"
-import { findingGuid } from "../layers/test/runs.ts"
+import { checkedRun, findingGuid, RUN_GUID } from "../layers/test/runs.ts"
 import type { Finding, ReviewRun } from "./review-run.ts"
 
 const AFTER = "int a;\nint <b> = \"x\" & 'y';\nint c;\nint d;\n"
@@ -20,7 +20,7 @@ const AFTER = "int a;\nint <b> = \"x\" & 'y';\nint c;\nint d;\n"
 const finding = (overrides: Partial<Finding> = {}): Finding => ({
   guid: findingGuid(0),
   replies: [],
-  criterionId: "naming",
+  ruleId: "naming",
   level: "warning",
   message: "名前が短い",
   artifactIndex: 1,
@@ -29,19 +29,13 @@ const finding = (overrides: Partial<Finding> = {}): Finding => ({
 })
 
 const record = {
+  guid: RUN_GUID,
   tool: { name: "reviewdesk", version: "0.1.0" },
-  criteriaFolder: "review-criteria",
   startTime: "2026-12-13T07:35:03.000Z",
   endTime: "2026-12-13T07:40:00.000Z",
   successful: true,
-  criteria: [
-    {
-      id: "naming",
-      shortDescription: "命名規則",
-      completed: true,
-      document: { fullDescription: "名前が役割を表すかを見る。", body: "# 命名規則\n" }
-    }
-  ],
+  rules: [{ id: "naming", shortDescription: "命名規則", fullDescription: "名前が役割を表すかを見る。" }],
+  criteria: { folder: "review-criteria", documents: [{ ruleId: "naming", body: "# 命名規則\n" }], unfinished: [] },
   artifacts: [
     { side: "before", path: "src/a.c", contents: "int a;\nint c;\nint x;\nint d;\n" },
     { side: "after", path: "src/a.c", contents: AFTER },
@@ -49,23 +43,24 @@ const record = {
   ]
 } as const
 
-const diffRun = (findings: ReadonlyArray<Finding>): ReviewRun => ({
-  ...record,
-  findings,
-  kind: "diff",
-  diff: {
-    before: { revision: { repositoryUri: "svn://example/repo", revisionId: "10" } },
-    after: { workingTree: "" },
-    changes: [
-      { status: "modified", before: "src/a.c", after: "src/a.c" },
-      { status: "added", before: null, after: "src/b.c" }
-    ],
-    pairs: [
-      { status: "modified", before: 0, after: 1 },
-      { status: "added", before: null, after: 2 }
-    ]
-  }
-})
+const diffRun = (findings: ReadonlyArray<Finding>): ReviewRun =>
+  checkedRun({
+    ...record,
+    findings,
+    kind: "diff",
+    diff: {
+      before: { revision: { repositoryUri: "svn://example/repo", revisionId: "10" } },
+      after: { workingTree: "" },
+      changes: [
+        { status: "modified", before: "src/a.c", after: "src/a.c" },
+        { status: "added", before: null, after: "src/b.c" }
+      ],
+      pairs: [
+        { status: "modified", before: 0, after: 1 },
+        { status: "added", before: null, after: 2 }
+      ]
+    }
+  })
 
 const A_FILE: ReviewBoardFile = { id: 7, destFile: "trunk/src/a.c" }
 
@@ -174,8 +169,8 @@ describe("Review Boardの応答を読む", () => {
 describe("commentTargets", () => {
   it("SVNのbasedirを除いたパスで結果ファイルのファイルと突き合わせ、同じファイルの指摘をまとめる", () => {
     const first = finding()
-    const second = finding({ region: { startLine: 1 } })
-    const third = finding({ artifactIndex: 2, region: { startLine: 1 } })
+    const second = finding({ guid: findingGuid(1), region: { startLine: 1 } })
+    const third = finding({ guid: findingGuid(2), artifactIndex: 2, region: { startLine: 1 } })
 
     expect(commentTargets(diffRun([first, second, third]), SVN, FILES)).toStrictEqual({
       ok: true,
@@ -187,7 +182,7 @@ describe("commentTargets", () => {
   })
 
   it("パスのレビューの結果は投稿しない", () => {
-    expect(commentTargets({ ...record, findings: [], kind: "paths", targets: [], files: [] }, SVN, FILES)).toStrictEqual({
+    expect(commentTargets(checkedRun({ ...record, findings: [], kind: "paths", targets: [], files: [] }), SVN, FILES)).toStrictEqual({
       ok: false,
       errors: ["差分のレビュー結果ではありません。Review Boardには差分のレビュー結果だけを投稿できます"]
     })
@@ -228,53 +223,53 @@ describe("commentTargets", () => {
 
 describe("commentsFor", () => {
   it("指摘の行を差分の表示の行に直し、削除された行をはさむ範囲も1つのコメントにする", () => {
-    expect(commentsFor(target([finding({ region: { startLine: 3, endLine: 4 } })]), rows(), record.criteria)).toStrictEqual({
+    expect(commentsFor(target([finding({ region: { startLine: 3, endLine: 4 } })]), rows(), record.rules)).toStrictEqual({
       ok: true,
       value: [{ fileId: 7, firstLine: 3, numLines: 3, text: "名前が短い\n\n観点: 命名規則", issueOpened: true }]
     })
   })
 
   it("HTMLの文字参照を戻してから結果ファイルの行と比べ、noteは課題を開かない", () => {
-    const result = commentsFor(target([finding({ level: "note", region: { startLine: 2 } })]), rows(), record.criteria)
+    const result = commentsFor(target([finding({ level: "note", region: { startLine: 2 } })]), rows(), record.rules)
     assert(result.ok)
     expect(result.value.map(({ firstLine, issueOpened }) => [firstLine, issueOpened])).toStrictEqual([[2, false]])
   })
 
   it("終わりの列が1の範囲は、終わりの行を含めない", () => {
-    const result = commentsFor(target([finding({ region: { startLine: 1, endLine: 2, endColumn: 1 } })]), rows(), record.criteria)
+    const result = commentsFor(target([finding({ region: { startLine: 1, endLine: 2, endColumn: 1 } })]), rows(), record.rules)
     assert(result.ok)
     expect(result.value.map(({ numLines }) => numLines)).toStrictEqual([1])
   })
 
   it("差分に無い行の指摘があれば止める", () => {
-    expect(commentsFor(target([finding({ region: { startLine: 9 } })]), rows(), record.criteria)).toStrictEqual({
+    expect(commentsFor(target([finding({ region: { startLine: 9 } })]), rows(), record.rules)).toStrictEqual({
       ok: false,
       errors: ["src/a.c: 9行目が、Review Boardの差分にありません"]
     })
   })
 
   it("範囲の一部の行だけが差分に無くても止める", () => {
-    expect(commentsFor(target([finding({ region: { startLine: 4, endLine: 6 } })]), rows(), record.criteria)).toStrictEqual({
+    expect(commentsFor(target([finding({ region: { startLine: 4, endLine: 6 } })]), rows(), record.rules)).toStrictEqual({
       ok: false,
       errors: ["src/a.c: 5〜6行目が、Review Boardの差分にありません"]
     })
   })
 
   it("終わりの行がとても大きい範囲も、差分に無い行を範囲で挙げて止める", () => {
-    expect(commentsFor(target([finding({ region: { startLine: 3, endLine: 4_294_967_297 } })]), rows(), record.criteria)).toStrictEqual({
+    expect(commentsFor(target([finding({ region: { startLine: 3, endLine: 4_294_967_297 } })]), rows(), record.rules)).toStrictEqual({
       ok: false,
       errors: ["src/a.c: 5〜4294967297行目が、Review Boardの差分にありません"]
     })
   })
 
   it("差分の表示の行の並びが前後していても、変更後の行の順で範囲を決める", () => {
-    const result = commentsFor(target([finding({ region: { startLine: 3, endLine: 4 } })]), rows().toReversed(), record.criteria)
+    const result = commentsFor(target([finding({ region: { startLine: 3, endLine: 4 } })]), rows().toReversed(), record.rules)
     assert(result.ok)
     expect(result.value.map(({ firstLine, numLines }) => [firstLine, numLines])).toStrictEqual([[3, 3]])
   })
 
   it("改行がCRLFのファイルも、行の内容を比べられる", () => {
-    const result = commentsFor({ ...target([finding()]), contents: AFTER.replaceAll("\n", "\r\n") }, rows(), record.criteria)
+    const result = commentsFor({ ...target([finding()]), contents: AFTER.replaceAll("\n", "\r\n") }, rows(), record.rules)
     assert(result.ok)
     expect(result.value.map(({ firstLine }) => firstLine)).toStrictEqual([3])
   })
@@ -282,7 +277,7 @@ describe("commentsFor", () => {
   it("行の内容が結果ファイルと違えば、別の差分でレビュー依頼を作ったとみなして止める", () => {
     const changed = { ...target([finding({ region: { startLine: 3, endLine: 4 } })]), contents: "int a;\nint b;\nint z;\nint y;\n" }
 
-    expect(commentsFor(changed, rows(), record.criteria)).toStrictEqual({
+    expect(commentsFor(changed, rows(), record.rules)).toStrictEqual({
       ok: false,
       errors: [
         "src/a.c: 3, 4行目の内容が、Review Boardの差分と結果ファイルで違います。レビューした差分と同じ差分でレビュー依頼を作ってください"

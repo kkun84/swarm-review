@@ -4,7 +4,7 @@ import { dirname, join } from "node:path"
 import { Result } from "effect"
 import { vi } from "vitest"
 import { createReply } from "../../core/finding-response.ts"
-import { renderSarif, type Finding, type ReviewRun } from "../../core/review-run.ts"
+import { renderSarif, reviewRun, type Finding, type ReviewRun } from "../../core/review-run.ts"
 import { CLI_USE_CASES, main } from "./cli.ts"
 
 export type CliCommand = keyof typeof CLI_USE_CASES
@@ -48,7 +48,7 @@ const GUID = "00000000-0000-4000-8000-000000000000"
 
 const WARNING: Finding = {
   guid: GUID,
-  criterionId: "naming",
+  ruleId: "naming",
   level: "warning",
   message: "a & <b>",
   artifactIndex: 0,
@@ -56,23 +56,26 @@ const WARNING: Finding = {
   replies: []
 }
 
-const diffRun: ReviewRun = {
-  tool: { name: "reviewdesk", version: "0.1.0" },
-  criteriaFolder: "review-criteria",
-  startTime: "2026-12-13T07:35:03.000Z",
-  endTime: "2026-12-13T07:40:00.000Z",
-  successful: true,
-  criteria: [{ id: "naming", shortDescription: "命名", completed: true, document: { fullDescription: "名前を見る。", body: "# 命名\n" } }],
-  artifacts: [{ side: "after", path: "src/a.c", contents: "int a;\n" }],
-  findings: [WARNING],
-  kind: "diff",
-  diff: {
-    before: { revision: { repositoryUri: "svn://example/repo", revisionId: "10" } },
-    after: { workingTree: "" },
-    changes: [{ status: "added", before: null, after: "src/a.c" }],
-    pairs: [{ status: "added", before: null, after: 0 }]
-  }
-}
+const diffRun: ReviewRun = Result.getOrThrow(
+  reviewRun({
+    guid: "5f0c6f1e-8d2b-4c3a-9e7d-1a2b3c4d5e6f",
+    tool: { name: "reviewdesk", version: "0.1.0" },
+    startTime: "2026-12-13T07:35:03.000Z",
+    endTime: "2026-12-13T07:40:00.000Z",
+    successful: true,
+    rules: [{ id: "naming", shortDescription: "命名", fullDescription: "名前を見る。" }],
+    criteria: { folder: "review-criteria", documents: [{ ruleId: "naming", body: "# 命名\n" }], unfinished: [] },
+    artifacts: [{ side: "after", path: "src/a.c", contents: "int a;\n" }],
+    findings: [WARNING],
+    kind: "diff",
+    diff: {
+      before: { revision: { repositoryUri: "svn://example/repo", revisionId: "10" } },
+      after: { workingTree: "" },
+      changes: [{ status: "added", before: null, after: "src/a.c" }],
+      pairs: [{ status: "added", before: null, after: 0 }]
+    }
+  })
+)
 
 export const REVIEW_BOARD_RESULT = renderSarif(diffRun)
 
@@ -127,6 +130,7 @@ export const releaseFakes = (): void => {
 
 const dismissed = Result.getOrThrow(
   createReply({
+    id: "0f8fad5b-d9cb-469f-a165-70867728950e",
     time: "2026-12-12T00:00:00.000Z",
     author: { name: "suzuki", kind: "person" },
     action: "dismiss",

@@ -1,6 +1,20 @@
 import { Result } from "effect"
 import { describe, expect, it } from "vitest"
-import { readFrontMatter, splitFrontMatter } from "./front-matter.ts"
+import { criterionFileOf, readFrontMatter, splitFrontMatter } from "./front-matter.ts"
+
+describe("criterionFileOf", () => {
+  const document = { ruleId: "naming", body: "本文" }
+
+  it("観点にhelpUriがあれば書き、無ければ書かない", () => {
+    expect([
+      criterionFileOf({ rule: { id: "naming", helpUri: "https://example.com/naming" }, document }),
+      criterionFileOf({ rule: { id: "naming" }, document })
+    ]).toStrictEqual([
+      { shortDescription: "naming", fullDescription: "naming", helpUri: "https://example.com/naming", body: "本文" },
+      { shortDescription: "naming", fullDescription: "naming", body: "本文" }
+    ])
+  })
+})
 
 describe("front-matter", () => {
   it("先頭の---から次の---までをフロントマターとして本文と分ける", () => {
@@ -50,7 +64,7 @@ describe("front-matter", () => {
     [
       "helpUriが相対",
       { shortDescription: "x", fullDescription: "x", helpUri: "rules/naming" },
-      ["a.md: helpUri: 絶対URIではありません(rules/naming)"]
+      ["a.md: helpUri: httpかhttpsのURIではありません(rules/naming)"]
     ],
     ["helpUriが文字列でない", { shortDescription: "x", fullDescription: "x", helpUri: 1 }, ["a.md: helpUri: 文字列ではありません"]],
     [

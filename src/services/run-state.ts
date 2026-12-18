@@ -1,4 +1,4 @@
-import { Effect } from "effect"
+import { Effect, Result } from "effect"
 import type { Subject } from "../core/assemble.ts"
 import { parseDiffSpec, type DiffSpec } from "../core/diff-spec.ts"
 import { parseFindings, type FindingDraft } from "../core/findings.ts"
@@ -18,7 +18,10 @@ export const readManifest = Effect.fn("readManifest")(function* (workDirectory: 
     .read(joinPath(workDirectory, MANIFEST_FILE))
     .pipe(Effect.catchTag("FileAccessFailed", (error) => Effect.fail(new InvalidManifest({ workDirectory, detail: error.detail }))))
 
-  const parsed = parseManifest(decodeText(bytes))
+  const parsed = Result.match(decodeText(bytes), {
+    onSuccess: parseManifest,
+    onFailure: (reason) => ({ ok: false, reason: `${MANIFEST_FILE}: ${reason}` }) as const
+  })
 
   return parsed.ok ? parsed.manifest : yield* new InvalidManifest({ workDirectory, detail: parsed.reason })
 })
@@ -29,6 +32,15 @@ const readWorkFile = Effect.fn("readWorkFile")(function* (workDirectory: string,
 
   return (yield* store.exists(path)) ? decodeText(yield* store.read(path)) : undefined
 })
+
+const parseWorkFile = <A>(
+  name: string,
+  text: Result.Result<string, string> | undefined,
+  parse: (text: string) => A
+): A | { readonly ok: false; readonly errors: ReadonlyArray<string> } | undefined =>
+  text === undefined
+    ? undefined
+    : Result.match(text, { onSuccess: parse, onFailure: (reason) => ({ ok: false, errors: [`${name}: ${reason}`] }) })
 
 const missingChanges = Effect.fn("missingChanges")(function* (spec: DiffSpec) {
   const store = yield* FileStore
@@ -67,8 +79,8 @@ export const readSubject = Effect.fn("readSubject")(function* (workDirectory: st
 
   const changesText = yield* readWorkFile(workDirectory, CHANGES_FILE)
   const diffText = yield* readWorkFile(workDirectory, DIFF_FILE)
-  const spec = changesText === undefined ? undefined : parseDiffSpec(changesText, workDirectory)
-  const patch = diffText === undefined ? undefined : parsePatch(diffText)
+  const spec = parseWorkFile(CHANGES_FILE, changesText, (text) => parseDiffSpec(text, workDirectory))
+  const patch = parseWorkFile(DIFF_FILE, diffText, parsePatch)
 
   if (spec?.ok !== true || patch?.ok !== true) {
     const errors = [
@@ -106,7 +118,10 @@ export const readFindings = Effect.fn("readFindings")(function* (
       continue
     }
 
-    const result = parseFindings(manifest, criterion, decodeText(yield* store.read(path)))
+    const result = Result.match(decodeText(yield* store.read(path)), {
+      onSuccess: (text) => parseFindings(manifest, criterion, text),
+      onFailure: (reason) => ({ ok: false, errors: [reason] }) as const
+    })
 
     if (result.ok) {
       findings.push(...result.findings)

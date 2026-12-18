@@ -1,6 +1,6 @@
-import { DateTime, Effect } from "effect"
-import { assemble, GUID_BYTES } from "../core/assemble.ts"
-import { renderSarif, resultFile } from "../core/review-run.ts"
+import { DateTime, Effect, Result } from "effect"
+import { assemble, guidBytesFor } from "../core/assemble.ts"
+import { renderSarif, resultFile, runProblemMessage } from "../core/review-run.ts"
 import { InvalidFindings, MissingFindings, UnknownFindingsFile, type CheckError, type FinishError } from "./errors.ts"
 import { Entropy, FileStore } from "./ports.ts"
 import { readCriterionDocuments } from "./read-criteria.ts"
@@ -68,9 +68,15 @@ export const finishRun = Effect.fn("finishRun")(function* (options: FinishOption
   const criteria = yield* readCriterionDocuments(workDirectory, manifest.criteria)
 
   const endTime = DateTime.formatIso(yield* DateTime.now)
-  const guidBytes = yield* (yield* Entropy).bytes(GUID_BYTES * findings.length)
+  const guidBytes = yield* (yield* Entropy).bytes(guidBytesFor(findings.length))
   const files = subject.kind === "paths" ? yield* reviewedFiles(subject.targets, manifest.historyFolder) : []
-  const run = assemble({ manifest, criteria, subject, plan, loaded, findings, guidBytes, endTime, missing, files })
+  const assembled = assemble({ manifest, criteria, subject, plan, loaded, findings, guidBytes, endTime, missing, files })
+
+  if (Result.isFailure(assembled)) {
+    return yield* new InvalidFindings({ errors: assembled.failure.map((problem) => runProblemMessage(problem)), missing: [] })
+  }
+
+  const run = assembled.success
 
   const file = resultFile(manifest.historyFolder, manifest.runId)
   yield* store.replace(file, new TextEncoder().encode(renderSarif(run)))

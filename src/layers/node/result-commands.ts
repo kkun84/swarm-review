@@ -3,7 +3,7 @@ import { actionOfState, FINDING_STATES, type FindingState } from "../../core/fin
 import { normalizePath } from "../../core/paths.ts"
 import type { FindingView } from "../../core/replies.ts"
 import { replyJson } from "../../core/review-run.ts"
-import type { FileStore } from "../../services/ports.ts"
+import type { Entropy, FileStore } from "../../services/ports.ts"
 import { exportTable, listFindings, replyToFinding, type Exported, type Replied } from "../../services/result-file.ts"
 import type { Parsed } from "./cli-args.ts"
 import { fromCwd, run, usage, type CliResult } from "./cli-result.ts"
@@ -56,7 +56,11 @@ export const table = ({ values, positionals }: Parsed, layer: Layer.Layer<FileSt
   return run(exportTable(resultFile, output), layer, (exported) => ({ ok: true, resultFile, output, ...exported }))
 }
 
-export const reply = ({ values, positionals }: Parsed, layer: Layer.Layer<FileStore>, cwd: string): Promise<CliResult<ResultOutput>> => {
+export const reply = (
+  { values, positionals }: Parsed,
+  layer: Layer.Layer<FileStore | Entropy>,
+  cwd: string
+): Promise<CliResult<ResultOutput>> => {
   const resultFile = oneFile(positionals, cwd)
   const { finding, author, agent, state, message } = values
 

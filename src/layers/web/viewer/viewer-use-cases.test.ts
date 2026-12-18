@@ -17,7 +17,9 @@ const MESSAGES: Readonly<Record<keyof typeof ViewerMessage.cases, ReadonlyArray<
   ClickedEnterAuthor: [ViewerMessage.ClickedEnterAuthor()],
   UpdatedReply: [ViewerMessage.UpdatedReply({ guid: "g", text: "" })],
   ClickedRespond: RESPONSE_ACTION_KINDS.map((action) => ViewerMessage.ClickedRespond({ guid: "g", action })),
-  Stamped: RESPONSE_ACTION_KINDS.map((action) => ViewerMessage.Stamped({ guid: "g", action, time: "" })),
+  Stamped: RESPONSE_ACTION_KINDS.map((action) =>
+    ViewerMessage.Stamped({ id: "0000010a-0000-4000-8000-000000000000", guid: "g", action, time: "" })
+  ),
   ClickedCopy: TARGETS.map((target) => ViewerMessage.ClickedCopy({ target })),
   Copied: TARGETS.map((target) => ViewerMessage.Copied({ target })),
   FailedCopy: TARGETS.map((target) => ViewerMessage.FailedCopy({ target })),

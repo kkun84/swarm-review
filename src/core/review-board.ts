@@ -1,7 +1,7 @@
 import { Array as Arr, Result } from "effect"
 import { arrayOf, fail, index, object, optional, parseJson, positiveInteger, string, type JsonObject, type Read } from "./json-reader.ts"
 import { describeRanges, linesOutside } from "./line-range.ts"
-import { lineSpan, type Criterion, type Finding, type ReviewRun } from "./review-run.ts"
+import { lineSpan, ruleLabel, type Finding, type ReviewRun, type Rule } from "./review-run.ts"
 
 interface ReviewBoardDiff {
   readonly revision: number
@@ -193,17 +193,17 @@ const unescapeHtml = (html: string): string => HTML_ENTITIES.reduce((text, [enti
 
 const snapshotLines = (contents: string): ReadonlyArray<string> => contents.split(/\r?\n/u)
 
-const commentText = (finding: Finding, criteria: ReadonlyArray<Criterion>): string => {
-  const criterion = criteria.find((candidate) => candidate.id === finding.criterionId)
+const commentText = (finding: Finding, rules: ReadonlyArray<Rule>): string => {
+  const rule = rules.find((candidate) => candidate.id === finding.ruleId)
 
-  return `${finding.message}\n\n観点: ${criterion?.shortDescription ?? finding.criterionId}`
+  return `${finding.message}\n\n観点: ${rule === undefined ? finding.ruleId : ruleLabel(rule)}`
 }
 
 const commentFor = (
   target: CommentTarget,
   rows: ReadonlyArray<PatchedRow>,
   finding: Finding,
-  criteria: ReadonlyArray<Criterion>
+  rules: ReadonlyArray<Rule>
 ): Read<DiffComment> => {
   const range = lineSpan(finding.region)
   const found = rows.filter((row) => row.line >= range.startLine && row.line <= range.endLine)
@@ -233,7 +233,7 @@ const commentFor = (
     fileId: target.fileId,
     firstLine: first.row,
     numLines: Arr.lastNonEmpty(found).row - first.row + 1,
-    text: commentText(finding, criteria),
+    text: commentText(finding, rules),
     issueOpened: finding.level !== "note"
   })
 }
@@ -241,10 +241,10 @@ const commentFor = (
 export const commentsFor = (
   target: CommentTarget,
   rows: ReadonlyArray<PatchedRow>,
-  criteria: ReadonlyArray<Criterion>
+  rules: ReadonlyArray<Rule>
 ): Planned<ReadonlyArray<DiffComment>> => {
   const byLine = [...new Map(rows.map((row) => [row.line, row] as const)).values()].toSorted((left, right) => left.line - right.line)
-  const [comments, errors] = Arr.separate(target.findings.map((finding) => commentFor(target, byLine, finding, criteria)))
+  const [comments, errors] = Arr.separate(target.findings.map((finding) => commentFor(target, byLine, finding, rules)))
 
   return errors.length > 0 ? { ok: false, errors: Arr.dedupe(errors) } : { ok: true, value: comments }
 }

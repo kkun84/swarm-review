@@ -2,7 +2,7 @@ import { Context, DateTime, Effect, Result, Schema } from "effect"
 import { Command, Subscription, UiSchema } from "effect/ui"
 import { Html, HtmlSubscription } from "effect/ui/html"
 import { findingTable, toTsv } from "../../../core/finding-table.ts"
-import { addReply, findingViews, replyFailureMessage } from "../../../core/replies.ts"
+import { addReply, findingViews, REPLY_ID_BYTES, replyFailureMessage, replyIdFrom } from "../../../core/replies.ts"
 import { subjectLabel } from "../../../core/run-view.ts"
 import { canRespondIn, responseOf, ResponseAction, type Draft } from "./discussion.ts"
 import { firstFile } from "./file-list.ts"
@@ -24,7 +24,7 @@ export const ViewerMessage = UiSchema.TaggedEnum({
   ClickedEnterAuthor: {},
   UpdatedReply: { guid: Schema.String, text: Schema.String },
   ClickedRespond: { guid: Schema.String, action: ResponseAction },
-  Stamped: { guid: Schema.String, action: ResponseAction, time: Schema.String },
+  Stamped: { guid: Schema.String, action: ResponseAction, id: Schema.String, time: Schema.String },
   ClickedCopy: { target: CopyTarget },
   Copied: { target: CopyTarget },
   FailedCopy: { target: CopyTarget },
@@ -89,7 +89,13 @@ export const ExpireCopyNotice = Command.make("reviewdesk/ExpireCopyNotice", { mo
 export const StampReply = Command.make(
   "reviewdesk/StampReply",
   { args: { guid: Schema.String, action: ResponseAction } },
-  ({ guid, action }) => Effect.map(DateTime.now, (now) => ViewerMessage.Stamped({ guid, action, time: DateTime.formatIso(now) }))
+  ({ guid, action }) =>
+    Effect.gen(function* () {
+      const now = yield* DateTime.now
+      const id = yield* Effect.sync(() => replyIdFrom([...crypto.getRandomValues(new Uint8Array(REPLY_ID_BYTES))]))
+
+      return ViewerMessage.Stamped({ guid, action, id, time: DateTime.formatIso(now) })
+    })
 )
 
 export const LEAVE_GUARD = "reviewdesk/LeaveGuard"
@@ -152,10 +158,15 @@ export const copied = (text: string, target: CopyTarget): string =>
 
 export const isFixCopy = (target: CopyTarget, guid: string): boolean => CopyTarget.is("Fix")(target) && target.guid === guid
 
-export const respond = (loaded: Loaded, guid: string, action: ResponseAction, time: string): Loaded => {
+interface Stamp {
+  readonly id: string
+  readonly time: string
+}
+
+export const respond = (loaded: Loaded, guid: string, action: ResponseAction, stamp: Stamp): Loaded => {
   if (!canRespondTo(loaded, guid, action)) return loaded
 
-  const written = addReply(loaded.text, guid, { ...responseOf(draftOf(loaded, guid), action), time })
+  const written = addReply(loaded.text, guid, { ...responseOf(draftOf(loaded, guid), action), ...stamp })
 
   if (Result.isFailure(written)) return { ...loaded, failure: replyFailureMessage(written.failure) }
 

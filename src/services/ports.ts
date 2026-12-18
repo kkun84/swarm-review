@@ -13,6 +13,7 @@ export interface DirectoryEntry {
 export class FileStore extends Context.Service<
   FileStore,
   {
+    readonly locate: (path: string) => string
     readonly read: (path: string) => Effect.Effect<Uint8Array, FileAccessFailed | NoWorkspaceFolder>
     readonly write: (path: string, data: Uint8Array) => Effect.Effect<void, FileAccessFailed | NoWorkspaceFolder>
     readonly list: (path: string) => Effect.Effect<ReadonlyArray<DirectoryEntry>, FileAccessFailed | NoWorkspaceFolder>

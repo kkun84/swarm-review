@@ -1,6 +1,6 @@
-import { Effect } from "effect"
+import { Effect, Result } from "effect"
 import { planArtifacts, type ArtifactNeed, type ArtifactPlan, type LoadedArtifact, type Subject } from "../core/assemble.ts"
-import { fixOutsideSnapshot, outsideChangedLines, type FindingDraft } from "../core/findings.ts"
+import { outsideSnapshot, outsideChangedLines, type FindingDraft } from "../core/findings.ts"
 import type { Manifest, ManifestCriterion } from "../core/manifest.ts"
 import type { DiffSide } from "../core/review-run.ts"
 import { decodeText, isBinary } from "../core/text.ts"
@@ -27,7 +27,10 @@ const loadNeed = Effect.fn("loadNeed")(function* (need: ArtifactNeed) {
     Effect.map((bytes): Loaded =>
       isBinary(bytes)
         ? problemAt(`${where}はバイナリなので、スナップショットを取れません`)
-        : { loaded: [{ ...need, contents: decodeText(bytes) }], problems: [] }
+        : Result.match(decodeText(bytes), {
+            onSuccess: (contents) => ({ loaded: [{ ...need, contents }], problems: [] }),
+            onFailure: (reason) => problemAt(`${where}に${reason}`)
+          })
     ),
     Effect.catchTag("FileAccessFailed", (error) =>
       Effect.succeed(problemAt(`${where}をファイルとして読めません(${need.file}): ${error.detail}`))
@@ -69,10 +72,10 @@ export const inspectRun = Effect.fn("inspectRun")(function* (
   }
 
   const loaded = loads.flatMap((item) => item.loaded)
-  const unfixable = findings.flatMap((finding, at) => fixOutsideSnapshot(finding, loaded[plan.findingAt[at] ?? 0]?.contents ?? ""))
+  const outsideFiles = findings.flatMap((finding, at) => outsideSnapshot(finding, loaded[plan.findingAt[at] ?? 0]?.contents ?? ""))
 
-  if (unfixable.length > 0) {
-    return { ok: false, errors: unfixable, missing } satisfies Inspection
+  if (outsideFiles.length > 0) {
+    return { ok: false, errors: outsideFiles, missing } satisfies Inspection
   }
 
   return { ok: true, subject, findings, missing, plan, loaded } satisfies Inspection

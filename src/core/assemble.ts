@@ -2,18 +2,23 @@ import type { DiffSpec } from "./diff-spec.ts"
 import type { FindingDraft } from "./findings.ts"
 import { CHANGES_FILE, type Manifest } from "./manifest.ts"
 import { joinPath } from "./paths.ts"
+import { Result } from "effect"
 import {
   diffPair,
   pairWithAfter,
+  reviewRun,
   sortChanges,
+  type CriterionDocument,
   type DiffInfo,
   type DiffPair,
   type DiffSide,
-  type Criterion,
   type Finding,
   type ReviewRun,
+  type Rule,
+  type RunProblems,
   type Target
 } from "./review-run.ts"
+import { UUID_BYTES, uuidsFromBytes } from "./uuid.ts"
 
 interface ArtifactLocation {
   readonly side: DiffSide | undefined
@@ -113,32 +118,16 @@ export const planArtifacts = (subject: Subject, drafts: ReadonlyArray<FindingDra
   }
 }
 
-const hex = (bytes: ReadonlyArray<number>): string => bytes.map((byte) => byte.toString(16).padStart(2, "0")).join("")
-
-export const GUID_BYTES = 16
-
-export const guidFromBytes = (bytes: ReadonlyArray<number>): string => {
-  const marked = bytes.map((byte, at) => {
-    if (at === 6) return (byte & 0x0f) | 0x40
-
-    return at === 8 ? (byte & 0x3f) | 0x80 : byte & 0xff
-  })
-
-  return [
-    hex(marked.slice(0, 4)),
-    hex(marked.slice(4, 6)),
-    hex(marked.slice(6, 8)),
-    hex(marked.slice(8, 10)),
-    hex(marked.slice(10, 16))
-  ].join("-")
+interface RuleSource {
+  readonly rule: Rule
+  readonly document: CriterionDocument
 }
 
-const guidsFromBytes = (bytes: ReadonlyArray<number>, count: number): ReadonlyArray<string> =>
-  Array.from({ length: count }, (_, at) => guidFromBytes(bytes.slice(at * GUID_BYTES, (at + 1) * GUID_BYTES)))
+export const guidBytesFor = (findings: number): number => UUID_BYTES * (findings + 1)
 
 interface AssembleInput {
   readonly manifest: Manifest
-  readonly criteria: ReadonlyArray<Omit<Criterion, "completed">>
+  readonly criteria: ReadonlyArray<RuleSource>
   readonly subject: Subject
   readonly plan: ArtifactPlan
   readonly loaded: ReadonlyArray<LoadedArtifact>
@@ -167,12 +156,12 @@ export const assemble = ({
   endTime,
   missing,
   files
-}: AssembleInput): ReviewRun => {
-  const guids = guidsFromBytes(guidBytes, findings.length)
+}: AssembleInput): Result.Result<ReviewRun, RunProblems> => {
+  const [runGuid = "", ...guids] = uuidsFromBytes(guidBytes, findings.length + 1)
 
   const assembled: ReadonlyArray<Finding> = findings.map((finding, at) => ({
     guid: guids[at] ?? "",
-    criterionId: finding.criterionId,
+    ruleId: finding.ruleId,
     level: finding.level,
     message: finding.message,
     artifactIndex: plan.findingAt[at] ?? 0,
@@ -182,17 +171,24 @@ export const assemble = ({
   }))
 
   const record = {
+    guid: runGuid,
     tool: manifest.tool,
-    criteriaFolder: manifest.criteriaFolder,
     startTime: manifest.startTime,
     endTime,
     successful: missing.length === 0,
-    criteria: criteria.map((criterion) => ({ ...criterion, completed: !missing.includes(criterion.id) })),
+    rules: criteria.map(({ rule }) => rule),
+    criteria: {
+      folder: manifest.criteriaFolder,
+      documents: criteria.map(({ document }) => document),
+      unfinished: criteria.flatMap(({ rule }) => (missing.includes(rule.id) ? [rule.id] : []))
+    },
     artifacts: loaded.map(({ location, contents }) => ({ side: location.side, path: location.path, contents })),
     findings: assembled
   }
 
-  return subject.kind === "diff"
-    ? { ...record, kind: "diff", diff: diffInfo(subject.spec, plan.pairs) }
-    : { ...record, kind: "paths", targets: subject.targets, files: [...new Set(files)].toSorted() }
+  return reviewRun(
+    subject.kind === "diff"
+      ? { ...record, kind: "diff", diff: diffInfo(subject.spec, plan.pairs) }
+      : { ...record, kind: "paths", targets: subject.targets, files: [...new Set(files)].toSorted() }
+  )
 }

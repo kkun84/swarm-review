@@ -2,10 +2,10 @@ import { differs, pass, violation } from "@tanstack/oracles"
 import type { Log } from "sarif"
 import { assert, describe, expect, it } from "vitest"
 import { observeOutcome, oracleProperty } from "../layers/test/oracles.ts"
-import { contentsOf, findingGuid, rawRun, sampleRun, toRun, type RawRun, type RawStatus } from "../layers/test/runs.ts"
+import { checkedRun, contentsOf, findingGuid, rawRun, sampleRun, toRun, type RawRun, type RawStatus } from "../layers/test/runs.ts"
 import { isObject } from "./json-reader.ts"
 import { parseSarif } from "./parse-run.ts"
-import { renderSarif, toSarif, type ReviewRun } from "./review-run.ts"
+import { criteriaOf, criterionOf, renderSarif, ruleLabel, toSarif, type ReviewRun } from "./review-run.ts"
 
 oracleProperty(
   {
@@ -103,7 +103,7 @@ oracleProperty(
                 ...entry,
                 value: {
                   ok: true,
-                  run: { ...run, findings: run.findings.map((finding) => ({ ...finding, criterionId: "other" })) }
+                  run: { ...run, findings: run.findings.map((finding) => ({ ...finding, ruleId: "other" })) }
                 }
               }
             : entry
@@ -185,6 +185,9 @@ const edited = (run: ReviewRun, path: ReadonlyArray<Key>, replacement: unknown) 
 
 const parseEdited = (path: ReadonlyArray<Key>, replacement: unknown) => edited(sampleRun, path, replacement)
 
+const editedAll = (run: ReviewRun, edits: ReadonlyArray<readonly [ReadonlyArray<Key>, unknown]>) =>
+  parseSarif(JSON.stringify(edits.reduce((sarif, [path, replacement]) => setAt(sarif, path, replacement), sarifOf(run))))
+
 const finding = (file: number) => ({
   criterion: 0,
   file,
@@ -219,14 +222,40 @@ const diffRun = (statuses: ReadonlyArray<RawStatus>, findings: RawRun["findings"
   })
 
 describe("toSarif", () => {
-  it("SARIF 2.1.0の型に合い、スキーマとリポジトリのURLを書く", () => {
+  it("SARIF 2.1.0の型に合い、スキーマ、形式の版、実行のguidを書く", () => {
     const log: Log = toSarif(sampleRun)
-    expect([log.version, log.$schema, log.runs[0]?.tool.driver.informationUri, log.runs[0]?.columnKind]).toStrictEqual([
-      "2.1.0",
-      "https://json.schemastore.org/sarif-2.1.0.json",
-      "https://github.com/kkun84/reviewdesk",
-      "utf16CodeUnits"
+    expect([
+      log.version,
+      log.$schema,
+      log.properties?.["reviewRun"],
+      log.runs[0]?.automationDetails?.guid,
+      log.runs[0]?.columnKind
+    ]).toStrictEqual(["2.1.0", "https://json.schemastore.org/sarif-2.1.0.json", { formatVersion: 2 }, sampleRun.guid, "utf16CodeUnits"])
+  })
+
+  it("ツールのinformationUriは、実行に有るときだけ書く", () => {
+    expect([
+      toSarif(sampleRun).runs[0]?.tool.driver.informationUri,
+      toSarif(checkedRun({ ...sampleRun, tool: { ...sampleRun.tool, informationUri: "https://example.com/tool" } })).runs[0]?.tool.driver
+        .informationUri
+    ]).toStrictEqual([undefined, "https://example.com/tool"])
+  })
+
+  it("観点の文書のある観点を、観点のIDで引く", () => {
+    const run = toRun({ kind: "paths", successful: true, criteria: ["naming", "perf"], files: ["a.c"], findings: [] })
+
+    expect([criteriaOf(run).map((criterion) => criterion.rule.id), criterionOf(run, "perf")?.rule.id]).toStrictEqual([
+      ["naming", "perf"],
+      "perf"
     ])
+  })
+
+  it("観点フォルダも説明も無い実行は、ツールと観点のidだけを書き、originalUriBaseIdsを書かない", () => {
+    const { criteria: _criteria, ...withoutCriteria } = sampleRun
+    const run = toSarif(checkedRun({ ...withoutCriteria, tool: { name: "reviewdesk" }, rules: [{ id: "naming" }] })).runs[0]
+
+    assert(run !== undefined)
+    expect([run.tool.driver, "originalUriBaseIds" in run]).toStrictEqual([{ name: "reviewdesk", rules: [{ id: "naming" }] }, false])
   })
 
   it("ツールの名前とバージョンをfullNameに書く", () => {
@@ -246,7 +275,9 @@ describe("toSarif", () => {
     expect(result).toMatchObject({ guid: findingGuid(0), ruleId: "perf", ruleIndex: 1, suppressions: [] })
     expect(result).not.toHaveProperty("properties")
   })
+})
 
+describe("toSarifのファイルと文", () => {
   it("パスのレビューでは、レビューしたファイルと対象にanalysisTargetを、対象のフォルダにだけdirectoryを付け、実行のpropertiesは書かない", () => {
     const written = toRun({
       kind: "paths",
@@ -404,17 +435,21 @@ describe("parseSarifの観点", () => {
     const run = toRun({ kind: "paths", successful: false, criteria: ["naming", "perf"], files: ["a.c"], findings: [] })
     const parsed = parseSarif(renderSarif(run))
     assert(parsed.ok)
-    expect(parsed.run.criteria.map((criterion) => criterion.completed)).toStrictEqual([false, true])
+    expect(parsed.run.criteria?.unfinished).toStrictEqual(["naming"])
   })
 
   it("観点の説明とhelpUriと、helpのmarkdownのコードブロックの中の本文を、波括弧を戻して読む", () => {
     const parsed = parseSarif(renderSarif(sampleRun))
     assert(parsed.ok)
-    expect(parsed.run.criteria[0]?.document).toStrictEqual({
-      fullDescription: "namingの観点で問題を探す。{0}のような波括弧も文字のまま書く。",
-      helpUri: "https://example.com/rules/naming",
-      body: "# 観点 naming\n\n````c\nif (a) { b }\n````\n"
-    })
+    expect([parsed.run.rules[0], parsed.run.criteria?.documents[0]]).toStrictEqual([
+      {
+        id: "naming",
+        shortDescription: "観点 naming",
+        fullDescription: "namingの観点で問題を探す。{0}のような波括弧も文字のまま書く。",
+        helpUri: "https://example.com/rules/naming"
+      },
+      { ruleId: "naming", body: "# 観点 naming\n\n````c\nif (a) { b }\n````\n" }
+    ])
   })
 })
 
@@ -595,7 +630,12 @@ const REPLIED = toRun({
   findings: [{ ...finding(0), replies: [{ agent: false, text: "仕様どおりなので直さない。{0}も文字のまま", state: "not_planned" }] }]
 })
 
-const REPLY = { timeUtc: "2026-12-12T01:00:00.000Z", author: { name: "suzuki", kind: "person" }, message: { text: "確かめた。" } }
+const REPLY = {
+  id: "6f9619ff-8b86-4d01-b42d-00c04fc964ff",
+  timeUtc: "2026-12-12T01:00:00.000Z",
+  author: { name: "suzuki", kind: "person" },
+  message: { text: "確かめた。" }
+}
 
 const REJECTED: ReadonlyArray<readonly [string, ReadonlyArray<Key>, unknown, string]> = [
   [
@@ -611,29 +651,41 @@ const REJECTED: ReadonlyArray<readonly [string, ReadonlyArray<Key>, unknown, str
     "runs[0].results[0].locations[0].physicalLocation.artifactLocation.index: artifactsの範囲の外です"
   ],
   [
-    "中身の無いartifact",
-    [...LOCATION, "artifactLocation", "index"],
-    2,
+    "スナップショットの無いartifactを指す指摘",
+    [...LOCATION, "artifactLocation"],
+    { uri: "src", uriBaseId: "%SRCROOT%", index: 2 },
     "runs[0].results[0].locations[0].physicalLocation.artifactLocation.index: artifacts[2]にcontents.textがありません"
   ],
-  ["rulesに無い観点", [...RESULT, "ruleId"], "other", "runs[0].results[0].ruleId: tool.driver.rulesにありません(other)"],
   [
-    "観点フォルダの外を指す観点ID",
-    [...RULE, "id"],
-    "../../outside",
-    "runs[0].tool.driver.rules[0].id: 観点フォルダの中を指す相対パスではありません(../../outside)"
+    "indexの指すartifactと違うuri",
+    [...LOCATION, "artifactLocation", "uri"],
+    "src/app/clean.c",
+    "runs[0].results[0].locations[0].physicalLocation.artifactLocation: uriとuriBaseIdが、indexの指すartifacts[0]と違います(%SRCROOT% src/app/clean.c)"
   ],
   [
-    "絶対パスの観点ID",
-    [...RULE, "id"],
-    "/outside",
-    "runs[0].tool.driver.rules[0].id: 観点フォルダの中を指す相対パスではありません(/outside)"
+    "indexの無い指摘の場所",
+    [...LOCATION, "artifactLocation", "index"],
+    DELETE,
+    "runs[0].results[0].locations[0].physicalLocation.artifactLocation.index: 0以上の整数ではありません"
   ],
   [
-    "バックスラッシュを含む観点ID",
-    [...RULE, "id"],
-    "dir\\naming",
-    "runs[0].tool.driver.rules[0].id: 観点フォルダの中を指す相対パスではありません(dir\\naming)"
+    "ruleIdと違う観点を指すruleIndex",
+    [...RESULT, "ruleId"],
+    "other",
+    "runs[0].results[0].ruleIndex: tool.driver.rulesのotherを指していません"
+  ],
+  ["rulesの範囲の外のruleIndex", [...RESULT, "ruleIndex"], 1, "runs[0].results[0].ruleIndex: tool.driver.rulesのnamingを指していません"],
+  [
+    "スナップショットの行数を超える位置",
+    [...LOCATION, "region", "startLine"],
+    300,
+    "runs[0].results[0].locations[0].physicalLocation.region: スナップショットの範囲の外です。行と列は、スナップショットの行数と各行のUTF-16のコード単位の数の中に収めてください"
+  ],
+  [
+    "スナップショットの行の長さを超える列",
+    [...LOCATION, "region"],
+    { startLine: 42, startColumn: 101, endColumn: 102 },
+    "runs[0].results[0].locations[0].physicalLocation.region: スナップショットの範囲の外です。行と列は、スナップショットの行数と各行のUTF-16のコード単位の数の中に収めてください"
   ],
   [
     "終了行が開始行より前の範囲",
@@ -765,6 +817,26 @@ const REJECTED: ReadonlyArray<readonly [string, ReadonlyArray<Key>, unknown, str
   ]
 ]
 
+describe("parseSarifの観点ID", () => {
+  it("rulesに無い観点の指摘を拒む", () => {
+    expect(
+      editedAll(sampleRun, [
+        [[...RESULT, "ruleId"], "other"],
+        [[...RESULT, "ruleIndex"], DELETE]
+      ])
+    ).toStrictEqual({ ok: false, reason: "runs[0].results[0].ruleId: tool.driver.rulesにありません(other)" })
+  })
+
+  it.each(["../../outside", "/outside", "dir\\naming"])("観点フォルダのある実行で、観点フォルダの外を指す観点ID(%s)を拒む", (id) => {
+    expect(
+      editedAll(sampleRun, [
+        [[...RULE, "id"], id],
+        [[...RESULT, "ruleId"], id]
+      ])
+    ).toStrictEqual({ ok: false, reason: `runs[0].tool.driver.rules[0].id: 観点フォルダの中を指す相対パスではありません(${id})` })
+  })
+})
+
 describe("parseSarifの拒む形", () => {
   it.each(REJECTED)("%sを拒む", (_name, path, replacement, reason) => {
     expect(parseEdited(path, replacement)).toStrictEqual({ ok: false, reason })
@@ -881,41 +953,57 @@ describe("parseSarifの修正案", () => {
     assert(parsed.ok)
     expect(parsed.run.findings[0]?.fix).toBeUndefined()
   })
+})
+
+describe("parseSarifの修正案の変更の場所", () => {
+  it("変更の場所に添字が無くても、uriとuriBaseIdで指摘のファイルを指していれば修正案として読む", () => {
+    const parsed = edited(FIXED, [...CHANGE, "artifactLocation", "index"], DELETE)
+    assert(parsed.ok)
+    expect(parsed.run.findings[0]?.fix).toStrictEqual({ description: "変数名が役割を表していない。", lines: ["  return count {0};"] })
+  })
+
+  it("変更の場所に添字が無く、uriとuriBaseIdの指すファイルがartifactsに無い修正案を拒む", () => {
+    expect(
+      editedAll(FIXED, [
+        [[...CHANGE, "artifactLocation", "index"], DELETE],
+        [[...CHANGE, "artifactLocation", "uri"], "other.c"]
+      ])
+    ).toStrictEqual({
+      ok: false,
+      reason: `${jsonPath([...CHANGE, "artifactLocation"])}: uriとuriBaseIdの指すファイルがartifactsにありません(%SRCROOT% other.c)`
+    })
+  })
 
   it.each([
+    ["2つ以上の修正案", [...RESULT, "fixes", 1], { description: { text: "x" }, artifactChanges: [] }],
+    ["別のファイルへの変更", [...CHANGE, "artifactLocation"], { uri: "b.c", uriBaseId: "%SRCROOT%", index: 1 }],
     [
-      "2つ以上の修正案",
-      [...RESULT, "fixes", 1],
-      { description: { text: "x" }, artifactChanges: [] },
-      "runs[0].results[0].fixes: 修正案が2つ以上あります"
+      "2つ目のファイルの変更",
+      [...FIX, "artifactChanges", 1],
+      {
+        artifactLocation: { uri: "a.c", uriBaseId: "%SRCROOT%", index: 0 },
+        replacements: [{ deletedRegion: { startLine: 1 }, insertedContent: { text: "x" } }]
+      }
     ],
+    ["指摘の行と違う行の置き換え", [...REPLACEMENT, "deletedRegion", "startLine"], 1],
+    ["列の付いた置き換え", [...REPLACEMENT, "deletedRegion", "startColumn"], 3],
+    ["置き換える文の無い置き換え", [...REPLACEMENT, "insertedContent"], DELETE],
+    ["説明の無い修正案", [...FIX, "description"], DELETE]
+  ] as const)("%sは、指摘を残し、修正案の無い指摘として読む", (_name, path, replacement) => {
+    const parsed = edited(FIXED, path, replacement)
+    assert(parsed.ok)
+    expect(parsed.run.findings.map((item) => [item.guid, item.fix])).toStrictEqual([[findingGuid(0), undefined]])
+  })
+
+  it.each([
+    ["配列でないfixes", [...RESULT, "fixes"], "x", `${jsonPath([...RESULT, "fixes"])}: 配列ではありません`],
     [
-      "別のファイルへの変更",
-      [...CHANGE, "artifactLocation", "index"],
-      1,
-      `${jsonPath(CHANGE)}.artifactLocation.index: 指摘のファイルではありません`
-    ],
-    ["2つ目のファイルの変更", [...FIX, "artifactChanges", 1], {}, `${jsonPath(FIX)}.artifactChanges: 要素が1つではありません`],
-    [
-      "指摘の行と違う行の置き換え",
-      [...REPLACEMENT, "deletedRegion", "startLine"],
-      1,
-      `${jsonPath(REPLACEMENT)}: 指摘の行を置き換える形ではありません`
-    ],
-    [
-      "列の付いた置き換え",
-      [...REPLACEMENT, "deletedRegion", "startColumn"],
-      3,
-      `${jsonPath(REPLACEMENT)}: 指摘の行を置き換える形ではありません`
-    ],
-    [
-      "置き換える文の無い置き換え",
+      "オブジェクトでない置き換える文",
       [...REPLACEMENT, "insertedContent"],
-      DELETE,
+      "x",
       `${jsonPath(REPLACEMENT)}.insertedContent: オブジェクトではありません`
     ],
-    ["説明の無い修正案", [...FIX, "description"], DELETE, `${jsonPath(FIX)}.description: オブジェクトではありません`],
-    ["配列でないfixes", [...RESULT, "fixes"], "x", `${jsonPath([...RESULT, "fixes"])}: 配列ではありません`],
+    ["オブジェクトでない説明", [...FIX, "description"], "x", `${jsonPath(FIX)}.description: オブジェクトではありません`],
     ["場所の無い変更", [...CHANGE, "artifactLocation"], DELETE, `${jsonPath(CHANGE)}.artifactLocation: オブジェクトではありません`],
     [
       "範囲の外のファイルの変更",
@@ -936,6 +1024,134 @@ describe("parseSarifの修正案", () => {
   })
 })
 
+const twoRules = toRun({ kind: "paths", successful: true, criteria: ["naming", "perf"], files: ["a.c"], findings: [] })
+
+describe("parseSarifのReviewdeskプロファイル", () => {
+  const RUN_AT: ReadonlyArray<Key> = ["runs", 0]
+
+  it.each([
+    ["SARIFの版が2.1.0でない", [["version"], "2.0.0"], "version: 2.1.0ではありません"],
+    [
+      "形式の版が無い",
+      [["properties", "reviewRun", "formatVersion"], DELETE],
+      "properties.reviewRun.formatVersion: 1以上の整数ではありません"
+    ],
+    [
+      "形式の版が新しい",
+      [["properties", "reviewRun", "formatVersion"], 3],
+      "properties.reviewRun.formatVersion: このReviewdeskが読めない形式のバージョンです(3)。読めるのは2だけです"
+    ],
+    [
+      "形式の版が古い",
+      [["properties", "reviewRun", "formatVersion"], 1],
+      "properties.reviewRun.formatVersion: このReviewdeskが読めない形式のバージョンです(1)。読めるのは2だけです"
+    ],
+    ["実行が2つある", [["runs", 1], {}], "runs: 要素が1つではありません"],
+    ["実行の起動が2つある", [[...RUN_AT, "invocations", 1], {}], "runs[0].invocations: 要素が1つではありません"],
+    ["指摘の位置が2つある", [[...RESULT, "locations", 1], {}], "runs[0].results[0].locations: 要素が1つではありません"],
+    ["列の数え方がUTF-16でない", [[...RUN_AT, "columnKind"], "unicodeCodePoints"], "runs[0].columnKind: utf16CodeUnitsではありません"],
+    ["実行のguidが無い", [[...RUN_AT, "automationDetails", "guid"], DELETE], "runs[0].automationDetails.guid: 文字列ではありません"],
+    [
+      "実行のguidがUUID v4でない",
+      [[...RUN_AT, "automationDetails", "guid"], "5f0c6f1e-8d2b-1c3a-9e7d-1a2b3c4d5e6f"],
+      "runs[0].automationDetails.guid: 小文字の16進数のUUID v4(8-4-4-4-12の形で、3つ目の区切りが4で始まるもの)ではありません"
+    ],
+    [
+      "終了が開始より前",
+      [["runs", 0, "invocations", 0, "endTimeUtc"], "2000-01-01T00:00:00.000Z"],
+      "runs[0].invocations[0].endTimeUtc: 開始の時刻(startTimeUtc)より前です"
+    ],
+    [
+      "httpでもhttpsでもないinformationUri",
+      [["runs", 0, "tool", "driver", "informationUri"], "file:///tool"],
+      "runs[0].tool.driver.informationUri: httpかhttpsのURIではありません(file:///tool)"
+    ],
+    [
+      "httpsで終わる別のスキームのhelpUri",
+      [[...RULE, "helpUri"], "xhttps://example.com"],
+      "runs[0].tool.driver.rules[0].helpUri: httpかhttpsのURIではありません(xhttps://example.com)"
+    ],
+    [
+      "httpでもhttpsでもないhelpUri",
+      [[...RULE, "helpUri"], "javascript:alert(1)"],
+      "runs[0].tool.driver.rules[0].helpUri: httpかhttpsのURIではありません(javascript:alert(1))"
+    ]
+  ] as const)("%sSARIFを拒む", (_name, edit, reason) => {
+    expect(editedAll(sampleRun, [edit])).toStrictEqual({ ok: false, reason })
+  })
+
+  it("観点のIDが空か、前の観点と同じ実行を拒む", () => {
+    const RULES: ReadonlyArray<Key> = ["runs", 0, "tool", "driver", "rules"]
+    expect([edited(twoRules, [...RULES, 0, "id"], ""), edited(twoRules, [...RULES, 1, "id"], "naming")]).toStrictEqual([
+      { ok: false, reason: "runs[0].tool.driver.rules[0].id: 観点のidが空です" },
+      { ok: false, reason: "runs[0].tool.driver.rules[1].id: 前の観点と同じidです(naming)" }
+    ])
+  })
+})
+
+describe("parseSarifのReviewdeskプロファイルで読む形", () => {
+  it("httpのURIを受け付ける", () => {
+    const parsed = editedAll(sampleRun, [
+      [["runs", 0, "tool", "driver", "informationUri"], "http://example.com/tool"],
+      [[...RULE, "helpUri"], "http://example.com/rules/naming"]
+    ])
+
+    assert(parsed.ok)
+    expect([parsed.run.tool.informationUri, parsed.run.rules[0]?.helpUri]).toStrictEqual([
+      "http://example.com/tool",
+      "http://example.com/rules/naming"
+    ])
+  })
+
+  it("誤りが2つ以上あれば、1行に1つずつ挙げる", () => {
+    expect(
+      editedAll(twoRules, [
+        [["runs", 0, "tool", "driver", "informationUri"], "ftp://example.com"],
+        [["runs", 0, "tool", "driver", "rules", 1, "id"], "naming"]
+      ])
+    ).toStrictEqual({
+      ok: false,
+      reason: [
+        "runs[0].tool.driver.informationUri: httpかhttpsのURIではありません(ftp://example.com)",
+        "runs[0].tool.driver.rules[1].id: 前の観点と同じidです(naming)"
+      ].join("\n")
+    })
+  })
+
+  it("観点フォルダのある実行で、helpにmarkdownの無い観点は、観点の文書の無い観点として読む", () => {
+    const parsed = edited(twoRules, ["runs", 0, "tool", "driver", "rules", 0, "help"], { text: "説明" })
+    assert(parsed.ok)
+    expect(parsed.run.criteria?.documents.map((document) => document.ruleId)).toStrictEqual(["perf"])
+  })
+
+  it("観点フォルダの無い実行では、観点のIDをパスとして確かめない", () => {
+    const parsed = editedAll(twoRules, [
+      [["runs", 0, "originalUriBaseIds"], DELETE],
+      [["runs", 0, "tool", "driver", "rules", 0, "id"], "../naming"]
+    ])
+
+    assert(parsed.ok)
+    expect(parsed.run.rules.map((rule) => rule.id)).toStrictEqual(["../naming", "perf"])
+  })
+
+  it("ツールのバージョン、観点の説明、helpの無い観点を読み、観点の名前にIDを使う", () => {
+    const parsed = editedAll(sampleRun, [
+      [["runs", 0, "tool", "driver", "version"], DELETE],
+      [["runs", 0, "tool", "driver", "fullName"], DELETE],
+      [[...RULE, "shortDescription"], DELETE],
+      [[...RULE, "fullDescription"], DELETE],
+      [[...RULE, "help"], DELETE]
+    ])
+
+    assert(parsed.ok)
+    expect([parsed.run.tool, parsed.run.rules, parsed.run.rules.map(ruleLabel)]).toStrictEqual([
+      { name: "reviewdesk" },
+      [{ id: "naming", helpUri: "https://example.com/rules/naming" }],
+      ["naming"]
+    ])
+  })
+})
+
 describe("parseSarifの観点フォルダ", () => {
   const paths = toRun({ kind: "paths", successful: true, criteria: ["naming"], files: ["a.c"], findings: [] })
   const CRITERIA: ReadonlyArray<Key> = ["runs", 0, "originalUriBaseIds", "CRITERIA"]
@@ -945,24 +1161,63 @@ describe("parseSarifの観点フォルダ", () => {
 
     const parsed = parseSarif(renderSarif(paths))
     assert(parsed.ok)
-    expect([parsed.run.kind, parsed.run.criteriaFolder]).toStrictEqual(["paths", "review-criteria"])
+    expect([parsed.run.kind, parsed.run.criteria?.folder]).toStrictEqual(["paths", "review-criteria"])
   })
 
   it("観点フォルダのuriのパーセントエンコードを戻し、末尾の/を除いて読む", () => {
     const parsed = edited(paths, [...CRITERIA, "uri"], "docs/review%20criteria/")
     assert(parsed.ok)
-    expect(parsed.run.criteriaFolder).toBe("docs/review criteria")
+    expect(parsed.run.criteria?.folder).toBe("docs/review criteria")
+  })
+
+  it("終えていない観点の知らせの無い実行は、すべての観点を終えた実行として読む", () => {
+    const parsed = edited(paths, ["runs", 0, "invocations", 0, "toolExecutionNotifications"], DELETE)
+    assert(parsed.ok)
+    expect(parsed.run.criteria?.unfinished).toStrictEqual([])
+  })
+
+  it("rulesに無い観点の、終えていない観点の知らせを拒む", () => {
+    const unfinished = toRun({ kind: "paths", successful: false, criteria: ["naming"], files: ["a.c"], findings: [] })
+
+    expect(
+      editedAll(unfinished, [
+        [[...NOTIFICATION, "associatedRule", "index"], DELETE],
+        [[...NOTIFICATION, "associatedRule", "id"], "perf"]
+      ])
+    ).toStrictEqual({
+      ok: false,
+      reason: `${jsonPath([...NOTIFICATION, "associatedRule", "id"])}: tool.driver.rulesにありません(perf)`
+    })
+
+    const brokenIndex = edited(unfinished, [...NOTIFICATION, "associatedRule", "index"], "x")
+    assert(!brokenIndex.ok)
+    expect(brokenIndex.reason.startsWith(`${jsonPath([...NOTIFICATION, "associatedRule", "index"])}: `)).toBe(true)
+  })
+
+  it("CRITERIAの無い実行を、観点の文書の無い実行として読み、観点をrulesから読む", () => {
+    const parsed = edited(paths, CRITERIA, DELETE)
+    assert(parsed.ok)
+    expect([parsed.run.criteria, parsed.run.rules.map((rule) => rule.id)]).toStrictEqual([undefined, ["naming"]])
+  })
+
+  it("CRITERIAの無い実行で、終えていない観点の知らせを拒む", () => {
+    const unfinished = toRun({ kind: "paths", successful: false, criteria: ["naming"], files: ["a.c"], findings: [] })
+    expect(edited(unfinished, CRITERIA, DELETE)).toStrictEqual({
+      ok: false,
+      reason:
+        "runs[0].invocations[0].toolExecutionNotifications: originalUriBaseIds.CRITERIAの無い実行に、終えていない観点の知らせがあります"
+    })
   })
 
   it.each([
-    [CRITERIA, DELETE, "runs[0].originalUriBaseIds.CRITERIA: オブジェクトではありません"],
+    [CRITERIA, "x", "runs[0].originalUriBaseIds.CRITERIA: オブジェクトではありません"],
     [[...CRITERIA, "uri"], DELETE, "runs[0].originalUriBaseIds.CRITERIA.uri: 文字列ではありません"],
     [
       [...CRITERIA, "uri"],
       "../criteria/",
       "runs[0].originalUriBaseIds.CRITERIA.uri: ワークスペースの中のフォルダを指す相対パスではありません(../criteria)"
     ]
-  ] as const)("観点フォルダが無いか、ワークスペースの外を指す実行を拒む(%j)", (path, replacement, reason) => {
+  ] as const)("観点フォルダが壊れているか、ワークスペースの外を指す実行を拒む(%j)", (path, replacement, reason) => {
     expect(edited(paths, path, replacement)).toStrictEqual({ ok: false, reason })
   })
 })
@@ -1014,9 +1269,9 @@ const brokenReply: ReadonlyArray<readonly [ReadonlyArray<Key>, unknown]> = [
   [[...RESULT, "properties", "reviewRun", "replies", 0, "timeUtc"], "2026-12-12 01:00:00"],
   [[...RESULT, "properties", "reviewRun", "replies", 0, "author", "kind"], "bot"],
   [[...RESULT, "properties", "reviewRun", "replies", 0, "message"], DELETE],
-  [[...RESULT, "suppressions", 0, "kind"], "inSource"],
-  [[...RESULT, "suppressions", 0, "status"], "underReview"],
-  [[...RESULT, "suppressions", 0, "justification"], DELETE]
+  [[...RESULT, "suppressions", 0, "justification"], DELETE],
+  [[...RESULT, "properties", "reviewRun", "replies", 0, "id"], 1],
+  [[...RESULT, "properties", "reviewRun", "replies", 0, "id"], "x"]
 ]
 
 describe("parseSarifの返信の誤りの場所", () => {
@@ -1030,6 +1285,35 @@ describe("parseSarifの返信の誤りの場所", () => {
   )
 
   const REPLY_AT = "runs[0].results[0].properties.reviewRun.replies[0]"
+
+  it.each([
+    [[...RESULT, "suppressions", 0, "kind"], "inSource"],
+    [[...RESULT, "suppressions", 0, "status"], "underReview"]
+  ] as const)("予定なしとしてクローズした指摘で、Reviewdeskの抑制が無ければ拒む(%j)", (path, replacement) => {
+    expect(edited(REPLIED, path, replacement)).toStrictEqual({
+      ok: false,
+      reason: "runs[0].results[0].suppressions: 最後に予定なしとしてクローズした返信の理由と一致する抑制要素が1件ではありません"
+    })
+  })
+
+  it("suppressionsの無い指摘を、抑制の無い指摘として読む", () => {
+    const parsed = edited(sampleRun, [...RESULT, "suppressions"], DELETE)
+    assert(parsed.ok)
+    expect(parsed.run.findings[0]?.replies).toStrictEqual([])
+  })
+
+  it("Reviewdeskが管理しない抑制は、返信の無い指摘にあっても読む", () => {
+    const parsed = parseEdited([...RESULT, "suppressions"], [{ kind: "inSource", status: "accepted" }])
+    assert(parsed.ok)
+    expect(parsed.run.findings[0]?.replies).toStrictEqual([])
+  })
+
+  it("Reviewdeskの抑制が、予定なしとしてクローズしていない指摘にあれば拒む", () => {
+    expect(parseEdited([...RESULT, "suppressions"], [{ kind: "external", status: "accepted", justification: "x" }])).toStrictEqual({
+      ok: false,
+      reason: "runs[0].results[0].suppressions: 予定なしとしてクローズしていない指摘に抑制があります"
+    })
+  })
 
   it.each([
     [
@@ -1058,6 +1342,33 @@ describe("parseSarifの返信の誤りの場所", () => {
     ]
   ] as const)("%sを持つ実行を拒む", (_name, path, replacement, reason) => {
     expect(edited(REPLIED, path, replacement)).toStrictEqual({ ok: false, reason })
+  })
+})
+
+describe("parseSarifの返信のidと履歴", () => {
+  it("同じ指摘に同じidの返信が2つある実行を拒む", () => {
+    const twice = toRun({
+      kind: "paths",
+      successful: true,
+      criteria: ["naming"],
+      files: ["src/app/main.c"],
+      findings: [
+        {
+          ...finding(0),
+          replies: [
+            { agent: false, text: "a", state: undefined },
+            { agent: false, text: "b", state: undefined }
+          ]
+        }
+      ]
+    })
+
+    const REPLIES: ReadonlyArray<Key> = [...RESULT, "properties", "reviewRun", "replies"]
+
+    expect(edited(twice, [...REPLIES, 1, "id"], twice.findings[0]?.replies[0]?.id)).toStrictEqual({
+      ok: false,
+      reason: "runs[0].results[0].properties.reviewRun.replies[1].id: 前の返信と同じidです"
+    })
   })
 
   it("取り込みで並んだ、同じ状態への返信の続く履歴は読む", () => {
@@ -1088,13 +1399,13 @@ describe("parseSarifの誤りの場所", () => {
     [["runs"], DELETE],
     [["runs", 0, "tool", "driver"], "x"],
     [["runs", 0, "tool", "driver", "name"], DELETE],
-    [["runs", 0, "tool", "driver", "version"], DELETE],
+    [["runs", 0, "tool", "driver", "version"], 1],
     [[...RULE, "id"], DELETE],
-    [[...RULE, "shortDescription"], DELETE],
-    [[...RULE, "fullDescription"], DELETE],
+    [[...RULE, "shortDescription"], "x"],
+    [[...RULE, "fullDescription"], "x"],
     [[...RULE, "helpUri"], 1],
-    [[...RULE, "help"], DELETE],
-    [[...RULE, "help", "markdown"], DELETE],
+    [[...RULE, "help"], "x"],
+    [[...RULE, "help", "markdown"], 1],
     [["runs", 0, "invocations"], "x"],
     [["runs", 0, "invocations", 0], "x"],
     [["runs", 0, "invocations", 0, "startTimeUtc"], DELETE],
@@ -1102,7 +1413,7 @@ describe("parseSarifの誤りの場所", () => {
     [["runs", 0, "invocations", 0, "startTimeUtc"], "2026-12-13 07:35:03"],
     [["runs", 0, "invocations", 0, "endTimeUtc"], "2026-12-13T16:35:03+09:00"],
     [["runs", 0, "invocations", 0, "executionSuccessful"], "yes"],
-    [["runs", 0, "invocations", 0, "toolExecutionNotifications"], DELETE],
+    [["runs", 0, "invocations", 0, "toolExecutionNotifications"], "x"],
     [[...ARTIFACT, "location"], "x"],
     [[...ARTIFACT, "location", "uriBaseId"], 1],
     [[...ARTIFACT, "location", "uri"], DELETE],
@@ -1119,7 +1430,14 @@ describe("parseSarifの誤りの場所", () => {
     [[...LOCATION, "region", "endLine"], "9"],
     [[...LOCATION, "region", "endColumn"], "9"],
     [[...RESULT, "guid"], DELETE],
-    [[...RESULT, "suppressions"], DELETE]
+    [[...RESULT, "suppressions"], "x"],
+    [[...LOCATION, "artifactLocation", "uri"], "%zz"],
+    [[...RESULT, "ruleIndex"], "x"],
+    [["runs", 0, "tool", "driver", "informationUri"], 1],
+    [[...LOCATION, "artifactLocation", "uri"], 1],
+    [[...LOCATION, "artifactLocation", "uriBaseId"], 1],
+    [["properties"], DELETE],
+    [["properties", "reviewRun"], DELETE]
   ]
 
   it.each(broken.map(([path, replacement]) => [jsonPath(path), path, replacement] as const))(
@@ -1135,10 +1453,15 @@ describe("parseSarifの誤りの場所", () => {
     const run = toRun({ kind: "paths", successful: false, criteria: ["naming"], files: ["a.c"], findings: [] })
     expect([
       edited(run, [...NOTIFICATION, "associatedRule"], "x"),
-      edited(run, [...NOTIFICATION, "associatedRule", "id"], "")
+      edited(run, [...NOTIFICATION, "associatedRule", "id"], ""),
+      edited(run, [...NOTIFICATION, "associatedRule", "index"], 5)
     ]).toStrictEqual([
       { ok: false, reason: "runs[0].invocations[0].toolExecutionNotifications[0].associatedRule: オブジェクトではありません" },
-      { ok: false, reason: "runs[0].invocations[0].toolExecutionNotifications[0].associatedRule.id: 空の文字列です" }
+      { ok: false, reason: "runs[0].invocations[0].toolExecutionNotifications[0].associatedRule.id: 空の文字列です" },
+      {
+        ok: false,
+        reason: "runs[0].invocations[0].toolExecutionNotifications[0].associatedRule.index: tool.driver.rulesのnamingを指していません"
+      }
     ])
   })
 

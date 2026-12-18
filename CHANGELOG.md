@@ -45,6 +45,7 @@
 - VS Codeでフォルダを開いていない時は、「レビュー履歴」ビューに「フォルダを開く」ボタンを出す。設定`swarmReview.historyFolder`がワークスペースフォルダの中の相対パスでない時は、既定のフォルダを使うことをビューに出す([#88](https://github.com/kkun84/swarm-review/pull/88))
 - 「レビュー履歴」の実行の行を右クリックしたメニューからも、「エクスプローラーで表示」と「レビューを削除」を選べる([#88](https://github.com/kkun84/swarm-review/pull/88))
 - 失敗の通知のうち、詳細がログにあるものに「ログを表示」のボタンを付ける([#89](https://github.com/kkun84/swarm-review/pull/89))
+- 観点フォルダ(`originalUriBaseIds.CRITERIA`)の無い結果ファイルも開き、指摘の表示、絞り込み、返信、表の書き出しをする。観点を開くボタンと、観点ごとに終えたかの表示は出さない。観点の短い説明が無ければ、観点のIDで示す([#114](https://github.com/kkun84/reviewdesk/pull/114))
 
 ### Changed
 
@@ -70,6 +71,10 @@
 - **Breaking:** 書き出しスクリプトの`reply`の出力の`reply`と、`findings`の出力の`replies`を、結果ファイルと同じ返信の形(`timeUtc`、`author`、`message.text`、`state`)にする([#105](https://github.com/kkun84/swarm-review/pull/105))
 - 画面の文言を、「現在のファイルを開く」「修正案を適用」「要対応の指摘」「指摘があるファイル」のように、自然な日本語に直す。返信欄とレビュー中断の案内、スクリプトのエラーメッセージも、言い回しと表記(ブラウザ、エディタ、ビューア)を揃える([#107](https://github.com/kkun84/swarm-review/pull/107))
 - 返信欄の案内、クリップボードを読み込めなかった時の知らせ、Review Boardに投稿できない時のエラーなどの言い回しを、自然な日本語に直す([#111](https://github.com/kkun84/swarm-review/pull/111))
+- **Breaking:** 結果ファイルの形を版2にする。結果ファイルに形の版(`properties.reviewRun.formatVersion`)と実行のID(`automationDetails.guid`)を、返信にID(`id`)を書く。前の形の結果ファイルと、読めない版の結果ファイルは開かず、書き換えない([#114](https://github.com/kkun84/reviewdesk/pull/114))
+- **Breaking:** 指摘の位置がレビュー時点のファイルの外にあると、`finish`が誤りとして挙げ、そのような結果ファイルは開かない。前はファイルの先頭行に「位置がファイルの外」と添えて出した([#114](https://github.com/kkun84/reviewdesk/pull/114))
+- Reviewdeskの形に合わない修正案は、実行全体を開かないのではなく、修正案の無い指摘として出し、返信しても結果ファイルから消さない([#114](https://github.com/kkun84/reviewdesk/pull/114))
+- 返信の時刻が、その指摘の最後の返信の時刻より前の時は、返信を書かずに理由を出す([#114](https://github.com/kkun84/reviewdesk/pull/114))
 
 ### Fixed
 
@@ -82,5 +87,7 @@
 - HTMLのビューアで、レビュー結果を読み込んだ後と、貼り付ける画面に戻った後に、キーボードのフォーカスがページの先頭に戻るのを直す([#87](https://github.com/kkun84/swarm-review/pull/87))
 - HTMLのビューアで、コードの文字がWindowsでビットマップの書体になるのを直す([#87](https://github.com/kkun84/swarm-review/pull/87))
 - 書き出しスクリプトの`reply`で、空白だけの文の返信と、空白だけの理由で予定なしとしてクローズする返信を書けたのを直す([#105](https://github.com/kkun84/swarm-review/pull/105))
+- 返信と返信の取り込みが続いた時に、先に書いた返信が消えることがある不具合を直す。同じ結果ファイルへの書き込みを1つずつ行い、書く直前に読み直して合わせる([#114](https://github.com/kkun84/reviewdesk/pull/114))
+- 返信を書く時と取り込む時に、他のツールが書いた抑制(`suppressions`)と、返信の知らない項目を消してしまう不具合を直す([#114](https://github.com/kkun84/reviewdesk/pull/114))
 
 [Unreleased]: https://github.com/kkun84/reviewdesk/commits/main/

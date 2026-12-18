@@ -1,5 +1,5 @@
 import { assert, describe, expect, it } from "vitest"
-import { fixOutsideSnapshot, outsideChangedLines, parseFindings } from "./findings.ts"
+import { outsideChangedLines, outsideSnapshot, parseFindings } from "./findings.ts"
 import type { Manifest } from "./manifest.ts"
 
 const criterion = { id: "naming", shortDescription: "命名", snapshot: "criteria/naming.md", findings: "findings/naming.jsonl" }
@@ -35,7 +35,7 @@ describe("parseFindings", () => {
       ok: true,
       findings: [
         {
-          criterionId: "naming",
+          ruleId: "naming",
           level: "warning",
           message: "m",
           location: { side: undefined, path: "src/b.c" },
@@ -93,24 +93,36 @@ describe("parseFindingsの修正案", () => {
   })
 })
 
-const fixed = (region: Readonly<Record<string, number>>, fixLines: ReadonlyArray<string>) => {
-  const parsed = parse(paths, [{ file: "a.c", message: "m", fix: { description: "d", lines: fixLines }, ...region }])
+const outside = (region: Readonly<Record<string, number>>, fixLines?: ReadonlyArray<string>) => {
+  const fix = fixLines === undefined ? {} : { fix: { description: "d", lines: fixLines } }
+  const parsed = parse(paths, [{ file: "a.c", message: "m", ...fix, ...region }])
   assert(parsed.ok)
 
-  return parsed.findings.flatMap((finding) => fixOutsideSnapshot(finding, "a\nb\n"))
+  return parsed.findings.flatMap((finding) => outsideSnapshot(finding, "a\nb\n"))
 }
 
-describe("fixOutsideSnapshot", () => {
-  it("スナップショットにある行の修正案は通し、無い行の修正案は拒む", () => {
-    expect(fixed({ startLine: 2 }, [])).toStrictEqual([])
-    expect(fixed({ startLine: 3, endLine: 4 }, ["x"])).toStrictEqual([
-      "findings/naming.jsonl: 1行目: a.cに3〜4行目がないので、修正案で置き換えられません"
+describe("outsideSnapshot", () => {
+  it("スナップショットの中の位置と修正案は通す", () => {
+    expect(outside({ startLine: 2 })).toStrictEqual([])
+    expect(outside({ startLine: 2 }, [])).toStrictEqual([])
+    expect(outside({ startLine: 1, startColumn: 1, endColumn: 2 })).toStrictEqual([])
+  })
+
+  it("スナップショットに無い行や列を指す指摘は、修正案の有無によらず拒む", () => {
+    expect([
+      outside({ startLine: 4 }),
+      outside({ startLine: 1, startColumn: 3 }),
+      outside({ startLine: 4, endLine: 5 }, ["x"])
+    ]).toStrictEqual([
+      ["findings/naming.jsonl: 1行目: a.cに、指摘の位置(4行目)がありません。行と列は、ファイルの行数と各行の長さの中に収めてください"],
+      ["findings/naming.jsonl: 1行目: a.cに、指摘の位置(1行目)がありません。行と列は、ファイルの行数と各行の長さの中に収めてください"],
+      ["findings/naming.jsonl: 1行目: a.cに、指摘の位置(4〜5行目)がありません。行と列は、ファイルの行数と各行の長さの中に収めてください"]
     ])
   })
 
-  it("終わりの行がとても大きい範囲の修正案も、行を並べずに拒む", () => {
-    expect(fixed({ startLine: 2, endLine: 4_294_967_297 }, ["x"])).toStrictEqual([
-      "findings/naming.jsonl: 1行目: a.cに2〜4294967297行目がないので、修正案で置き換えられません"
+  it("終わりの行がとても大きい範囲も、行を並べずに拒む", () => {
+    expect(outside({ startLine: 2, endLine: 4_294_967_297 }, ["x"])).toStrictEqual([
+      "findings/naming.jsonl: 1行目: a.cに、指摘の位置(2〜4294967297行目)がありません。行と列は、ファイルの行数と各行の長さの中に収めてください"
     ])
   })
 })
@@ -167,7 +179,7 @@ describe("parseFindingsの行", () => {
 describe("outsideChangedLines", () => {
   const changed = new Map([["a.c", [3, 4, 5]]])
 
-  const outside = (region: Readonly<Record<string, number>>) => {
+  const outsideOf = (region: Readonly<Record<string, number>>) => {
     const parsed = parse(diff, [{ file: "a.c", message: "m", ...region }])
     assert(parsed.ok)
 
@@ -175,23 +187,23 @@ describe("outsideChangedLines", () => {
   }
 
   it("範囲の行が全て変更された行なら通し、次の行の1列目で終わる範囲は前の行までとみなす", () => {
-    expect([outside({ startLine: 3, endLine: 5 }), outside({ startLine: 4, endLine: 6, endColumn: 1 })]).toStrictEqual([[], []])
+    expect([outsideOf({ startLine: 3, endLine: 5 }), outsideOf({ startLine: 4, endLine: 6, endColumn: 1 })]).toStrictEqual([[], []])
   })
 
   it("範囲の一部だけが変更された行なら、外の行を続く行ごとにまとめて挙げる", () => {
-    expect(outside({ startLine: 1, endLine: 7 })).toStrictEqual([
+    expect(outsideOf({ startLine: 1, endLine: 7 })).toStrictEqual([
       "findings/naming.jsonl: 1行目: a.cの1〜2、6〜7行目は変更された行ではありません。a.cで変更された行は3〜5行目です"
     ])
   })
 
   it("終わりの行がとても大きい範囲も、外の行を範囲で挙げる", () => {
-    expect(outside({ startLine: 4, endLine: 4_294_967_297 })).toStrictEqual([
+    expect(outsideOf({ startLine: 4, endLine: 4_294_967_297 })).toStrictEqual([
       "findings/naming.jsonl: 1行目: a.cの6〜4294967297行目は変更された行ではありません。a.cで変更された行は3〜5行目です"
     ])
   })
 
   it("1行の範囲は、終わりの列が1でもその行を見る", () => {
-    expect(outside({ startLine: 2, endLine: 2, endColumn: 1 })).toStrictEqual([
+    expect(outsideOf({ startLine: 2, endLine: 2, endColumn: 1 })).toStrictEqual([
       "findings/naming.jsonl: 1行目: a.cの2行目は変更された行ではありません。a.cで変更された行は3〜5行目です"
     ])
   })

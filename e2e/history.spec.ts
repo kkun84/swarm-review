@@ -200,7 +200,7 @@ test.describe("クローズした指摘", () => {
       path.endsWith(".sarif")
         ? text.replace(
             '"suppressions": []',
-            '"suppressions": [], "properties": { "reviewRun": { "replies": [{ "timeUtc": "2026-12-12T01:00:00.000Z", "author": { "name": "suzuki", "kind": "person" }, "message": { "text": "名前を直した。" }, "state": "completed" }] } }'
+            '"suppressions": [], "properties": { "reviewRun": { "replies": [{ "id": "2a1f0c3e-5b6d-4e7f-8a9b-0c1d2e3f4a5b", "timeUtc": "2026-12-12T01:00:00.000Z", "author": { "name": "suzuki", "kind": "person" }, "message": { "text": "名前を直した。" }, "state": "completed" }] } }'
           )
         : text
     ])

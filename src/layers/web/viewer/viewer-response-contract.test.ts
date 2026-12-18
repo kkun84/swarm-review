@@ -17,6 +17,8 @@ import { canRespondTo, isLoaded, load, respond, type Loaded } from "./viewer-mod
 const guid = findingGuid(0)
 const time = "2026-12-13T01:00:00.000Z"
 
+const REPLY_ID = "00000400-0000-4000-8000-000000000000"
+
 const personCases = <C extends ResponseCase>(cases: ReadonlyArray<C>): ReadonlyArray<C> =>
   cases.filter((responseCase) => responseCase.kind === "person")
 
@@ -41,13 +43,13 @@ describe("Viewerのモデルと指摘への対応の許可の表", () => {
     const before = drafted(responseCase)
 
     expect(canRespondTo(before, guid, responseCase.action)).toBe(true)
-    expect(stateIn(respond(before, guid, responseCase.action, time))).toBe(stateAfter(responseCase))
+    expect(stateIn(respond(before, guid, responseCase.action, { id: REPLY_ID, time }))).toBe(stateAfter(responseCase))
   })
 
   it.each(labeled(personCases(REFUSED_CASES)))("%sは、許されないので何も変えない", (_label, responseCase) => {
     const before = drafted(responseCase)
 
     expect(canRespondTo(before, guid, responseCase.action)).toBe(false)
-    expect(respond(before, guid, responseCase.action, time)).toBe(before)
+    expect(respond(before, guid, responseCase.action, { id: REPLY_ID, time })).toBe(before)
   })
 })

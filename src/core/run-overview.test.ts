@@ -57,7 +57,9 @@ describe("runOverview", () => {
     ).toBeUndefined()
     expect(runOverview({ ...sampleRun, startTime: "not a time" }).duration).toBeUndefined()
   })
+})
 
+describe("runOverviewの件数", () => {
   it("重大度ごとと観点ごとに指摘を数え、観点を終えたかを添える", () => {
     const run = toRun({
       kind: "paths",
@@ -70,11 +72,33 @@ describe("runOverview", () => {
     const overview = runOverview(run)
 
     expect(overview.levels).toStrictEqual({ error: 1, warning: 2, note: 1 })
-    expect(overview.criteria).toStrictEqual([
+    expect(overview.rules).toStrictEqual([
       { id: "naming", title: "観点 naming", findings: 3, completed: false },
       { id: "perf", title: "観点 perf", findings: 1, completed: true }
     ])
+    expect(overview.hasCriteria).toBe(true)
     expect(overview.successful).toBe(false)
+  })
+
+  it("観点ファイルの無い実行では、観点ごとに数えるが、観点を終えたかは添えず、短い説明の無い観点はidで示す", () => {
+    const run = toRun({
+      kind: "paths",
+      successful: true,
+      withCriteria: false,
+      criteria: ["naming", "perf"],
+      files: ["src/a.c"],
+      findings: [finding(1, 0, "warning")]
+    })
+
+    const overview = runOverview(run)
+
+    expect([overview.hasCriteria, overview.rules]).toStrictEqual([
+      false,
+      [
+        { id: "naming", title: "観点 naming", findings: 0 },
+        { id: "perf", title: "perf", findings: 1 }
+      ]
+    ])
   })
 
   it("差分のレビューでは、比べた2つの状態と、指摘のあるファイルを変更の種類とともに挙げる", () => {

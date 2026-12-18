@@ -33,6 +33,7 @@ describe("json-reader", () => {
     expect(failure(index(-1, "a"))).toBe("a: 0以上の整数ではありません")
     expect(failure(index("0", "a"))).toBe("a: 0以上の整数ではありません")
     expect(failure(oneOf("x", ["a", "b"], "k"))).toBe("k: a、bのどれでもありません")
+    expect(failure(oneOf("x", ["a"], "k"))).toBe("k: aではありません")
   })
 
   it("日時はSARIFの日時の形(UTCのISO 8601)だけを受け取る", () => {

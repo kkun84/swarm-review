@@ -47,6 +47,7 @@ export const loadResultUri = (uri: vscode.Uri, cache?: RunCache, publish = false
 
           return parsed.ok ? { status: "complete", run: parsed.run } : { status: "invalid", reason: parsed.reason }
         }),
+        Effect.catchTag("InvalidResultFile", (error) => Effect.succeed<ParsedRun>({ status: "invalid", reason: error.detail })),
         Effect.tap((parsed) =>
           Effect.sync(() => {
             if (cache !== undefined && version !== undefined && stamp !== null) {

@@ -1,19 +1,21 @@
 import {
+  ruleLabel,
   type DiffBaseline,
   type DiffState,
   type DiffStatus,
   type Level,
   type ReviewKind,
   type ReviewRun,
-  type Target
+  type Target,
+  type Tool
 } from "./review-run.ts"
 import { filesWithFindings, subjectLabel, type FileFindings } from "./run-view.ts"
 
-interface CriterionOverview {
+interface RuleOverview {
   readonly id: string
   readonly title: string
   readonly findings: number
-  readonly completed: boolean
+  readonly completed?: boolean
 }
 
 export interface Duration {
@@ -42,7 +44,7 @@ export interface RunOverview {
   readonly kind: ReviewKind
   readonly subject: string
   readonly successful: boolean
-  readonly tool: { readonly name: string; readonly version: string }
+  readonly tool: Tool
   readonly startTime: string
   readonly endTime: string
   readonly duration: Duration | undefined
@@ -51,7 +53,8 @@ export interface RunOverview {
   readonly files: ReadonlyArray<FileFindings>
   readonly reviewed: ReadonlyArray<ReviewedFile>
   readonly unreviewed: ReadonlyArray<number>
-  readonly criteria: ReadonlyArray<CriterionOverview>
+  readonly rules: ReadonlyArray<RuleOverview>
+  readonly hasCriteria: boolean
   readonly scope: ScopeOverview
 }
 
@@ -75,14 +78,14 @@ const durationOf = (startTime: string, endTime: string): Duration | undefined =>
 
 const findingStats = (run: ReviewRun) => {
   const levels = { error: 0, warning: 0, note: 0 }
-  const byCriterion = new Map<string, number>()
+  const byRule = new Map<string, number>()
 
   for (const finding of run.findings) {
     levels[finding.level] += 1
-    byCriterion.set(finding.criterionId, (byCriterion.get(finding.criterionId) ?? 0) + 1)
+    byRule.set(finding.ruleId, (byRule.get(finding.ruleId) ?? 0) + 1)
   }
 
-  return { levels, byCriterion }
+  return { levels, byRule }
 }
 
 const scopeOf = (run: ReviewRun): ScopeOverview =>
@@ -126,8 +129,19 @@ const reviewedFiles = (run: ReviewRun, files: ReadonlyArray<FileFindings>): Read
   })
 }
 
+const rulesOf = (run: ReviewRun, byRule: ReadonlyMap<string, number>): ReadonlyArray<RuleOverview> => {
+  const unfinished = new Set(run.criteria?.unfinished)
+
+  return run.rules.map((rule) => ({
+    id: rule.id,
+    title: ruleLabel(rule),
+    findings: byRule.get(rule.id) ?? 0,
+    ...(run.criteria === undefined ? {} : { completed: !unfinished.has(rule.id) })
+  }))
+}
+
 const summary = (run: ReviewRun) => {
-  const { levels, byCriterion } = findingStats(run)
+  const { levels, byRule } = findingStats(run)
 
   return {
     kind: run.kind,
@@ -139,12 +153,8 @@ const summary = (run: ReviewRun) => {
     duration: durationOf(run.startTime, run.endTime),
     findings: run.findings.length,
     levels,
-    criteria: run.criteria.map((criterion) => ({
-      id: criterion.id,
-      title: criterion.shortDescription,
-      findings: byCriterion.get(criterion.id) ?? 0,
-      completed: criterion.completed
-    })),
+    rules: rulesOf(run, byRule),
+    hasCriteria: run.criteria !== undefined,
     scope: scopeOf(run)
   }
 }

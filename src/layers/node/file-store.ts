@@ -81,6 +81,7 @@ export const nodeFileStoreLayer = (root: string): Layer.Layer<FileStore | Entrop
 
   return Layer.mergeAll(
     Layer.succeed(FileStore, {
+      locate: resolve,
       read: (path) => attempt(path, (absolute) => readFile(absolute)),
       write: (path, data) =>
         attempt(path, async (absolute) => {

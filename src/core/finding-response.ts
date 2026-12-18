@@ -1,5 +1,6 @@
-import { Result } from "effect"
+import { Order, Result } from "effect"
 import { isUtcDateTime, UTC_DATE_TIME_EXPECTED } from "./json-reader.ts"
+import { isUuidV4, UUID_V4_EXPECTED } from "./uuid.ts"
 
 export const FINDING_STATES = ["open", "completed", "not_planned"] as const
 
@@ -21,6 +22,10 @@ type UtcTime = Branded<string, "UtcTime">
 
 type NonEmptyText = Branded<string, "NonEmptyText">
 
+type ReplyId = Branded<string, "ReplyId">
+
+const isReplyId = (text: string): text is ReplyId => isUuidV4(text)
+
 const isUtcTime = (text: string): text is UtcTime => isUtcDateTime(text)
 
 const isNonEmptyText = (text: string): text is NonEmptyText => text.trim() !== ""
@@ -38,6 +43,7 @@ interface AgentAuthor {
 type ReplyAuthor = PersonAuthor | AgentAuthor
 
 interface Written {
+  readonly id: ReplyId
   readonly time: UtcTime
 }
 
@@ -97,10 +103,20 @@ export const replyText = (reply: Reply): string => (reply.action === "dismiss" ?
 
 export const replyState = (reply: Reply): FindingState | undefined => ACTION_STATES[reply.action]
 
+export const replyId = (reply: Reply): string => reply.id
+
+const BY_TIME_AND_ID: Order.Order<Reply> = Order.combine(
+  Order.mapInput(Order.Number, (reply: Reply) => Date.parse(reply.time)),
+  Order.mapInput(Order.String, (reply: Reply) => reply.id)
+)
+
+export const sortReplies = (replies: ReadonlyArray<Reply>): ReadonlyArray<Reply> => replies.toSorted(BY_TIME_AND_ID)
+
 export const actionOfState = (state: FindingState | undefined): ResponseActionKind =>
   RESPONSE_ACTION_KINDS.find((action) => ACTION_STATES[action] === state) ?? "comment"
 
 export type ReplyValidationError =
+  | { readonly kind: "InvalidId"; readonly id: string }
   | { readonly kind: "InvalidTime"; readonly time: string }
   | { readonly kind: "EmptyAuthor" }
   | { readonly kind: "AgentCannotDismiss" }
@@ -112,7 +128,13 @@ interface InvalidTransition {
   readonly action: ResponseActionKind
 }
 
-export type ResponseError = ReplyValidationError | InvalidTransition
+interface BeforeLastReply {
+  readonly kind: "BeforeLastReply"
+  readonly time: string
+  readonly last: string
+}
+
+export type ResponseError = ReplyValidationError | InvalidTransition | BeforeLastReply
 
 export interface AuthorInput {
   readonly name: string
@@ -126,25 +148,33 @@ export interface ResponseInput {
 }
 
 export interface ReplyInput extends ResponseInput {
+  readonly id: string
   readonly time: string
 }
 
-type Stamp = (time: UtcTime) => Reply
+interface Stamped {
+  readonly id: ReplyId
+  readonly time: UtcTime
+}
+
+type Stamp = (stamped: Stamped) => Reply
 
 const authorOf = (input: AuthorInput): Result.Result<ReplyAuthor, ReplyValidationError> =>
   isNonEmptyText(input.name) ? Result.succeed({ kind: input.kind, name: input.name }) : Result.fail({ kind: "EmptyAuthor" })
 
 const contentOf = (author: ReplyAuthor, action: ResponseActionKind, text: string): Result.Result<Stamp, ReplyValidationError> => {
-  if (action === "complete" || action === "reopen") return Result.succeed((time) => ({ action, time, author, text }))
+  if (action === "complete" || action === "reopen") return Result.succeed((stamped) => ({ action, ...stamped, author, text }))
 
   if (action === "comment") {
-    return isNonEmptyText(text) ? Result.succeed((time) => ({ action, time, author, text })) : Result.fail({ kind: "EmptyText", action })
+    return isNonEmptyText(text)
+      ? Result.succeed((stamped) => ({ action, ...stamped, author, text }))
+      : Result.fail({ kind: "EmptyText", action })
   }
 
   if (author.kind === "agent") return Result.fail({ kind: "AgentCannotDismiss" })
 
   return isNonEmptyText(text)
-    ? Result.succeed((time) => ({ action, time, author, reason: text }))
+    ? Result.succeed((stamped) => ({ action, ...stamped, author, reason: text }))
     : Result.fail({ kind: "EmptyText", action })
 }
 
@@ -152,9 +182,11 @@ const draftOf = (input: ResponseInput): Result.Result<Stamp, ReplyValidationErro
   Result.flatMap(authorOf(input.author), (author) => contentOf(author, input.action, input.text))
 
 export const createReply = (input: ReplyInput): Result.Result<Reply, ReplyValidationError> => {
-  const { time } = input
+  const { id, time } = input
 
-  return isUtcTime(time) ? Result.map(draftOf(input), (stamp) => stamp(time)) : Result.fail({ kind: "InvalidTime", time })
+  if (!isReplyId(id)) return Result.fail({ kind: "InvalidId", id })
+
+  return isUtcTime(time) ? Result.map(draftOf(input), (stamp) => stamp({ id, time })) : Result.fail({ kind: "InvalidTime", time })
 }
 
 const transitionFrom = (state: FindingState, action: ResponseActionKind): Result.Result<void, InvalidTransition> =>
@@ -165,6 +197,14 @@ export const canRespond = (state: FindingState, input: ResponseInput): boolean =
 
 export const respondToFinding = (state: FindingState, input: ReplyInput): Result.Result<Reply, ResponseError> =>
   Result.flatMap(createReply(input), (reply) => Result.map(transitionFrom(state, reply.action), () => reply))
+
+export const appendReply = (replies: ReadonlyArray<Reply>, reply: Reply): Result.Result<ReadonlyArray<Reply>, BeforeLastReply> => {
+  const last = sortReplies(replies).at(-1)
+
+  return last === undefined || Date.parse(last.time) <= Date.parse(reply.time)
+    ? Result.succeed([...replies, reply])
+    : Result.fail({ kind: "BeforeLastReply", time: reply.time, last: last.time })
+}
 
 const reachable = (state: FindingState): string =>
   allowedActions(state)
@@ -178,6 +218,8 @@ const reachable = (state: FindingState): string =>
 const transitionMessage = ({ from }: InvalidTransition): string => `状態が${from}の指摘は、${reachable(from)}にだけ変えられます`
 
 export const responseErrorMessage = (error: ResponseError): string => {
+  if (error.kind === "InvalidId") return `${UUID_V4_EXPECTED}(${error.id})`
+
   if (error.kind === "InvalidTime") return `${UTC_DATE_TIME_EXPECTED}(${error.time})`
 
   if (error.kind === "EmptyAuthor") return "書いた人の名前が空です"
@@ -188,6 +230,10 @@ export const responseErrorMessage = (error: ResponseError): string => {
 
   if (error.kind === "EmptyText") {
     return error.action === "dismiss" ? "予定なしとしてクローズする理由が空です" : "状態を変えない返信の文が空です"
+  }
+
+  if (error.kind === "BeforeLastReply") {
+    return `返信の時刻(${error.time})が、この指摘の最後の返信の時刻(${error.last})より前です。時計が合っているかを確かめてください`
   }
 
   return transitionMessage(error)

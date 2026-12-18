@@ -2,7 +2,7 @@ import { differs, pass } from "@tanstack/oracles"
 import * as fc from "fast-check"
 import { describe, expect, it } from "vitest"
 import { observeOutcome, oracleProperty } from "../layers/test/oracles.ts"
-import { fitRange, rangeToRegion, regionToRange, type EditorRange } from "./position.ts"
+import { rangeToRegion, regionToRange, type EditorRange } from "./position.ts"
 
 interface RawRange {
   readonly startLine: number
@@ -73,83 +73,6 @@ oracleProperty(
       history: { constructed: "行全体" },
       corrupt: (trace, range) =>
         trace.map((entry) => (entry.checkpoint === "range" ? { ...entry, value: { ...range, endCharacter: 0 } } : entry))
-    }
-  ]
-)
-
-interface FitPlan {
-  readonly range: EditorRange
-  readonly lineLengths: ReadonlyArray<number>
-}
-
-const fitModel = ({ range, lineLengths }: FitPlan): ReturnType<typeof fitRange> => {
-  const inside = range.endLine < lineLengths.length
-
-  if (!inside) {
-    return { range: { startLine: 0, startCharacter: 0, endLine: 0, endCharacter: undefined }, outOfRange: true }
-  }
-
-  const startLength = lineLengths[range.startLine] ?? 0
-  const endLength = lineLengths[range.endLine] ?? 0
-
-  return {
-    range: {
-      ...range,
-      startCharacter: range.startCharacter > startLength ? startLength : range.startCharacter,
-      endCharacter: range.endCharacter === undefined ? undefined : range.endCharacter > endLength ? endLength : range.endCharacter
-    },
-    outOfRange: false
-  }
-}
-
-oracleProperty(
-  {
-    id: "position/fit",
-    law: {
-      statement: "文書の外を指す指摘は先頭行に置いて外れたと知らせ、文書の中の指摘は列だけを行の長さに収める",
-      authority: "docs/review-run-format.md「読み手の検証規則」の、行数を超える位置の扱い",
-      limits: "空の文書(行が0)は扱わない。VS Codeの文書は少なくとも1行あるため"
-    },
-    owns: ["src/core/position.ts#fitRange"],
-    histories: {
-      arbitrary: fc.record({ range: rawRange, lineLengths: fc.array(fc.nat(60), { minLength: 1, maxLength: 60 }) }),
-      runs: 200,
-      fixedSeeds: [3],
-      states: ["outside", "clamped", "unchanged"],
-      constructed: [
-        { name: "文書の外", enters: ["outside"], build: ({ range }) => ({ range: { ...range, lines: 1 }, lineLengths: [5] }) },
-        {
-          name: "列が行より長い",
-          enters: ["clamped"],
-          build: ({ range }) => ({ range: { ...range, startLine: 0, lines: 0, startCharacter: 9, width: 3 }, lineLengths: [3] })
-        },
-        {
-          name: "そのまま収まる",
-          enters: ["unchanged"],
-          build: () => ({ range: { startLine: 1, lines: 0, startCharacter: 2, width: 2 }, lineLengths: [10, 10] })
-        }
-      ]
-    },
-    resolve: ({ range, lineLengths }): FitPlan => ({ range: toRange(range), lineLengths }),
-    model: fitModel,
-    driver: (history, observe) => {
-      const expected = fitModel(history)
-      observe(
-        "reach",
-        expected.outOfRange ? "outside" : JSON.stringify(expected.range) === JSON.stringify(history.range) ? "unchanged" : "clamped"
-      )
-      observeOutcome(observe, "fitted", () => fitRange(history.range, history.lineLengths))
-    },
-    check: (_history, observations, expected) =>
-      differs("fitted", "fit", observations.find((entry) => entry.checkpoint === "fitted")?.value, expected) ?? pass
-  },
-  [
-    {
-      name: "外れたことを知らせない答え",
-      law: "fit",
-      history: { constructed: "文書の外" },
-      corrupt: (trace, plan) =>
-        trace.map((entry) => (entry.checkpoint === "fitted" ? { ...entry, value: { ...fitModel(plan), outOfRange: false } } : entry))
     }
   ]
 )

@@ -5,6 +5,7 @@ import { Schema } from "effect"
 import type { Locator } from "@playwright/test"
 import { expect, test } from "./fixtures.ts"
 import type { Workbench } from "./pages/workbench.ts"
+import type { Editor } from "./vscode.ts"
 import { reviewedWorkspace } from "./review-runs.ts"
 
 const WATCHER_SETTLE_MS = 1000
@@ -43,6 +44,12 @@ interface ElectronClipboard {
   readonly clipboard: { readonly readText: () => string; readonly writeText: (text: string) => void }
 }
 
+const writeClipboard = async (editor: Editor, text: string): Promise<void> => {
+  await editor.app.evaluate(({ clipboard }: ElectronClipboard, written: string) => {
+    clipboard.writeText(written)
+  }, text)
+}
+
 const resultFile = async (workspace: string): Promise<string> => {
   const history = join(workspace, ".review-history")
   const name = (await readdir(history)).find((file) => file.endsWith(".reviewdesk.sarif")) ?? ""
@@ -59,7 +66,7 @@ const savedResult = async (workspace: string) => {
 const withReply = (text: string, reply: string): string =>
   text.replace(
     '"suppressions": []',
-    `"suppressions": [], "properties": { "reviewRun": { "replies": [{ "timeUtc": "2026-12-12T01:00:00.000Z", "author": { "name": "suzuki", "kind": "person" }, "message": { "text": "${reply}" } }] } }`
+    `"suppressions": [], "properties": { "reviewRun": { "replies": [{ "id": "4b3c2d1e-0f9a-4b8c-9d7e-6f5a4b3c2d1e", "timeUtc": "2026-12-12T01:00:00.000Z", "author": { "name": "suzuki", "kind": "person" }, "message": { "text": "${reply}" } }] } }`
   )
 
 test.use({ files: run, settings: { "comments.collapseOnResolve": false } })
@@ -160,17 +167,31 @@ test("実行の右クリックで結果をクリップボードにコピーし�
 
   const answered = copied.replace(
     '"suppressions": []',
-    '"suppressions": [{ "kind": "external", "status": "accepted", "justification": "対象外。" }], "properties": { "reviewRun": { "replies": [{ "timeUtc": "2026-12-14T01:02:03Z", "author": { "name": "tanaka", "kind": "person" }, "message": { "text": "対象外。" }, "state": "not_planned" }] } }'
+    '"suppressions": [{ "kind": "external", "status": "accepted", "justification": "対象外。" }], "properties": { "reviewRun": { "replies": [{ "id": "7e6d5c4b-3a29-4180-9f7e-6d5c4b3a2918", "timeUtc": "2026-12-14T01:02:03Z", "author": { "name": "tanaka", "kind": "person" }, "message": { "text": "対象外。" }, "state": "not_planned" }] } }'
   )
 
-  await editor.app.evaluate(({ clipboard }: ElectronClipboard, text: string) => {
-    clipboard.writeText(text)
-  }, answered)
+  await writeClipboard(editor, answered)
   await workbench.contextMenu(runItem, "Import Replies from Clipboard")
 
   await expect(workbench.notification(/Imported 1 reply\. 0 findings still need action\./u)).toBeVisible()
   await expect(workbench.treeItem(view, /0 need action ·/u)).toBeVisible()
   expect(await savedResult(workspace)).toStrictEqual({ reasons: ["対象外。"], replies: [{ state: "not_planned" }] })
+})
+
+test("返信を書いてすぐに別の結果ファイルの返信を取り込むと、どちらの返信も結果ファイルに残る", async ({ editor, workbench, workspace }) => {
+  const { view, thread } = await workbench.openSingleFinding(/^main\.c/u, MESSAGE)
+  const runItem = workbench.treeItem(view, /1 finding in 1 file/u)
+  const answered = withReply(await readFile(await resultFile(workspace), "utf8"), "取り込む返信。")
+
+  await writeClipboard(editor, answered)
+  await workbench.reply(thread, "名前を直した。")
+  await thread.getByRole("button", { name: "Close as Completed" }).click()
+  await workbench.contextMenu(runItem, "Import Replies from Clipboard")
+
+  await expect(workbench.notification(/Imported 1 reply\. 0 findings still need action\./u)).toBeVisible()
+  await expect(workbench.commentThread(MESSAGE).getByText("取り込む返信。")).toBeVisible()
+  await expect(workbench.commentThread(MESSAGE).getByText("名前を直した。")).toBeVisible()
+  expect(await savedResult(workspace)).toStrictEqual({ reasons: [], replies: [{}, { state: "completed" }] })
 })
 
 const replyAndExpectNothingRemoved = async (workbench: Workbench, thread: Locator, tab: Locator): Promise<void> => {

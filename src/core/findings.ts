@@ -1,5 +1,5 @@
 import { Array as Arr, Result } from "effect"
-import { hasLineBreak, offsetsOf, replaceLines, type Fix } from "./fix.ts"
+import { hasLineBreak, offsetsOf, type Fix } from "./fix.ts"
 import { arrayOf, fail, nonEmptyString, object, oneOf, optional, parseJson, positiveInteger, string, type Read } from "./json-reader.ts"
 import type { Manifest, ManifestCriterion } from "./manifest.ts"
 import { readRegion } from "./parse-run.ts"
@@ -14,7 +14,7 @@ interface FileLocation {
 }
 
 export interface FindingDraft {
-  readonly criterionId: string
+  readonly ruleId: string
   readonly level: Level
   readonly message: string
   readonly location: FileLocation
@@ -62,7 +62,7 @@ const readFinding = (manifest: Manifest, criterion: ManifestCriterion, value: un
     const fix = yield* optional(json["fix"], (v) => readFix(v, `${path}.fix`))
 
     return {
-      criterionId: criterion.id,
+      ruleId: criterion.id,
       level: (yield* optional(json["level"], (v) => oneOf(v, ["error", "warning", "note"], `${path}.level`))) ?? "warning",
       message: yield* nonEmptyString(json["message"], `${path}.message`),
       location,
@@ -100,13 +100,9 @@ export const outsideChangedLines = (changed: ChangedLines, finding: FindingDraft
       ]
 }
 
-export const fixOutsideSnapshot = (finding: FindingDraft, contents: string): ReadonlyArray<string> => {
-  if (finding.fix === undefined) return []
-
-  const span = lineSpan(finding.region)
-  const replacement = replaceLines(contents, span, finding.fix.lines)
-
-  return offsetsOf(contents, replacement.deletedRegion) === undefined
-    ? [`${finding.source}: ${finding.location.path}に${describeRanges([span])}行目がないので、修正案で置き換えられません`]
+export const outsideSnapshot = (finding: FindingDraft, contents: string): ReadonlyArray<string> =>
+  offsetsOf(contents, finding.region) === undefined
+    ? [
+        `${finding.source}: ${finding.location.path}に、指摘の位置(${describeRanges([lineSpan(finding.region)])}行目)がありません。行と列は、ファイルの行数と各行の長さの中に収めてください`
+      ]
     : []
-}

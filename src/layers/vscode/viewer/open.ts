@@ -1,9 +1,9 @@
 import * as vscode from "vscode"
 import { anchorIn } from "../../../core/anchor.ts"
-import { criterionFileText } from "../../../core/front-matter.ts"
+import { criterionFileOf, criterionFileText } from "../../../core/front-matter.ts"
 import { localTimeLabel } from "../../../core/local-time.ts"
 import { baseName } from "../../../core/paths.ts"
-import type { Criterion, ReviewRun } from "../../../core/review-run.ts"
+import { criterionOf, type ReviewRun } from "../../../core/review-run.ts"
 import { artifactContents } from "../../../core/run-view.ts"
 import { resolveIn } from "../file-store.ts"
 import { folderKeyOf } from "../workspace.ts"
@@ -84,10 +84,15 @@ export const openTarget = (run: ReviewRun, target: OpenTarget): Promise<boolean>
 
 export const openCriterion = async (
   source: string,
-  criterion: Pick<Criterion, "id">,
+  run: ReviewRun,
+  ruleId: string,
   viewColumn: vscode.ViewColumn = vscode.ViewColumn.Active
-): Promise<void> => {
-  await vscode.window.showTextDocument(fileUri(source, criterionLocation(criterion)), { preview: true, viewColumn })
+): Promise<boolean> => {
+  if (criterionOf(run, ruleId) === undefined) return false
+
+  await vscode.window.showTextDocument(fileUri(source, criterionLocation(ruleId)), { preview: true, viewColumn })
+
+  return true
 }
 
 export const openOverview = async (uri: vscode.Uri): Promise<void> => {
@@ -120,7 +125,8 @@ export const workspaceFileOf = (run: ReviewRun, uri: vscode.Uri): WorkspaceFile 
 
   return {
     uri: resolveIn(vscode.Uri.parse(folder), path),
-    snapshot: criterion === undefined ? artifactContents(run, resolveLocation(run, ref) ?? null) : criterionFileText(criterion)
+    snapshot:
+      criterion === undefined ? artifactContents(run, resolveLocation(run, ref) ?? null) : criterionFileText(criterionFileOf(criterion))
   }
 }
 

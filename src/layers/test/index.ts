@@ -83,6 +83,7 @@ const fileStore = (state: Ref.Ref<TestState>, options: TestOptions): typeof File
     }))
 
   return {
+    locate: (path) => path,
     read: (path) =>
       inspect(path, (current) => current.files.get(path)).pipe(
         Effect.filterOrFail(

@@ -174,9 +174,9 @@ describe("実行ライフサイクルの契約: --partial", () => {
       expect(text).toMatch(/"toolExecutionNotifications": \[\s*\{/u)
       assert(parsed.ok)
       expect(parsed.run.successful).toBe(false)
-      expect(parsed.run.criteria.map(({ id, completed }) => [id, completed])).toStrictEqual([
-        ["naming", true],
-        ["security/input", false]
+      expect([parsed.run.rules.map(({ id }) => id), parsed.run.criteria?.unfinished]).toStrictEqual([
+        ["naming", "security/input"],
+        ["security/input"]
       ])
       expect(layout).toStrictEqual({ work: [], history: [exit.value.resultFile], stray: [] })
     }).pipe(provide)

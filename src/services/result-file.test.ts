@@ -30,7 +30,7 @@ describe("listFindings", () => {
 
       expect(list.open).toBe(1)
       expect(list.findings.map((view) => [view.guid, view.file, view.startLine, view.state])).toStrictEqual([
-        [guid, "src/app/main.c", 420, "open"]
+        [guid, "src/app/main.c", 42, "open"]
       ])
     }).pipe(Effect.provide(layer(renderSarif(sampleRun))))
   )
@@ -73,7 +73,7 @@ describe("exportTable", () => {
           .trimEnd()
           .split("\r\n")
           .map((line) => line.split('","')[1])
-      ).toStrictEqual(["行", "420"])
+      ).toStrictEqual(["行", "42"])
     }).pipe(Effect.provide(layer(renderSarif(sampleRun))))
   )
 })
@@ -85,7 +85,13 @@ describe("replyToFinding", () => {
       const replied = yield* replyToFinding({ resultFile: RESULT, guid, author: agent, action: "complete", text: "直した。" })
       const { run, names } = yield* writtenRun
 
-      const reply = replyFrom({ time: "2026-12-14T01:02:03.000Z", author: agent, action: "complete", text: "直した。" })
+      const reply = replyFrom({
+        id: "00010203-0405-4607-8809-0a0b0c0d0e0f",
+        time: "2026-12-14T01:02:03.000Z",
+        author: agent,
+        action: "complete",
+        text: "直した。"
+      })
 
       expect(replied).toStrictEqual({ open: 0, guid, reply })
       expect(names).toStrictEqual([RESULT])
@@ -141,10 +147,19 @@ describe("readResultText", () => {
       expect(yield* readResultText(RESULT)).toBe(renderSarif(sampleRun))
     }).pipe(Effect.provide(layer(renderSarif(sampleRun))))
   )
+
+  it.effect("UTF-8として読めない結果ファイルは、理由を返す", () =>
+    Effect.gen(function* () {
+      expect(yield* Effect.flip(readResultText(RESULT))).toStrictEqual(
+        new InvalidResultFile({ file: RESULT, detail: "UTF-8として読めないバイト列があります" })
+      )
+    }).pipe(Effect.provide(testLayer({ files: { [RESULT]: new Uint8Array([0x7b, 0x82, 0xa0]) } })))
+  )
 })
 
 describe("importReplies", () => {
   const reply = replyFrom({
+    id: "00000103-0000-4000-8000-000000000000",
     time: "2026-12-14T01:02:03.000Z",
     author: { name: "tanaka", kind: "person" },
     action: "dismiss",
@@ -172,13 +187,16 @@ describe("importReplies", () => {
     }).pipe(Effect.provide(layer(answered)))
   )
 
-  it.effect("別の実行の結果ファイルは理由を返し、手元の結果ファイルを変えない", () =>
+  it.effect("指摘の違う結果ファイルは理由を返し、手元の結果ファイルを変えない", () =>
     Effect.gen(function* () {
       const error = yield* Effect.flip(importReplies(RESULT, renderSarif({ ...sampleRun, findings: [] })))
       const files = yield* (yield* TestFiles).read
 
       expect(error).toStrictEqual(
-        new ImportRejected({ file: RESULT, detail: "results: 指摘のguidの並びが違うので、別の実行の結果ファイルです" })
+        new ImportRejected({
+          file: RESULT,
+          detail: "取り込む結果ファイル: 返信と状態のほかに、指摘、位置、文、スナップショットのどれかが手元の結果ファイルと違います"
+        })
       )
       expect(new TextDecoder().decode(files.get(RESULT))).toBe(renderSarif(sampleRun))
     }).pipe(Effect.provide(layer(renderSarif(sampleRun))))

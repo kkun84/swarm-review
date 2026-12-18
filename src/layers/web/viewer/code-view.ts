@@ -16,14 +16,10 @@ const placedOf = (run: ReviewRun, artifact: number | null): ReadonlyArray<Placed
 const lastLine = (item: PlacedFinding): number => lineSpan(item.finding.region).endLine - 1
 
 const endingOn = (placed: ReadonlyArray<PlacedFinding>, line: number): ReadonlyArray<PlacedFinding> =>
-  placed.filter((item) => !item.outOfRange && lastLine(item) === line)
+  placed.filter((item) => lastLine(item) === line)
 
 const flaggedLines = (placed: ReadonlyArray<PlacedFinding>): ReadonlySet<number> =>
-  new Set(
-    placed.flatMap((item) =>
-      item.outOfRange ? [] : Array.from({ length: lastLine(item) - item.range.startLine + 1 }, (_, at) => item.range.startLine + at)
-    )
-  )
+  new Set(placed.flatMap((item) => Array.from({ length: lastLine(item) - item.range.startLine + 1 }, (_, at) => item.range.startLine + at)))
 
 const lineNumber = (line: number | null): string => (line === null ? "" : String(line + 1))
 
@@ -49,15 +45,13 @@ const Finding = <M>(h: Html.H<M>, texts: Texts, placed: PlacedFinding, discuss: 
       h.header
         .class("finding-head")
         .children(
-          h.h3.children(h.span.class("level").children(texts.level[finding.level]), " ", placed.criterion),
+          h.h3.children(h.span.class("level").children(texts.level[finding.level]), " ", placed.rule),
           " ",
           h.span.class("where").children(linesLabel(texts, finding)),
           " ",
           h.span.class(`state state-${state}`).children(texts.state[state])
         ),
-      h.p
-        .class("message")
-        .children(placed.outOfRange ? `${texts.outOfRange(finding.region.startLine)}\n\n${finding.message}` : finding.message),
+      h.p.class("message").children(finding.message),
       discuss(finding)
     )
 }
@@ -88,18 +82,10 @@ const Code = <M>(h: Html.H<M>, text: string, line: number | null, placed: Readon
       : lineSegments(
           text,
           line,
-          placed.flatMap((item) => (item.outOfRange ? [] : [item.range]))
+          placed.map((item) => item.range)
         )
     ).map((segment) => (segment.marked ? h.mark(segment.text) : segment.text))
   )
-
-const OutOfRange = <M>(h: Html.H<M>, texts: Texts, placed: ReadonlyArray<PlacedFinding>, discuss: Discuss<M>) => {
-  const outside = placed.filter((item) => item.outOfRange)
-
-  return outside.length === 0
-    ? null
-    : h.div.class("findings out-of-range").children(outside.map((item) => Finding(h, texts, item, discuss)))
-}
 
 interface Table<M, C extends View.Children<M>> {
   readonly placed: ReadonlyArray<PlacedFinding>
@@ -110,7 +96,6 @@ interface Table<M, C extends View.Children<M>> {
 
 const CodeTable = <M, C extends View.Children<M>>(h: Html.H<M>, texts: Texts, table: Table<M, C>) =>
   h.div.class("code-view").children(
-    OutOfRange(h, texts, table.placed, table.discuss),
     h.table
       .class("lines")
       .attr("aria-label", texts.code)

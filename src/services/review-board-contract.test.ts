@@ -3,7 +3,7 @@ import { Cause, Effect, Exit, Layer, Option } from "effect"
 import { renderSarif, type Finding, type Level, type ReviewRun } from "../core/review-run.ts"
 import { testLayer } from "../layers/test/index.ts"
 import { reviewBoardApiLayer, SentRequests } from "../layers/test/review-board.ts"
-import { findingGuid, replyFrom } from "../layers/test/runs.ts"
+import { checkedRun, findingGuid, replyFrom, RUN_GUID } from "../layers/test/runs.ts"
 import { DraftReviewExists, NotPostable, ReviewBoardRequestFailed } from "./errors.ts"
 import type { ApiReply } from "./ports.ts"
 import { postToReviewBoard } from "./review-board.ts"
@@ -43,7 +43,7 @@ const server = {
 const finding = (startLine: number, level: Level = "warning", replies: Finding["replies"] = []): Finding => ({
   guid: findingGuid(startLine),
   replies,
-  criterionId: "naming",
+  ruleId: "naming",
   level,
   message: `${startLine}行目の指摘`,
   artifactIndex: 0,
@@ -51,20 +51,14 @@ const finding = (startLine: number, level: Level = "warning", replies: Finding["
 })
 
 const resultOf = (findings: ReadonlyArray<Finding>): string => {
-  const run: ReviewRun = {
+  const run: ReviewRun = checkedRun({
+    guid: RUN_GUID,
     tool: { name: "reviewdesk", version: "0.1.0" },
-    criteriaFolder: "review-criteria",
     startTime: "2026-12-13T07:35:03.000Z",
     endTime: "2026-12-13T07:40:00.000Z",
     successful: true,
-    criteria: [
-      {
-        id: "naming",
-        shortDescription: "命名規則",
-        completed: true,
-        document: { fullDescription: "名前が役割を表すかを見る。", body: "# 命名規則\n" }
-      }
-    ],
+    rules: [{ id: "naming", shortDescription: "命名規則", fullDescription: "名前が役割を表すかを見る。" }],
+    criteria: { folder: "review-criteria", documents: [{ ruleId: "naming", body: "# 命名規則\n" }], unfinished: [] },
     artifacts: [{ side: "after", path: "src/a.c", contents: AFTER }],
     findings,
     kind: "diff",
@@ -74,7 +68,7 @@ const resultOf = (findings: ReadonlyArray<Finding>): string => {
       changes: [{ status: "added", before: null, after: "src/a.c" }],
       pairs: [{ status: "added", before: null, after: 0 }]
     }
-  }
+  })
 
   return renderSarif(run)
 }
@@ -216,7 +210,13 @@ describe("Review Boardへの投稿の契約: 成功", () => {
   it.effect("指摘の状態は見ず、予定なしとしてクローズした指摘も、結果ファイルにある指摘として付ける", () =>
     Effect.gen(function* () {
       const dismissed = [
-        replyFrom({ time: "2026-12-13T08:00:00.000Z", author: { name: "suzuki", kind: "person" }, action: "dismiss", text: "仕様どおり。" })
+        replyFrom({
+          id: "00000104-0000-4000-8000-000000000000",
+          time: "2026-12-13T08:00:00.000Z",
+          author: { name: "suzuki", kind: "person" },
+          action: "dismiss",
+          text: "仕様どおり。"
+        })
       ]
 
       const result = yield* post([finding(1, "warning", dismissed), finding(2)])

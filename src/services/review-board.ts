@@ -104,9 +104,7 @@ const planComments = Effect.fn("planComments")(function* (options: ReviewBoardPo
   const filesPath = `/review-requests/${options.reviewRequest}/diffs/${diff.revision}/files`
 
   const planned = yield* Effect.forEach(targets.value, (target) =>
-    Effect.map(fetchJson(get(`${filesPath}/${target.fileId}/`, DIFF_DATA), readPatchedRows), (rows) =>
-      commentsFor(target, rows, run.criteria)
-    )
+    Effect.map(fetchJson(get(`${filesPath}/${target.fileId}/`, DIFF_DATA), readPatchedRows), (rows) => commentsFor(target, rows, run.rules))
   )
 
   const errors = planned.flatMap((result) => (result.ok ? [] : result.errors))

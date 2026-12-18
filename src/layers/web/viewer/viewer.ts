@@ -118,7 +118,7 @@ export const Viewer = Html.component({
     ClickedEnterAuthor: ($) => $.run(focus(AuthorBox)),
     UpdatedReply: ($, { guid, text }) => onLoaded($.model, (loaded) => ({ ...loaded, drafts: { ...loaded.drafts, [guid]: text } })),
     ClickedRespond: ($, { guid, action }) => (canRespondTo($.model, guid, action) ? $.run(StampReply.make({ guid, action })) : $.model),
-    Stamped: ($, { guid, action, time }) => onLoaded($.model, (loaded) => respond(loaded, guid, action, time)),
+    Stamped: ($, { guid, action, id, time }) => onLoaded($.model, (loaded) => respond(loaded, guid, action, { id, time })),
     ClickedCopy: ($, { target }) => (isLoaded($.model) ? $.run(CopyText.make({ text: copied($.model.text, target), target })) : $.model),
     Copied: ($, { target }) =>
       isLoaded($.model)

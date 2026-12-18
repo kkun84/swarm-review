@@ -362,7 +362,7 @@
         },
         {
           "command": "reviewdesk.openCriterion",
-          "when": "commentController == reviewdesk",
+          "when": "commentController == reviewdesk && commentThread =~ /\\bcriterion\\b/",
           "group": "inline@4"
         }
       ]

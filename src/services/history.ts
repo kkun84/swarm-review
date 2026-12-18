@@ -1,4 +1,4 @@
-import { Array as Arr, Effect, Order } from "effect"
+import { Array as Arr, Effect, Order, Result } from "effect"
 import { parseSarif } from "../core/parse-run.ts"
 import { baseName, isDirectChild, joinPath } from "../core/paths.ts"
 import { isResultFile, resultId, type ReviewRun } from "../core/review-run.ts"
@@ -26,7 +26,11 @@ export const sortRunEntries = (runs: ReadonlyArray<RunEntry>): ReadonlyArray<Run
 export const loadRunEntry = Effect.fn("loadEntry")(function* (file: string) {
   const store = yield* FileStore
   const id = resultId(file)
-  const parsed = parseSarif(decodeText(yield* store.read(file)))
+
+  const parsed = Result.match(decodeText(yield* store.read(file)), {
+    onSuccess: parseSarif,
+    onFailure: (reason) => ({ ok: false, reason }) as const
+  })
 
   return parsed.ok
     ? ({ status: "complete", id, file, run: parsed.run } satisfies RunEntry)

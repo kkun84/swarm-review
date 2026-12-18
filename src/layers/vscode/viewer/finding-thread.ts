@@ -2,7 +2,7 @@ import * as vscode from "vscode"
 import type { Anchor } from "../../../core/anchor.ts"
 import { fixDiff } from "../../../core/fix.ts"
 import { replyState, replyText, type FindingState, type Reply } from "../../../core/finding-response.ts"
-import { lineSpan, stateOf, type Finding, type Level, type ReviewRun } from "../../../core/review-run.ts"
+import { criterionOf, lineSpan, stateOf, type Finding, type Level, type ReviewRun } from "../../../core/review-run.ts"
 import { artifactContents, type PlacedFinding, type TextRange } from "../../../core/run-view.ts"
 
 export interface FindingTarget {
@@ -78,19 +78,11 @@ const withFix = (body: vscode.MarkdownString, run: ReviewRun, finding: Finding):
         .appendCodeblock(fixDiff(artifactContents(run, finding.artifactIndex), lineSpan(finding.region), finding.fix).join("\n"), "diff")
 
 const findingComment = (run: ReviewRun, placed: PlacedFinding): vscode.Comment => {
-  const { finding, outOfRange } = placed
+  const { finding } = placed
 
   return {
     author: { name: run.tool.name },
-    body: withFix(
-      new vscode.MarkdownString().appendText(
-        outOfRange
-          ? `${vscode.l10n.t("(The recorded position is outside this file: line {0})", finding.region.startLine)}\n\n${finding.message}`
-          : finding.message
-      ),
-      run,
-      finding
-    ),
+    body: withFix(new vscode.MarkdownString().appendText(finding.message), run, finding),
     mode: vscode.CommentMode.Preview,
     label: `${levelLabel(finding)} · ${stateLabel(stateOf(finding))}`,
     timestamp: new Date(run.endTime)
@@ -131,7 +123,6 @@ const commentsKey = (run: ReviewRun, placed: PlacedFinding): string =>
   JSON.stringify([
     run.tool.name,
     run.endTime,
-    placed.outOfRange,
     placed.finding.message,
     placed.finding.region,
     placed.finding.fix,
@@ -144,10 +135,13 @@ const commentsOf = (run: ReviewRun, placed: PlacedFinding): Array<vscode.Comment
   ...placed.finding.replies.map((reply) => replyComment(reply))
 ]
 
-const describeThread = (thread: vscode.CommentThread, placed: PlacedFinding, anchor?: Anchor): void => {
+const criterionContext = (run: ReviewRun, finding: Finding): ReadonlyArray<string> =>
+  criterionOf(run, finding.ruleId) === undefined ? [] : ["criterion"]
+
+const describeThread = (thread: vscode.CommentThread, run: ReviewRun, placed: PlacedFinding, anchor?: Anchor): void => {
   const state = stateOf(placed.finding)
-  const label = [placed.criterion, ...anchorLabel(anchor)].join(" · ")
-  const contextValue = [state, ...anchorContext(placed.finding, anchor)].join(" ")
+  const label = [placed.rule, ...anchorLabel(anchor)].join(" · ")
+  const contextValue = [state, ...anchorContext(placed.finding, anchor), ...criterionContext(run, placed.finding)].join(" ")
   const resolved = state === "open" ? vscode.CommentThreadState.Unresolved : vscode.CommentThreadState.Resolved
 
   if (thread.label !== label) thread.label = label
@@ -170,7 +164,7 @@ export const updateThread = (thread: vscode.CommentThread, run: ReviewRun, place
     sentComments.set(thread, key)
   }
 
-  describeThread(thread, placed, anchor)
+  describeThread(thread, run, placed, anchor)
 }
 
 export const createThread = (
@@ -185,7 +179,7 @@ export const createThread = (
   sentComments.set(thread, commentsKey(run, placed))
   thread.collapsibleState =
     stateOf(placed.finding) === "open" ? vscode.CommentThreadCollapsibleState.Expanded : vscode.CommentThreadCollapsibleState.Collapsed
-  describeThread(thread, placed, anchor)
+  describeThread(thread, run, placed, anchor)
 
   return thread
 }

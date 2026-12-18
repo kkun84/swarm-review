@@ -1,5 +1,5 @@
-import { fitRange, regionToRange } from "./position.ts"
-import { type DiffPair, type DiffState, type DiffStatus, type Finding, type ReviewRun } from "./review-run.ts"
+import { regionToRange } from "./position.ts"
+import { ruleLabel, ruleOf, type DiffPair, type DiffState, type DiffStatus, type Finding, type ReviewRun } from "./review-run.ts"
 import { splitLines } from "./text.ts"
 
 export interface FileFindings {
@@ -115,8 +115,11 @@ export const pairView = (run: ReviewRun, pair: DiffPair): PairView => {
   }
 }
 
-export const criterionLabel = (run: ReviewRun, criterionId: string): string =>
-  run.criteria.find((criterion) => criterion.id === criterionId)?.shortDescription ?? criterionId
+export const ruleLabelOf = (run: ReviewRun, ruleId: string): string => {
+  const rule = ruleOf(run, ruleId)
+
+  return rule === undefined ? ruleId : ruleLabel(rule)
+}
 
 export interface TextRange {
   readonly startLine: number
@@ -127,33 +130,23 @@ export interface TextRange {
 
 export interface PlacedFinding {
   readonly finding: Finding
-  readonly criterion: string
+  readonly rule: string
   readonly range: TextRange
-  readonly outOfRange: boolean
 }
 
 export const placeFindings = (run: ReviewRun, artifact: number): ReadonlyArray<PlacedFinding> => {
   const lineLengths = splitLines(artifactContents(run, artifact)).map((line) => line.length)
-  const criteria = new Map<string, string>()
-
-  for (const criterion of run.criteria) {
-    if (!criteria.has(criterion.id)) criteria.set(criterion.id, criterion.shortDescription)
-  }
 
   return run.findings.flatMap((finding) => {
     if (finding.artifactIndex !== artifact) return []
 
-    const { range, outOfRange } = fitRange(regionToRange(finding.region), lineLengths)
+    const range = regionToRange(finding.region)
 
     return [
       {
         finding,
-        criterion: criteria.get(finding.criterionId) ?? finding.criterionId,
-        range: {
-          ...range,
-          endCharacter: range.endCharacter ?? lineLengths[range.endLine] ?? 0
-        },
-        outOfRange
+        rule: ruleLabelOf(run, finding.ruleId),
+        range: { ...range, endCharacter: range.endCharacter ?? lineLengths[range.endLine] ?? 0 }
       }
     ]
   })

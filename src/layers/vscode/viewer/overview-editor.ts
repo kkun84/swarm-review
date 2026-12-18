@@ -67,9 +67,9 @@ export const overviewEditor = (cache: RunCache): vscode.Disposable => {
         if (run === undefined || !isOverviewMessage(received)) return
 
         if ("criterion" in received) {
-          const criterion = run.criteria[received.criterion]
+          const rule = run.rules[received.criterion]
 
-          if (criterion !== undefined) void openCriterion(source, criterion)
+          if (rule !== undefined) void openCriterion(source, run, rule.id)
 
           return
         }

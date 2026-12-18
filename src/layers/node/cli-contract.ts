@@ -39,6 +39,7 @@ const Finish = Schema.Struct({
 })
 
 const ReplyOutput = Schema.Struct({
+  id: Schema.String,
   timeUtc: Schema.String,
   author: Schema.Struct({ name: Schema.String, kind: Schema.Literals(AUTHOR_KINDS) }),
   message: Schema.Struct({ text: Schema.String }),

@@ -23,9 +23,15 @@ export const parseCriterionFile = (text: string, file: string): Result.Result<Cr
 
   return Result.map(
     Result.flatMap(read, (result) => result),
-    ({ shortDescription, ...meta }) => ({ shortDescription, document: { ...meta, body } })
+    (meta) => ({ ...meta, body })
   )
 }
+
+const decodeCriterionFile = (bytes: Uint8Array, file: string): Result.Result<CriterionFile, ReadonlyArray<string>> =>
+  Result.flatMap(
+    Result.mapError(decodeText(bytes), (reason) => [`${file}: ${reason}`]),
+    (text) => parseCriterionFile(text, file)
+  )
 
 export const readCriteria = Effect.fn("readCriteria")(function* (folder: string) {
   const store = yield* FileStore
@@ -40,7 +46,7 @@ export const readCriteria = Effect.fn("readCriteria")(function* (folder: string)
   const parsed = files.map(({ path, bytes }) => {
     const id = criterionId(path)
 
-    return { path, bytes, id, result: parseCriterionFile(decodeText(bytes), joinPath(folder, path)) }
+    return { path, bytes, id, result: decodeCriterionFile(bytes, joinPath(folder, path)) }
   })
 
   const conflicts = conflictingCriteria(parsed.map(({ id }) => id)).map(
@@ -79,8 +85,9 @@ export const readCriterionDocuments = Effect.fn("readCriterionDocuments")(functi
   return yield* Effect.forEach(criteria, (criterion) =>
     store.read(joinPath(workDirectory, criterion.snapshot)).pipe(
       Effect.flatMap((bytes) =>
-        Result.match(parseCriterionFile(decodeText(bytes), criterion.snapshot), {
-          onSuccess: ({ document }) => Effect.succeed({ id: criterion.id, shortDescription: criterion.shortDescription, document }),
+        Result.match(decodeCriterionFile(bytes, criterion.snapshot), {
+          onSuccess: ({ body, ...meta }) =>
+            Effect.succeed({ rule: { id: criterion.id, ...meta }, document: { ruleId: criterion.id, body } }),
           onFailure: (reasons) => Effect.fail(new InvalidManifest({ workDirectory, detail: reasons.join("\n") }))
         })
       )

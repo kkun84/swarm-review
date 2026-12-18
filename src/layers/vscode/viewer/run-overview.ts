@@ -177,14 +177,22 @@ const unreviewedSection = (overview: RunOverview, run: ReviewRun): string => {
   )}`
 }
 
+const ruleTitle = (overview: RunOverview, rule: RunOverview["rules"][number], at: number): string =>
+  overview.hasCriteria ? `<a href="#" data-criterion="${at}">${escapeHtml(rule.title)}</a>` : escapeHtml(rule.title)
+
+const statusCell = (completed: boolean | undefined): ReadonlyArray<string> =>
+  completed === undefined ? [] : [escapeHtml(completed ? vscode.l10n.t("Finished") : vscode.l10n.t("Not finished"))]
+
 const criteriaSection = (overview: RunOverview): string =>
   `<h2>${escapeHtml(vscode.l10n.t("Criteria"))}</h2>${htmlTable(
-    [vscode.l10n.t("Criterion"), "ID", vscode.l10n.t("Findings"), vscode.l10n.t("Status")].map((header) => escapeHtml(header)),
-    overview.criteria.map((criterion, at) => [
-      `<a href="#" data-criterion="${at}">${escapeHtml(criterion.title)}</a>`,
-      escapeHtml(criterion.id),
-      String(criterion.findings),
-      escapeHtml(criterion.completed ? vscode.l10n.t("Finished") : vscode.l10n.t("Not finished"))
+    [vscode.l10n.t("Criterion"), "ID", vscode.l10n.t("Findings"), ...(overview.hasCriteria ? [vscode.l10n.t("Status")] : [])].map(
+      (header) => escapeHtml(header)
+    ),
+    overview.rules.map((rule, at) => [
+      ruleTitle(overview, rule, at),
+      escapeHtml(rule.id),
+      String(rule.findings),
+      ...statusCell(rule.completed)
     ])
   )}`
 

@@ -20,28 +20,3 @@ export const rangeToRegion = (range: EditorRange): Region => ({
   ...(range.endLine === range.startLine ? {} : { endLine: range.endLine + 1 }),
   ...(range.endCharacter === undefined ? {} : { endColumn: range.endCharacter + 1 })
 })
-
-interface FittedRange {
-  readonly range: EditorRange
-  readonly outOfRange: boolean
-}
-
-export const fitRange = (range: EditorRange, lineLengths: ReadonlyArray<number>): FittedRange => {
-  const lastLine = lineLengths.length - 1
-
-  if (range.startLine > lastLine || range.endLine > lastLine) {
-    return { range: { startLine: 0, startCharacter: 0, endLine: 0, endCharacter: undefined }, outOfRange: true }
-  }
-
-  const clamp = (line: number, character: number): number => Math.min(character, lineLengths[line] ?? 0)
-
-  return {
-    range: {
-      startLine: range.startLine,
-      startCharacter: clamp(range.startLine, range.startCharacter),
-      endLine: range.endLine,
-      endCharacter: range.endCharacter === undefined ? undefined : clamp(range.endLine, range.endCharacter)
-    },
-    outOfRange: false
-  }
-}

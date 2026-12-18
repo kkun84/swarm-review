@@ -16,7 +16,11 @@ const files = {
   ".review-history/20261211-090000-0002.reviewdesk.sarif.tmp": "{",
   ".review-history/20261209-090000-0003.reviewdesk.sarif": "{",
   ".review-history/20261208-090000-0004.reviewdesk.sarif": "unreadable",
-  ".review-history/20261207-090000-0005.reviewdesk.sarif": JSON.stringify({ runs: [{}] }),
+  ".review-history/20261207-090000-0005.reviewdesk.sarif": JSON.stringify({
+    version: "2.1.0",
+    properties: { reviewRun: { formatVersion: 2 } },
+    runs: [{}]
+  }),
   ".review-history/20261206-090000-0006.reviewdesk.sarif/x.reviewdesk.sarif": renderSarif(sampleRun),
   ".review-history/20261205-090000-0007.sarif": renderSarif(sampleRun),
   ".review-history/stray.txt": "not a run",

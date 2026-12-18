@@ -2,7 +2,7 @@ import * as vscode from "vscode"
 import { Effect, Layer, Schema } from "effect"
 import type { FileAccessFailed } from "../../services/errors.ts"
 import { accessFile } from "../../services/file-access.ts"
-import { FileStore, type EntryType } from "../../services/ports.ts"
+import { Entropy, FileStore, type EntryType } from "../../services/ports.ts"
 
 export const resolveIn = (root: vscode.Uri, path: string): vscode.Uri =>
   path === "" ? root : vscode.Uri.joinPath(root, ...path.split("/"))
@@ -23,7 +23,7 @@ const typeOf = (type: vscode.FileType): EntryType => {
   return has(type, vscode.FileType.File) ? "file" : "other"
 }
 
-export const fileStoreLayer = (root: vscode.Uri): Layer.Layer<FileStore> => {
+export const fileStoreLayer = (root: vscode.Uri): Layer.Layer<FileStore | Entropy> => {
   const attempt = <A>(path: string, run: (uri: vscode.Uri) => Thenable<A>): Effect.Effect<A, FileAccessFailed> =>
     accessFile(path, () => run(resolveIn(root, path)))
 
@@ -48,7 +48,8 @@ export const fileStoreLayer = (root: vscode.Uri): Layer.Layer<FileStore> => {
       )
     )
 
-  return Layer.succeed(FileStore, {
+  const store = Layer.succeed(FileStore, {
+    locate: (path) => resolveIn(root, path).toString(),
     read: (path) => attempt(path, (uri) => vscode.workspace.fs.readFile(uri)),
     write: (path, data) => attempt(path, (uri) => vscode.workspace.fs.writeFile(uri, data)),
     list: (path) =>
@@ -70,4 +71,9 @@ export const fileStoreLayer = (root: vscode.Uri): Layer.Layer<FileStore> => {
     remove: (path) => remove(path, false),
     trash: (path) => remove(path, true)
   })
+
+  return Layer.merge(
+    store,
+    Layer.succeed(Entropy, { bytes: (count) => Effect.sync(() => [...crypto.getRandomValues(new Uint8Array(count))]) })
+  )
 }

@@ -1,5 +1,5 @@
 import * as vscode from "vscode"
-import type { Criterion, DiffPair, DiffSide, ReviewRun } from "../../../core/review-run.ts"
+import { criteriaOf, criterionOf, type Criterion, type DiffPair, type DiffSide, type ReviewRun } from "../../../core/review-run.ts"
 import { joinPath } from "../../../core/paths.ts"
 import { workspaceFileOf } from "../../../core/replies.ts"
 import { pairView } from "../../../core/run-view.ts"
@@ -105,19 +105,25 @@ export const resolveLocation = (run: ReviewRun, location: FileLocation): number 
 
 export const workspacePathOf = (run: ReviewRun, location: FileLocation): string | undefined => {
   if (location.segment === "criteria") {
-    return resolveCriterion(run, location) === undefined ? undefined : joinPath(run.criteriaFolder, location.path)
+    return run.criteria === undefined || resolveCriterion(run, location) === undefined
+      ? undefined
+      : joinPath(run.criteria.folder, location.path)
   }
 
   return location.segment === "files" || location.segment === "after" ? workspaceFileOf(run, location.path) : undefined
 }
 
-export const criterionLocation = (criterion: Pick<Criterion, "id">): FileLocation => ({ segment: "criteria", path: `${criterion.id}.md` })
+export const criterionLocation = (ruleId: string): FileLocation => ({ segment: "criteria", path: `${ruleId}.md` })
+
+const MARKDOWN = ".md"
 
 export const resolveCriterion = (run: ReviewRun, location: FileLocation): Criterion | undefined =>
-  location.segment === "criteria" ? run.criteria.find((criterion) => criterionLocation(criterion).path === location.path) : undefined
+  location.segment === "criteria" && location.path.endsWith(MARKDOWN)
+    ? criterionOf(run, location.path.slice(0, -MARKDOWN.length))
+    : undefined
 
 export const runLocations = (run: ReviewRun): ReadonlyArray<FileLocation> => [
-  ...run.criteria.map((criterion) => criterionLocation(criterion)),
+  ...criteriaOf(run).map((criterion) => criterionLocation(criterion.rule.id)),
   ...run.artifacts.flatMap((_, at) => {
     const location = artifactLocation(run, at)
 

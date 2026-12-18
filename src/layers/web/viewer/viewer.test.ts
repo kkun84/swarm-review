@@ -24,7 +24,7 @@ describe("Viewerで結果を読み込む", () => {
         .toExist()
         .expect(Locator.text("変数名tmp2は役割が読み取れない。"))
         .toExist()
-        .expect(Locator.text("(記録された位置がこのファイルの外です: 420行目)"))
+        .expect(HtmlLocator.role("link", { name: "42行目 警告" }))
         .toExist()
         .click(HtmlLocator.role("button", { name: "別のレビュー結果を貼り付ける" }))
         .resolve(HtmlCommand.Focus, focused)

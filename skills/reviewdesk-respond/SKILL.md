@@ -99,12 +99,13 @@ node <このスキルのフォルダ>/scripts/reviewdesk.mjs reply --finding <gu
 - `open`: 返信の後の、対応を求める指摘の件数
 - `guid`: 返信した指摘のID
 - `reply`: 書いた返信。結果ファイルと同じ形
+  - `id`: 返信のID。書き出しスクリプトが乱数で作るUUID
   - `timeUtc`: 書いた時刻
   - `author`: 書いた人。`name`と、人なら`person`、エージェントなら`agent`の`kind`を持つ
   - `message`: 文。`text`を持つ
   - `state`: 状態を変えた返信だけが持つ、変えた先の状態
 
-`--state not_planned`は使わない。予定なしとしてクローズすると決めるのは利用者だけ。付けると返信は書かれず、出力の`ok`が`false`になる。現在の状態から遷移できない状態に変更しようとした時(`completed`の指摘をもう一度`completed`にするなど)も同じ。`ok`が`false`の時は`error`の理由を読み、`findings`で今の状態を確かめ直す
+`--state not_planned`は使わない。予定なしとしてクローズすると決めるのは利用者だけ。付けると返信は書かれず、出力の`ok`が`false`になる。現在の状態から遷移できない状態に変更しようとした時(`completed`の指摘をもう一度`completed`にするなど)と、今の時刻がその指摘の最後の返信の時刻より前の時も同じ。`ok`が`false`の時は`error`の理由を読み、`findings`で今の状態を確かめ直す
 
 ### 終える
 

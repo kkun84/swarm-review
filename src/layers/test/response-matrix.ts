@@ -12,7 +12,7 @@ import {
   type ResponseError
 } from "../../core/finding-response.ts"
 import { renderSarif } from "../../core/review-run.ts"
-import { replyFrom, sampleRun } from "./runs.ts"
+import { replyFrom, replyIdOf, sampleRun } from "./runs.ts"
 
 export interface ResponseCase {
   readonly state: FindingState
@@ -53,8 +53,24 @@ export const RESPONSE_TEXT = "対応を書いた。"
 
 const HISTORY: Readonly<Record<FindingState, ReadonlyArray<Reply>>> = {
   open: [],
-  completed: [replyFrom({ time: "2026-12-12T00:00:00.000Z", author: RESPONSE_AUTHORS.agent, action: "complete", text: "直した。" })],
-  not_planned: [replyFrom({ time: "2026-12-12T00:00:00.000Z", author: RESPONSE_AUTHORS.person, action: "dismiss", text: "仕様どおり。" })]
+  completed: [
+    replyFrom({
+      id: replyIdOf(0, 0),
+      time: "2026-12-12T00:00:00.000Z",
+      author: RESPONSE_AUTHORS.agent,
+      action: "complete",
+      text: "直した。"
+    })
+  ],
+  not_planned: [
+    replyFrom({
+      id: replyIdOf(0, 0),
+      time: "2026-12-12T00:00:00.000Z",
+      author: RESPONSE_AUTHORS.person,
+      action: "dismiss",
+      text: "仕様どおり。"
+    })
+  ]
 }
 
 const [SAMPLE_FINDING] = sampleRun.findings

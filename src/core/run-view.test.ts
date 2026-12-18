@@ -1,7 +1,7 @@
 import { assert, describe, expect, it } from "vitest"
 import { findingGuid, sampleRun, toRun } from "../layers/test/runs.ts"
 import { resultId } from "./review-run.ts"
-import { criterionLabel, fileDescription, filesWithFindings, pairView, placeFindings, subjectLabel } from "./run-view.ts"
+import { fileDescription, filesWithFindings, pairView, placeFindings, ruleLabelOf, subjectLabel } from "./run-view.ts"
 
 const finding = (file: number, startLine: number) => ({
   criterion: 0,
@@ -150,9 +150,15 @@ describe("pairView", () => {
   })
 })
 
-describe("criterionLabel", () => {
-  it("観点の短い説明を使い、知らない観点はidのまま書く", () => {
-    expect([criterionLabel(sampleRun, "naming"), criterionLabel(sampleRun, "unknown")]).toStrictEqual(["観点 naming", "unknown"])
+describe("ruleLabelOf", () => {
+  it("観点の短い説明を使い、短い説明の無い観点と知らない観点はidのまま書く", () => {
+    const run = toRun({ kind: "paths", successful: true, withCriteria: false, criteria: ["naming", "perf"], files: ["a.c"], findings: [] })
+
+    expect([ruleLabelOf(run, "naming"), ruleLabelOf(run, "perf"), ruleLabelOf(run, "unknown")]).toStrictEqual([
+      "観点 naming",
+      "perf",
+      "unknown"
+    ])
   })
 })
 
@@ -171,7 +177,7 @@ describe("placeFindings", () => {
         findings: [
           {
             guid: findingGuid(0),
-            criterionId: "naming",
+            ruleId: "naming",
             level: "warning",
             message: "m",
             artifactIndex: 0,
@@ -180,7 +186,7 @@ describe("placeFindings", () => {
           },
           {
             guid: findingGuid(1),
-            criterionId: "naming",
+            ruleId: "naming",
             level: "note",
             message: "n",
             artifactIndex: 0,
@@ -192,15 +198,9 @@ describe("placeFindings", () => {
       0
     )
 
-    expect(placed.map(({ criterion, range, outOfRange }) => ({ criterion, range, outOfRange }))).toStrictEqual([
-      { criterion: "観点 naming", range: { startLine: 1, startCharacter: 2, endLine: 1, endCharacter: 6 }, outOfRange: false },
-      { criterion: "観点 naming", range: { startLine: 1, startCharacter: 0, endLine: 1, endCharacter: 11 }, outOfRange: false }
-    ])
-  })
-
-  it("ファイルの外を指す指摘は、先頭に置いて範囲外と示す", () => {
-    expect(placeFindings(withContents("a\n"), 0).map(({ range, outOfRange }) => ({ range, outOfRange }))).toStrictEqual([
-      { range: { startLine: 0, startCharacter: 0, endLine: 0, endCharacter: 1 }, outOfRange: true }
+    expect(placed.map(({ rule, range }) => ({ rule, range }))).toStrictEqual([
+      { rule: "観点 naming", range: { startLine: 1, startCharacter: 2, endLine: 1, endCharacter: 6 } },
+      { rule: "観点 naming", range: { startLine: 1, startCharacter: 0, endLine: 1, endCharacter: 11 } }
     ])
   })
 

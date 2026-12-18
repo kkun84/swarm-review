@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest"
 import { observeOutcome, oracleProperty } from "../layers/test/oracles.ts"
 import { ALLOWED_CASES, labeled, REFUSED_CASES, RESPONSE_AUTHORS, RESPONSE_CASES, RESPONSE_TEXT } from "../layers/test/response-matrix.ts"
 import { findingGuid, rawRun, sampleRun, sampleSarif, toRun, type RawRun } from "../layers/test/runs.ts"
-import { addReply, mergeReplies, openCount, parseRunLog } from "./replies.ts"
+import { addReply, mergeReplies, openCount, parseRunLog, replyIdFrom } from "./replies.ts"
 import { notPlannedReason, renderSarif, replyJson, stateOf, suppressionsJson } from "./review-run.ts"
 import {
   actionOfState,
@@ -28,7 +28,10 @@ import {
 
 const TIME = "2026-12-13T01:00:00.000Z"
 
+const ID = "6f9619ff-8b86-4d01-b42d-00c04fc964ff"
+
 const input = (overrides: Partial<ReplyInput>): ReplyInput => ({
+  id: ID,
   time: TIME,
   author: RESPONSE_AUTHORS.person,
   action: "comment",
@@ -41,10 +44,10 @@ describe("createReply", () => {
     const made = (["comment", "complete", "reopen", "dismiss"] as const).map((action) => Result.getOrThrow(createReply(input({ action }))))
 
     expect(made).toStrictEqual([
-      { action: "comment", time: TIME, author: RESPONSE_AUTHORS.person, text: "見た。" },
-      { action: "complete", time: TIME, author: RESPONSE_AUTHORS.person, text: "見た。" },
-      { action: "reopen", time: TIME, author: RESPONSE_AUTHORS.person, text: "見た。" },
-      { action: "dismiss", time: TIME, author: RESPONSE_AUTHORS.person, reason: "見た。" }
+      { action: "comment", id: ID, time: TIME, author: RESPONSE_AUTHORS.person, text: "見た。" },
+      { action: "complete", id: ID, time: TIME, author: RESPONSE_AUTHORS.person, text: "見た。" },
+      { action: "reopen", id: ID, time: TIME, author: RESPONSE_AUTHORS.person, text: "見た。" },
+      { action: "dismiss", id: ID, time: TIME, author: RESPONSE_AUTHORS.person, reason: "見た。" }
     ])
     expect(made.map((reply) => [replyState(reply), replyText(reply)])).toStrictEqual([
       [undefined, "見た。"],
@@ -56,8 +59,8 @@ describe("createReply", () => {
 
   it("完了と再オープンは文が空でも作り、文は書いたとおりに残す", () => {
     expect([createReply(input({ action: "complete", text: "" })), createReply(input({ action: "reopen", text: " " }))]).toStrictEqual([
-      Result.succeed({ action: "complete", time: TIME, author: RESPONSE_AUTHORS.person, text: "" }),
-      Result.succeed({ action: "reopen", time: TIME, author: RESPONSE_AUTHORS.person, text: " " })
+      Result.succeed({ action: "complete", id: ID, time: TIME, author: RESPONSE_AUTHORS.person, text: "" }),
+      Result.succeed({ action: "reopen", id: ID, time: TIME, author: RESPONSE_AUTHORS.person, text: " " })
     ])
   })
 
@@ -95,6 +98,12 @@ describe("createReply", () => {
 
     expect(times.map((time) => createReply(input({ time })))).toStrictEqual(times.map((time) => Result.fail({ kind: "InvalidTime", time })))
     expect(Result.isSuccess(createReply(input({ time: "2026-12-13T01:00:00Z" })))).toBe(true)
+  })
+
+  it("小文字のUUID v4でないidでは作らず、idの誤りを時刻の誤りより先に返す", () => {
+    const ids = ["6F9619FF-8B86-4D01-B42D-00C04FC964FF", "6f9619ff-8b86-1d01-b42d-00c04fc964ff", "6f9619ff-8b86-4d01-c42d-00c04fc964ff", ""]
+
+    expect(ids.map((id) => createReply(input({ id, time: "x" })))).toStrictEqual(ids.map((id) => Result.fail({ kind: "InvalidId", id })))
   })
 
   it("時刻の誤りを、名前と文の誤りより先に返す", () => {
@@ -173,6 +182,7 @@ describe("返信の操作と状態", () => {
 describe("responseErrorMessage", () => {
   it("エージェントが読んで直せる文にする", () => {
     const errors: ReadonlyArray<ResponseError> = [
+      { kind: "InvalidId", id: "x" },
       { kind: "InvalidTime", time: "x" },
       { kind: "EmptyAuthor" },
       { kind: "AgentCannotDismiss" },
@@ -180,10 +190,12 @@ describe("responseErrorMessage", () => {
       { kind: "EmptyText", action: "dismiss" },
       { kind: "InvalidTransition", from: "open", action: "reopen" },
       { kind: "InvalidTransition", from: "completed", action: "dismiss" },
-      { kind: "InvalidTransition", from: "not_planned", action: "complete" }
+      { kind: "InvalidTransition", from: "not_planned", action: "complete" },
+      { kind: "BeforeLastReply", time: "2026-12-13T00:00:00.000Z", last: TIME }
     ]
 
     expect(errors.map((error) => responseErrorMessage(error))).toStrictEqual([
+      "小文字の16進数のUUID v4(8-4-4-4-12の形で、3つ目の区切りが4で始まるもの)ではありません(x)",
       "UTCの日時(2026-12-13T07:35:03.000Zの形)ではありません(x)",
       "書いた人の名前が空です",
       "エージェントの返信では、状態をnot_plannedにできません。予定なしとしてクローズすると決めるのは利用者だけです",
@@ -191,7 +203,8 @@ describe("responseErrorMessage", () => {
       "予定なしとしてクローズする理由が空です",
       "状態がopenの指摘は、completed、not_plannedにだけ変えられます",
       "状態がcompletedの指摘は、openにだけ変えられます",
-      "状態がnot_plannedの指摘は、openにだけ変えられます"
+      "状態がnot_plannedの指摘は、openにだけ変えられます",
+      "返信の時刻(2026-12-13T00:00:00.000Z)が、この指摘の最後の返信の時刻(2026-12-13T01:00:00.000Z)より前です。時計が合っているかを確かめてください"
     ])
   })
 })
@@ -215,14 +228,16 @@ const rawStep: fc.Arbitrary<RawStep> = fc.record({
   text: fc.constantFrom("", " ", "直した。", "仕様どおり。")
 })
 
-const stepAt = (time: string, step: RawStep): ReadonlyArray<Reply> => {
-  const created = createReply({ time, author: STEP_AUTHORS[step.kind], action: step.action, text: step.text })
+const stepId = (branch: number, at: number): string => replyIdFrom([branch, at, ...Array.from({ length: 14 }, () => 0)])
+
+const stepAt = (id: string, time: string, step: RawStep): ReadonlyArray<Reply> => {
+  const created = createReply({ id, time, author: STEP_AUTHORS[step.kind], action: step.action, text: step.text })
 
   return Result.isSuccess(created) ? [created.success] : []
 }
 
-const repliesOf = (steps: ReadonlyArray<RawStep>, timeAt: (at: number) => string): ReadonlyArray<Reply> =>
-  steps.flatMap((step, at) => stepAt(timeAt(at), step))
+const repliesOf = (steps: ReadonlyArray<RawStep>, timeAt: (at: number) => string, branch = 0): ReadonlyArray<Reply> =>
+  steps.flatMap((step, at) => stepAt(stepId(branch, at), timeAt(at), step))
 
 const hourAt = (at: number): string => `2026-12-12T${String(at).padStart(2, "0")}:00:00.000Z`
 
@@ -285,7 +300,13 @@ oracleProperty(
       observe("reach", modelState(replies))
       observeOutcome(observe, "replied", () =>
         outcomeOf(
-          addReply(withReplies(replies), findingGuid(0), { time: hourAt(20), author: STEP_AUTHORS.agent, action: "dismiss", text }),
+          addReply(withReplies(replies), findingGuid(0), {
+            id: ID,
+            time: hourAt(20),
+            author: STEP_AUTHORS.agent,
+            action: "dismiss",
+            text
+          }),
           (added) => added.text
         )
       )
@@ -484,6 +505,7 @@ oracleProperty(
         outcomeOf(
           Result.flatMap(
             addReply(renderSarif(toRun(raw)), findingGuid(target), {
+              id: ID,
               time: hourAt(20),
               author: STEP_AUTHORS[kind],
               action,
@@ -517,99 +539,137 @@ interface MergeHistory {
   readonly common: ReadonlyArray<RawStep>
   readonly ours: ReadonlyArray<RawStep>
   readonly theirs: ReadonlyArray<RawStep>
+  readonly others: ReadonlyArray<RawStep>
 }
 
 const minuteAt = (minute: number): string => `2026-12-12T05:${String(minute).padStart(2, "0")}:00.000Z`
 
-const branches = ({ common, ours, theirs }: MergeHistory) => {
+const branches = ({ common, ours, theirs, others }: MergeHistory) => {
   const shared = repliesOf(common, hourAt)
 
   return {
-    ours: [...shared, ...repliesOf(ours, (at) => minuteAt(at * 2 + 1))],
-    theirs: [...shared, ...repliesOf(theirs, (at) => minuteAt(at * 2))]
+    ours: [...shared, ...repliesOf(ours, minuteAt, 1)],
+    theirs: [...shared, ...repliesOf(theirs, minuteAt, 2)],
+    others: [...shared, ...repliesOf(others, minuteAt, 3)]
   }
 }
 
-const mergedJson = (local: ReadonlyArray<Reply>, incoming: ReadonlyArray<Reply>) =>
-  outcomeOf(
-    Result.flatMap(mergeReplies(withReplies(local), withReplies(incoming)), (merged) => parseRunLog(merged.text)),
-    (written) => (written.run.findings[0]?.replies ?? []).map((reply) => replyJson(reply))
-  )
+const BY_TIME_AND_ID = (left: Reply, right: Reply): number =>
+  Date.parse(left.time) - Date.parse(right.time) || (left.id < right.id ? -1 : left.id > right.id ? 1 : 0)
+
+interface Merged {
+  readonly replies: ReadonlyArray<unknown>
+  readonly state: FindingState
+}
+
+const writtenOf = (text: string): Merged => {
+  const run = Result.getOrThrow(parseRunLog(text)).run
+  const finding = run.findings[0]
+
+  return { replies: (finding?.replies ?? []).map((reply) => replyJson(reply)), state: finding === undefined ? "open" : stateOf(finding) }
+}
+
+const mergedText = (local: string, incoming: string): string => Result.getOrThrow(mergeReplies(local, incoming)).text
 
 oracleProperty(
   {
     id: "replies/merge",
     law: {
       statement:
-        "同じ実行の結果ファイルの返信を取り込むと、どちらの順に取り込んでも同じ返信が時刻順に並び、同じファイルを取り込んでも変わらず、手元の返信を失わない",
-      authority: "docs/review-run-format.md「返信と状態」、docs/design.md「ビューア」の結果ファイルの取り込み",
-      limits: "別々に足した返信の時刻は重ならない。状態の移り方の決まりは履歴に課さない"
+        "同じ実行の結果ファイルの返信を取り込むと、取り込む順と組み方と繰り返しによらず、idで重ねない全ての返信が時刻とidの順に並び、状態も同じになる",
+      authority: "docs/review-run-format.md「返信の合併」、docs/design.md「ビューア」の結果ファイルの取り込み",
+      limits:
+        "同じidの返信は同じ中身にする。中身の違う同じidの競合は、別のテストで確かめる。状態の移り方の決まりは、取り込んだ履歴に課さない"
     },
-    owns: ["src/core/replies.ts#mergeReplies"],
+    owns: ["src/core/replies.ts#mergeReplies", "src/core/replies.ts#mergeReplyLists"],
     histories: {
       arbitrary: fc.record({
-        common: fc.array(rawStep, { maxLength: 4 }),
-        ours: fc.array(rawStep, { maxLength: 4 }),
-        theirs: fc.array(rawStep, { maxLength: 4 })
+        common: fc.array(rawStep, { maxLength: 3 }),
+        ours: fc.array(rawStep, { maxLength: 3 }),
+        theirs: fc.array(rawStep, { maxLength: 3 }),
+        others: fc.array(rawStep, { maxLength: 3 })
       }),
-      runs: 200,
+      runs: 150,
       fixedSeeds: [54],
       states: ["both-added", "nothing-added"],
       constructed: [
         {
-          name: "両方で返信を足した",
+          name: "両方で同じ時刻に返信を足した",
           enters: ["both-added"],
           build: (): MergeHistory => ({
             common: [{ kind: "agent", action: "complete", text: "直した。" }],
             ours: [{ kind: "person", action: "reopen", text: "" }],
-            theirs: [{ kind: "person", action: "comment", text: "仕様どおり。" }]
+            theirs: [{ kind: "person", action: "comment", text: "仕様どおり。" }],
+            others: [{ kind: "person", action: "comment", text: "直した。" }]
           })
         },
-        { name: "どちらも足していない", enters: ["nothing-added"], build: (): MergeHistory => ({ common: [], ours: [], theirs: [] }) }
+        {
+          name: "どちらも足していない",
+          enters: ["nothing-added"],
+          build: (): MergeHistory => ({ common: [], ours: [], theirs: [], others: [] })
+        }
       ]
     },
     resolve: branches,
-    model: ({ ours, theirs }) => {
-      const known = new Set(ours.map((reply) => JSON.stringify(replyJson(reply))))
-      const all = [...ours, ...theirs.filter((reply) => !known.has(JSON.stringify(replyJson(reply))))]
+    model: ({ ours, theirs, others }): Merged => {
+      const byId = new Map([...ours, ...theirs, ...others].map((reply) => [reply.id, reply]))
+      const sorted = [...byId.values()].toSorted(BY_TIME_AND_ID)
 
-      return {
-        merged: all.toSorted((left, right) => Date.parse(left.time) - Date.parse(right.time)).map((reply) => replyJson(reply)),
-        ours: ours.map((reply) => replyJson(reply))
-      }
+      return { replies: sorted.map((reply) => replyJson(reply)), state: modelState(sorted) }
     },
-    driver: ({ ours, theirs }, observe) => {
+    driver: ({ ours, theirs, others }, observe) => {
       const shared = ours.filter((reply) => theirs.includes(reply)).length
+      const [a, b, c] = [withReplies(ours), withReplies(theirs), withReplies(others)]
 
       if (ours.length > shared && theirs.length > shared) observe("reach", "both-added")
 
       if (ours.length === shared && theirs.length === shared) observe("reach", "nothing-added")
 
-      observeOutcome(observe, "ours+theirs", () => mergedJson(ours, theirs))
-      observeOutcome(observe, "theirs+ours", () => mergedJson(theirs, ours))
-      observeOutcome(observe, "ours+ours", () => mergedJson(ours, ours))
+      observeOutcome(observe, "(a+b)+c", () => writtenOf(mergedText(mergedText(a, b), c)))
+      observeOutcome(observe, "a+(b+c)", () => writtenOf(mergedText(a, mergedText(b, c))))
+      observeOutcome(observe, "(c+b)+a", () => writtenOf(mergedText(mergedText(c, b), a)))
+      observeOutcome(observe, "x+x", () => writtenOf(mergedText(mergedText(mergedText(a, b), c), mergedText(mergedText(a, b), c))))
     },
     check: (_plan, observations, expected) =>
-      differs("ours+theirs", "merge", observations.find(isAt("ours+theirs"))?.value, { success: expected.merged }) ??
-      differs("theirs+ours", "commutative", observations.find(isAt("theirs+ours"))?.value, { success: expected.merged }) ??
-      differs("ours+ours", "idempotent", observations.find(isAt("ours+ours"))?.value, { success: expected.ours }) ??
+      differs("(a+b)+c", "merge", observations.find(isAt("(a+b)+c"))?.value, expected) ??
+      differs("a+(b+c)", "associative", observations.find(isAt("a+(b+c)"))?.value, expected) ??
+      differs("(c+b)+a", "commutative", observations.find(isAt("(c+b)+a"))?.value, expected) ??
+      differs("x+x", "idempotent", observations.find(isAt("x+x"))?.value, expected) ??
       pass
   },
   [
     {
       name: "取り込む順で返信が変わる答え",
       law: "commutative",
-      history: { constructed: "両方で返信を足した" },
+      history: { constructed: "両方で同じ時刻に返信を足した" },
       corrupt: (trace, { ours }) =>
         trace.map((entry) =>
-          entry.checkpoint === "theirs+ours" ? { ...entry, value: { success: ours.map((reply) => replyJson(reply)) } } : entry
+          entry.checkpoint === "(c+b)+a"
+            ? { ...entry, value: { replies: ours.map((reply) => replyJson(reply)), state: modelState(ours) } }
+            : entry
         )
     },
     {
-      name: "同じファイルの取り込みで返信を失う答え",
+      name: "組み方で返信を失う答え",
+      law: "associative",
+      history: { constructed: "両方で同じ時刻に返信を足した" },
+      corrupt: (trace, { theirs }) =>
+        trace.map((entry) =>
+          entry.checkpoint === "a+(b+c)"
+            ? { ...entry, value: { replies: theirs.map((reply) => replyJson(reply)), state: modelState(theirs) } }
+            : entry
+        )
+    },
+    {
+      name: "同じファイルの取り込みで返信を重ねる答え",
       law: "idempotent",
-      history: { constructed: "両方で返信を足した" },
-      corrupt: (trace) => trace.map((entry) => (entry.checkpoint === "ours+ours" ? { ...entry, value: { success: [] } } : entry))
+      history: { constructed: "両方で同じ時刻に返信を足した" },
+      corrupt: (trace, { ours }) =>
+        trace.map((entry) =>
+          entry.checkpoint === "x+x"
+            ? { ...entry, value: { replies: [...ours, ...ours].map((reply) => replyJson(reply)), state: "open" } }
+            : entry
+        )
     }
   ]
 )

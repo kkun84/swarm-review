@@ -2,12 +2,18 @@ import { differs, pass } from "@tanstack/oracles"
 import * as fc from "fast-check"
 import { assert, describe, expect, it } from "vitest"
 import { observeOutcome, oracleProperty } from "../layers/test/oracles.ts"
-import { assemble, guidFromBytes, planArtifacts, type Subject } from "./assemble.ts"
+import { Result } from "effect"
+import { checkedRun } from "../layers/test/runs.ts"
+import { assemble, guidBytesFor, planArtifacts, type Subject } from "./assemble.ts"
 import type { DiffChange } from "./review-run.ts"
 import type { FindingDraft } from "./findings.ts"
 import type { Manifest } from "./manifest.ts"
 
-const GUID = "2a2a2a2a-2a2a-4a2a-aa2a-2a2a2a2a2a2a"
+const RUN_GUID = "2a2a2a2a-2a2a-4a2a-aa2a-2a2a2a2a2a2a"
+
+const GUID = "2b2b2b2b-2b2b-4b2b-ab2b-2b2b2b2b2b2b"
+
+const GUID_BYTES = [...Array.from({ length: 16 }, () => 0x2a), ...Array.from({ length: 16 }, () => 0x2b)]
 
 const STATUSES = ["added", "deleted", "modified", "renamed"] as const
 
@@ -48,7 +54,7 @@ const toCase = (raw: RawDiff): Case => {
       }
     },
     drafts: raw.findings.map((finding, at) => ({
-      criterionId: "naming",
+      ruleId: "naming",
       level: "warning",
       message: "m",
       location: { side: "after", path: `f${finding.file}.c` },
@@ -148,12 +154,14 @@ const manifest: Manifest = {
   criteria: [{ id: "naming", shortDescription: "命名", snapshot: "criteria/naming.md", findings: "findings/naming.jsonl" }]
 }
 
-const document = { fullDescription: "名前が役割を表すかを見る。", body: "# 命名\n" }
+const rule = { id: "naming", shortDescription: "命名", fullDescription: "名前が役割を表すかを見る。" }
 
-const criteria = [{ id: "naming", shortDescription: "命名", document }]
+const document = { ruleId: "naming", body: "# 命名\n" }
+
+const criteria = [{ rule, document }]
 
 const draft = (location: FindingDraft["location"], source = "findings[0]"): FindingDraft => ({
-  criterionId: "naming",
+  ruleId: "naming",
   level: "error",
   message: "m",
   location,
@@ -259,27 +267,36 @@ describe("assemble", () => {
       plan,
       loaded: plan.needs.map((need) => Object.assign({ contents: "int main(void);\n" }, need)),
       findings: drafts,
-      guidBytes: Array.from({ length: 16 }, () => 0x2a),
+      guidBytes: GUID_BYTES,
       endTime: "2026-12-11T08:20:00.000Z",
       missing: ["naming"],
       files: ["src/b.c", "src/a.c", "src/b.c"]
     })
 
-    expect(run).toStrictEqual({
-      kind: "paths",
-      targets: [{ path: "src", directory: true }],
-      files: ["src/a.c", "src/b.c"],
-      tool: manifest.tool,
-      criteriaFolder: "review-criteria",
-      startTime: manifest.startTime,
-      endTime: "2026-12-11T08:20:00.000Z",
-      successful: false,
-      criteria: [{ id: "naming", shortDescription: "命名", completed: false, document }],
-      artifacts: [{ side: undefined, path: "src/b.c", contents: "int main(void);\n" }],
-      findings: [
-        { guid: GUID, criterionId: "naming", level: "error", message: "m", artifactIndex: 0, region: { startLine: 2 }, replies: [] }
-      ]
-    })
+    expect(run).toStrictEqual(
+      Result.succeed(
+        checkedRun({
+          kind: "paths",
+          targets: [{ path: "src", directory: true }],
+          files: ["src/a.c", "src/b.c"],
+          guid: RUN_GUID,
+          tool: manifest.tool,
+          startTime: manifest.startTime,
+          endTime: "2026-12-11T08:20:00.000Z",
+          successful: false,
+          rules: [rule],
+          criteria: { folder: "review-criteria", documents: [document], unfinished: ["naming"] },
+          artifacts: [{ side: undefined, path: "src/b.c", contents: "int main(void);\n" }],
+          findings: [
+            { guid: GUID, ruleId: "naming", level: "error", message: "m", artifactIndex: 0, region: { startLine: 2 }, replies: [] }
+          ]
+        })
+      )
+    )
+  })
+
+  it("結果のguidと指摘のguidに、乱数のバイトを16バイトずつ順に使う", () => {
+    expect([guidBytesFor(0), guidBytesFor(2)]).toStrictEqual([16, 48])
   })
 })
 
@@ -304,18 +321,20 @@ describe("assembleの差分", () => {
 
     const plan = planArtifacts(subject, drafts)
 
-    const run = assemble({
-      manifest: { ...manifest, kind: "diff" },
-      criteria,
-      subject,
-      plan,
-      loaded: plan.needs.map((need) => Object.assign({ contents: "" }, need)),
-      findings: drafts,
-      guidBytes: Array.from({ length: 16 }, () => 0x2a),
-      endTime: "2026-12-11T08:20:00.000Z",
-      missing: [],
-      files: ["ignored.c"]
-    })
+    const run = Result.getOrThrow(
+      assemble({
+        manifest: { ...manifest, kind: "diff" },
+        criteria,
+        subject,
+        plan,
+        loaded: plan.needs.map((need) => Object.assign({ contents: "" }, need)),
+        findings: drafts,
+        guidBytes: GUID_BYTES,
+        endTime: "2026-12-11T08:20:00.000Z",
+        missing: [],
+        files: ["ignored.c"]
+      })
+    )
 
     expect(run).toMatchObject({
       kind: "diff",
@@ -335,12 +354,5 @@ describe("assembleの差分", () => {
     assert(run.kind === "diff")
     expect(Object.keys(run)).not.toContain("files")
     expect(Object.keys(run.diff)).toStrictEqual(["before", "after", "changes", "pairs"])
-  })
-})
-
-describe("guidFromBytes", () => {
-  it("乱数のバイトを16進数の2桁ずつに並べ、UUIDのバージョンと変種(variant)の位を立てる", () => {
-    expect(guidFromBytes(Array.from({ length: 16 }, (_, at) => at))).toBe("00010203-0405-4607-8809-0a0b0c0d0e0f")
-    expect(guidFromBytes(Array.from({ length: 16 }, () => 0xff))).toBe("ffffffff-ffff-4fff-bfff-ffffffffffff")
   })
 })

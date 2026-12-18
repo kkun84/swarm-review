@@ -1,5 +1,4 @@
 import { assert, describe, expect, it } from "vitest"
-import { guidFromBytes } from "./assemble.ts"
 import { findingTable, toCsv } from "./finding-table.ts"
 import { parseSarif } from "./parse-run.ts"
 import { findingViews, openCount } from "./replies.ts"
@@ -60,12 +59,9 @@ const rawRun: RawRun = {
 
 const generated = toRun(rawRun)
 
-const guidOf = (at: number): string => guidFromBytes([Math.floor(at / 256), at % 256, ...Array.from({ length: 14 }, (_, byte) => byte + 2)])
-
 const reviewed: ReviewRun = {
   ...generated,
-  artifacts: generated.artifacts.map((artifact, at) => ({ side: artifact.side, path: artifact.path, contents: snapshotOf(at) })),
-  findings: generated.findings.map((finding, at) => Object.assign({}, finding, { guid: guidOf(at) }))
+  artifacts: generated.artifacts.map((artifact, at) => ({ side: artifact.side, path: artifact.path, contents: snapshotOf(at) }))
 }
 
 const currentOf = (file: number): string => {
@@ -129,7 +125,7 @@ describe("大きなファイルと大量の指摘の処理", () => {
     expect(overview.findings).toBe(FINDINGS)
     expect(overview.levels).toStrictEqual({ error: 67, warning: 67, note: 66 })
     expect(overview.files.map((file) => file.findings.length)).toStrictEqual(paths.map(() => FINDINGS / FILES))
-    expect(overview.criteria.map((criterion) => criterion.findings)).toStrictEqual([67, 67, 66])
+    expect(overview.rules.map((rule) => rule.findings)).toStrictEqual([67, 67, 66])
     expect(openCount(result.parsed)).toBe(overview.levels.error + overview.levels.warning)
   })
 

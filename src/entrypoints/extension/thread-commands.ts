@@ -84,15 +84,14 @@ const applyFix = (comments: FindingComments) =>
 
 const showCriterion = (comments: FindingComments) =>
   threadCommand(OPEN_CRITERION, "criterion.open", comments, ({ run, guid, source }) => {
-    const criterionId = run.findings.find((finding) => finding.guid === guid)?.criterionId
+    const ruleId = run.findings.find((finding) => finding.guid === guid)?.ruleId
 
-    return Effect.fromNullishOr(run.criteria.find((criterion) => criterion.id === criterionId)).pipe(
-      Effect.mapError(() => new InvalidCommandArguments({ command: OPEN_CRITERION, detail: "the finding has no criterion" })),
-      Effect.flatMap((criterion) =>
-        Effect.tryPromise({
-          try: () => openCriterion(source, criterion, vscode.ViewColumn.Beside),
-          catch: (error) => new FileAccessFailed({ path: source, detail: String(error) })
-        })
+    return Effect.tryPromise({
+      try: async () => ruleId !== undefined && (await openCriterion(source, run, ruleId, vscode.ViewColumn.Beside)),
+      catch: (error) => new FileAccessFailed({ path: source, detail: String(error) })
+    }).pipe(
+      Effect.flatMap((opened) =>
+        opened ? Effect.void : Effect.fail(new InvalidCommandArguments({ command: OPEN_CRITERION, detail: "the finding has no criterion" }))
       )
     )
   })

@@ -18,6 +18,7 @@ const view = (overrides: Partial<FindingView>): FindingView => ({
 })
 
 const commented = {
+  id: "00000300-0000-4000-8000-000000000000",
   time: "2026-12-13T01:00:00.000Z",
   author: { name: "suzuki", kind: "person" as const },
   action: "comment" as const,
@@ -36,6 +37,7 @@ describe("findingTable", () => {
 
   it("対応した人と日時には、状態を最後に変えた返信を使う", () => {
     const completed = replyFrom({
+      id: "00000101-0000-4000-8000-000000000000",
       time: "2026-12-13T02:00:00.000Z",
       author: { name: "GitHub Copilot", kind: "agent" },
       action: "complete",
@@ -43,7 +45,14 @@ describe("findingTable", () => {
     })
 
     const [, row] = findingTable([
-      view({ state: "completed", replies: [comment, completed, replyFrom({ ...commented, time: "2026-12-13T03:00:00.000Z" })] })
+      view({
+        state: "completed",
+        replies: [
+          comment,
+          completed,
+          replyFrom({ ...commented, id: "00000201-0000-4000-8000-000000000000", time: "2026-12-13T03:00:00.000Z" })
+        ]
+      })
     ])
 
     expect(row).toStrictEqual([
@@ -60,7 +69,7 @@ describe("findingTable", () => {
   })
 
   it("予定なしとしてクローズした指摘には理由を出す", () => {
-    const notPlanned = replyFrom({ ...commented, text: "仕様どおり。", action: "dismiss" })
+    const notPlanned = replyFrom({ ...commented, id: "00000202-0000-4000-8000-000000000000", text: "仕様どおり。", action: "dismiss" })
     const [, row] = findingTable([view({ level: "error", state: "not_planned", reason: "仕様どおり。", replies: [notPlanned] })])
 
     expect(row).toStrictEqual([
@@ -77,8 +86,11 @@ describe("findingTable", () => {
   })
 
   it("再オープンした指摘には、対応した人と日時を出さない", () => {
-    const reopened = replyFrom({ ...commented, action: "reopen" })
-    const [, row] = findingTable([view({ replies: [replyFrom({ ...commented, action: "complete" }), reopened] })])
+    const reopened = replyFrom({ ...commented, id: "00000203-0000-4000-8000-000000000000", action: "reopen" })
+
+    const [, row] = findingTable([
+      view({ replies: [replyFrom({ ...commented, id: "00000204-0000-4000-8000-000000000000", action: "complete" }), reopened] })
+    ])
 
     expect(row?.slice(5)).toStrictEqual(["オープン", "", "", ""])
   })

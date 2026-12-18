@@ -50,10 +50,12 @@ describe("文書の例", () => {
     expect(parseSarif(jsonBlockAfter("docs/review-run-format.md", "## 結果ファイルの例"))).toMatchObject({
       ok: true,
       run: {
-        criteria: [
-          { id: "naming", shortDescription: "命名規則", completed: true },
-          { id: "security/input", shortDescription: "入力検証", completed: false }
+        guid: "3f2504e0-4f89-41d3-9a0c-0305e82c3301",
+        rules: [
+          { id: "naming", shortDescription: "命名規則" },
+          { id: "security/input", shortDescription: "入力検証" }
         ],
+        criteria: { folder: "review-criteria", unfinished: ["security/input"] },
         targets: [
           { path: "README.md", directory: false },
           { path: "src/app", directory: true }
@@ -73,21 +75,26 @@ describe("文書の例", () => {
 
     assert(parsed.ok)
 
-    expect(parsed.run.findings.map((finding) => finding.replies.map((reply) => reply.action))).toStrictEqual([["complete", "dismiss"]])
+    expect(parsed.run.findings.map((finding) => finding.replies.map((reply) => [reply.id, reply.action]))).toStrictEqual([
+      [
+        ["9b2d6c1e-3f4a-4b5c-8d6e-7f8091a2b3c4", "complete"],
+        ["1c3e5a7b-9d2f-4e6a-b8c0-d2e4f6a8b0c2", "dismiss"]
+      ]
+    ])
   })
 
   it("READMEの観点ファイルの例を、beginが受け付ける", () => {
     expect(parseCriterionFile(blockAfter("README.md", "### 観点ファイルの書き方", "markdown"), "naming.md")).toMatchObject({
       success: {
         shortDescription: "命名",
-        document: {
-          fullDescription: "変数、関数、引数の名前から、その役割が読み取れるかを見る。",
-          helpUri: "https://example.com/review-guide/naming"
-        }
+        fullDescription: "変数、関数、引数の名前から、その役割が読み取れるかを見る。",
+        helpUri: "https://example.com/review-guide/naming"
       }
     })
   })
+})
 
+describe("文書の差分とスキルの例", () => {
   it("docs/review-run-format.mdの差分の例を、読み手が開ける", () => {
     expect(parseSarif(jsonBlockAfter("docs/review-run-format.md", "## 差分のレビュー"))).toMatchObject({
       ok: true,

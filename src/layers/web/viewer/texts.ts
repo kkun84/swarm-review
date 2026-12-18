@@ -54,7 +54,6 @@ export interface Texts {
   readonly addressed: string
   readonly noFindings: string
   readonly level: Readonly<Record<Level, string>>
-  readonly outOfRange: (line: number) => string
   readonly lines: (start: number, end: number) => string
   readonly jump: string
   readonly code: string
@@ -113,7 +112,6 @@ export const TEXTS: Readonly<Record<typeof Language.Type, Texts>> = {
     addressed: "対応済み",
     noFindings: "指摘はありません。",
     level: { error: "エラー", warning: "警告", note: "情報" },
-    outOfRange: (line) => `(記録された位置がこのファイルの外です: ${line}行目)`,
     lines: (start, end) => (start === end ? `${start}行目` : `${start}〜${end}行目`),
     jump: "このファイルの指摘",
     code: "レビュー時点のコード",
@@ -171,7 +169,6 @@ export const TEXTS: Readonly<Record<typeof Language.Type, Texts>> = {
     addressed: "Addressed",
     noFindings: "No findings.",
     level: { error: "Error", warning: "Warning", note: "Note" },
-    outOfRange: (line) => `(The recorded position is outside this file: line ${line})`,
     lines: (start, end) => (start === end ? `Line ${start}` : `Lines ${start}-${end}`),
     jump: "Findings in this file",
     code: "Code at review time",
